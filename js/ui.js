@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261128145602';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261201135344';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -337,7 +337,7 @@ export async function loadOptions(table, label = 'naam', extra = '') {
   const rows = check(await sb.from(table).select(`id, ${label}${extra ? ',' + extra : ''}`).eq('actief', true).order(label));
   return rows;
 }
-export function setTitle(t) { document.title = t ? `${t} – Koreman Voorraad` : 'Koreman Voorraad'; }
+export function setTitle(t) { document.title = t ? `Voorraadsysteem - ${t}` : 'Voorraadsysteem'; }
 
 
 // ===================== Zoekbare keuzelijst (combobox) =====================

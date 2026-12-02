@@ -857,14 +857,3 @@ a.tel-link > span { flex: 1; }
 /* Verkooporder van de website (Shopify): een heel lichte groene gloed */
 .ord-card.van-website { border-color: #bfe6cd; box-shadow: 0 0 0 1px #d8f0e0, 0 4px 18px rgba(34, 160, 90, .16); background: linear-gradient(180deg, #f6fcf8 0%, #fff 55%); }
 .ord-card.van-website:hover { box-shadow: 0 0 0 1px #bfe6cd, 0 6px 22px rgba(34, 160, 90, .22); }
-
-/* Inkooporder: productie en updates */
-.upd-datums { display: flex; flex-wrap: wrap; gap: 16px; margin-bottom: 16px; }
-.upd-veld { display: flex; flex-direction: column; gap: 4px; min-width: 220px; font-size: 13px; font-weight: 600; color: var(--navy-900); }
-.upd-veld input { max-width: 200px; }
-.upd-veld small { font-weight: 400; font-size: 12.5px; }
-.upd-ok { color: #17663a; } .upd-wacht { color: #9a5b00; }
-.upd-nieuw { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.upd-nieuw input[type=date] { width: 160px; }
-.upd-nieuw input[name=tekst] { flex: 1; min-width: 220px; }
-.ord-prod { color: #17663a; font-weight: 500; }

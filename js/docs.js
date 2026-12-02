@@ -1,4 +1,4 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261202163205';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261202170733';
 
 const T = {
   nl: {
@@ -75,6 +75,22 @@ async function fillImages(root) {
     img.crossOrigin = 'anonymous';
     await new Promise((res) => { img.onload = res; img.onerror = () => { img.remove(); res(); }; img.src = url; });
   }));
+}
+
+// Elk document op één A4: past de inhoud niet, dan eerst compacter (kleinere foto's, minder wit) en daarna het geheel iets verkleinen.
+// Alleen bij heel lange orders (meer dan ongeveer twee keer een pagina) loopt het door op een volgende pagina.
+function opEenPagina(a4) {
+  const inn = document.createElement('div'); inn.className = 'a4-in';
+  while (a4.firstChild) inn.appendChild(a4.firstChild);
+  a4.appendChild(inn);
+  const ruimte = 262 * 96 / 25.4;                       // hoogte in pixels die op één A4 past, op het scherm en bij afdrukken
+  const nodig = () => { inn.style.flex = 'none'; const h = inn.scrollHeight; inn.style.flex = ''; return h; };
+  if (nodig() <= ruimte) return;
+  a4.classList.add('compact');
+  const h = nodig(); if (h <= ruimte) return;
+  const s = ruimte / h; if (s < 0.5) return;            // te veel voor één leesbare pagina
+  inn.style.flex = 'none'; inn.style.width = `${100 / s}%`; inn.style.minHeight = `${ruimte / s}px`; inn.style.transform = `scale(${s})`;
+  a4.classList.add('past');
 }
 
 export async function render(el, type, id, soort, query) {
@@ -259,6 +275,7 @@ export async function render(el, type, id, soort, query) {
       <button class="btn small" id="sluit">Sluiten</button>
     </div>${html}`;
   await fillImages(el);
+  el.querySelectorAll('.a4').forEach(opEenPagina);
 
   const pdf = async () => {
     try {

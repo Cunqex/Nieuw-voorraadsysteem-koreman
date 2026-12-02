@@ -263,11 +263,17 @@ body.doc-mode #app, body.doc-mode #login { display: none !important; }
 .a4 .d-totals tr.strong td { font-weight: 700; }
 .a4 .d-klein { margin-top: 5mm; white-space: pre-line; font-size: 8pt; color: #333; }
 .a4 .d-foot { margin-top: 6mm; text-align: center; font-size: 9pt; }
+.a4-in { display: flex; flex-direction: column; flex: 1; align-self: flex-start; width: 100%; transform-origin: top left; }
+.a4.compact .d-head { margin-bottom: 7mm; } .a4.compact .d-meta { margin-bottom: 5mm; }
+.a4.compact table.d-lines td { padding-bottom: 2mm; } .a4.compact table.d-lines .d-fotokol { width: 25mm; padding-bottom: 2mm; }
+.a4.compact .d-img { max-width: 23mm; max-height: 24mm; } .a4.compact .d-klein { margin-top: 3mm; } .a4.compact .d-foot { margin-top: 3mm; }
+.a4.past { height: 297mm; overflow: hidden; }
 @media print {
   html, body, body.doc-mode { background: #fff; margin: 0; }
   .doc-bar { display: none; }
   .a4 { margin: 0; width: auto; min-height: 262mm; padding: 0; box-shadow: none; }
   .a4 tr, .a4 .d-bottom { break-inside: avoid; }
+  .a4.past { height: 262mm; min-height: 0; overflow: hidden; }
   @page { size: A4; margin: 14mm; }
 }
 

@@ -1,8 +1,8 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum } from '../ui.js?v=20261202114518';
-import { iso } from './rapportage.js?v=20261202114518';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum } from '../ui.js?v=20261202120502';
+import { iso } from './rapportage.js?v=20261202120502';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };
@@ -29,7 +29,7 @@ export async function render(c) {
       <label class="vw-datum">Van <input type="date" id="van"></label>
       <label class="vw-datum">t/m <input type="date" id="tot"></label>
     </div>
-    <div class="help" style="margin-bottom:16px">Het kasboek telt alleen betalingen die in dit systeem genoteerd zijn. Bij orders uit IOne is alleen bekend wat klanten betaald hebben; betalingen aan leveranciers van voor het nieuwe systeem staan er niet in. De balans over oude periodes valt daardoor te hoog uit.</div>
+    <div class="help" style="margin-bottom:16px">Inkooporders van voor het nieuwe systeem staan als betaald geboekt op de besteldatum, omdat de echte betaaldatum niet bekend is. Nieuwe betalingen komen erin op de datum die je bij de order invult.</div>
     <div id="kpis"><p class="muted">Gegevens laden…</p></div>
     <div class="toolbar">
       <div class="segmented" id="soorten">

@@ -888,3 +888,7 @@ a.tel-link > span { flex: 1; }
 .prod-meld a:hover { background: #fdeecb; }
 .prod-meld a.laat > span:last-child { color: #b3261e; font-weight: 600; }
 .nav-teller { margin-left: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: #f5a524; color: #1c1300; font-size: 11.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; }
+/* Kasboek */
+.kb-balk { gap: 10px 14px; }
+.kb-tabel .kb-in { color: #17663a; font-weight: 600; } .kb-tabel .kb-uit { color: #b3261e; font-weight: 600; }
+.list b.neg { color: var(--red-fg); }

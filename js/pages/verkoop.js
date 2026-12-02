@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier} from '../ui.js?v=20261202162732';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261202162732';
+ bewaakFormulier, artFoto } from '../ui.js?v=20261202163205';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261202163205';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -273,7 +273,7 @@ export async function renderDetail(c, [id]) {
     <div class="card"><h2>Regels</h2>
       <div class="lines">
       ${regels.length ? regels.map((r) => { const v = vmap.get(r.artikel_id); const po = r.inkooporder_regels?.inkooporders; const a = r.artikelen; const fysiek = a && a.soort !== 'dienst';
-        const foto = a?.foto_pad || a?.designs?.hoofdfoto_pad; return `<div class="line" data-regel="${r.id}">
+        const foto = artFoto(a); return `<div class="line" data-regel="${r.id}">
         <div class="line-foto">${foto ? `<img data-path="${esc(foto)}" alt="">` : '<span class="line-nofoto"><i data-lucide="image-off"></i></span>'}</div>
         <div class="line-main">
           <div class="line-kop">${a ? `<a href="#/artikel/${a.id}" class="line-nr">${a.artikelnummer}</a><span class="line-naam">${esc(a.naam)}</span><span class="badge">${esc(SOORT_ARTIKEL[a.soort])}</span>` : '<span class="line-naam muted">Vrije regel</span>'}</div>

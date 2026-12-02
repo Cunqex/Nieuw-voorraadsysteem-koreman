@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst} from '../ui.js?v=20261202162732';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261202162732';
-import { kaartenModal } from '../kaarten.js?v=20261202162732';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto } from '../ui.js?v=20261202163205';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261202163205';
+import { kaartenModal } from '../kaarten.js?v=20261202163205';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261202162732');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261202163205');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -238,7 +238,7 @@ export async function renderList(c, _p, query) {
       $('#tbl', c).innerHTML = `<div class="empty"><p>Geen artikelen gevonden.</p><a class="btn primary" href="#/artikel/new"><i data-lucide="plus"></i> Nieuw artikel</a></div>`;
       return;
     }
-    const foto = (r) => r.foto_pad || r.designs?.hoofdfoto_pad || '';
+    const foto = (r) => artFoto(r) || '';
     if (kaart) {
       $('#kaarten', c).innerHTML = rows.map((r) => `
         <a class="art-card" href="#/artikel/${r.id}">
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261202162732'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261202162732'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261202162732'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261202163205'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261202163205'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261202163205'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -367,7 +367,7 @@ export async function renderDetail(c, [idStr], query) {
   ];
 
   if (a.factor == null) a.factor = 6.5;
-  const fotoPad = a.foto_pad || a.designs?.hoofdfoto_pad;
+  const fotoPad = artFoto(a);
   c.innerHTML = `
     <div class="page-head">
       <a class="btn small" href="#/artikelen"><i data-lucide="arrow-left"></i> Artikelen</a>
@@ -382,8 +382,9 @@ export async function renderDetail(c, [idStr], query) {
           <div class="art-foto">
             ${fotoPad ? `<img class="art-foto-img" data-path="${esc(fotoPad)}" alt="">` : '<div class="art-foto-img leeg"><i data-lucide="image"></i><span>Geen foto</span></div>'}
             ${isNew ? '' : `<label class="btn small art-foto-knop"><i data-lucide="upload"></i> Foto wijzigen<input type="file" id="foto" accept="image/*" hidden></label>`}
-            ${!isNew && a.foto_pad ? '<button type="button" class="btn small danger art-foto-weg" id="foto-weg"><i data-lucide="trash-2"></i> Foto verwijderen</button>' : ''}
-            ${!isNew && !a.foto_pad && a.designs?.hoofdfoto_pad ? `<p class="small muted" style="margin-top:6px">Dit is de foto van het design. Die pas je aan bij <a href="#/design/${a.designs.id}">het design</a>.</p>` : ''}
+            ${!isNew && fotoPad ? '<button type="button" class="btn small danger art-foto-weg" id="foto-weg"><i data-lucide="trash-2"></i> Foto verwijderen</button>' : ''}
+            ${!isNew && !a.foto_pad && fotoPad ? '<p class="small muted" style="margin-top:6px">Dit is de foto van het design.</p>' : ''}
+            ${!isNew && a.foto_pad === '' && a.designs?.hoofdfoto_pad ? '<button type="button" class="btn small art-foto-weg" id="foto-design"><i data-lucide="image"></i> Foto van het design gebruiken</button>' : ''}
             ${a.designs ? `<a class="art-design" href="#/design/${a.designs.id}"><span>Design</span><b>${esc(a.designs.naam)}</b>${a.designs.design_code_lev ? `<small>${esc(a.designs.design_code_lev)}</small>` : ''}</a>` : ''}
           </div>
           <div class="art-velden">
@@ -597,11 +598,12 @@ export async function renderDetail(c, [idStr], query) {
   if (isNew) return;
 
   $('#foto-weg', c)?.addEventListener('click', async () => {
-    if (!await confirmBox(a.designs?.hoofdfoto_pad ? 'De foto van dit artikel verwijderen? Daarna wordt de foto van het design getoond.' : 'De foto van dit artikel verwijderen?', 'Verwijderen')) return;
+    if (!await confirmBox('De foto bij dit artikel verwijderen?', 'Verwijderen')) return;
     const pad = a.foto_pad;
-    check(await sb.from('artikelen').update({ foto_pad: null }).eq('id', a.id));
+    // heeft het design een foto, dan onthouden we met een lege tekst dat dit artikel bewust geen foto toont
+    check(await sb.from('artikelen').update({ foto_pad: a.designs?.hoofdfoto_pad ? '' : null }).eq('id', a.id));
     // het bestand zelf alleen weggooien als geen ander artikel, design of inkooporder het nog gebruikt
-    try {
+    if (pad) try {
       const [x, y, z] = await Promise.all([
         sb.from('artikelen').select('id', { count: 'exact', head: true }).eq('foto_pad', pad),
         sb.from('designs').select('id', { count: 'exact', head: true }).eq('hoofdfoto_pad', pad),
@@ -611,6 +613,7 @@ export async function renderDetail(c, [idStr], query) {
     } catch { /* de foto is van het artikel af; het bestand blijft dan staan */ }
     toast('Foto verwijderd', 'ok'); refresh();
   });
+  $('#foto-design', c)?.addEventListener('click', async () => { check(await sb.from('artikelen').update({ foto_pad: null }).eq('id', a.id)); toast('De foto van het design wordt weer getoond', 'ok'); refresh(); });
   $('#foto', c)?.addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const path = await uploadFile(`artikelen/${a.id}`, file);
@@ -711,7 +714,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261202162732');
+      const { artikelPicker } = await import('../ui.js?v=20261202163205');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

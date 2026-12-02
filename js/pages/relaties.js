@@ -1,7 +1,6 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages,
-} from '../ui.js?v=20261202162732';
+  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages, artFoto } from '../ui.js?v=20261202163205';
 
 const KLANT_FIELDS = [
   { name: 'aanhef', label: 'Aanhef', placeholder: 'bv. Familie, De heer, Mevrouw' },
@@ -200,7 +199,7 @@ export async function renderLeverancier(c, [id]) {
   const eur = (x) => { const po = poVan.get(x.inkooporder_id); const k = kost.get(x.id); return Number(x.aantal) * Number(k ?? (po.valuta === 'EUR' ? x.prijs : 0)); };
 
   // per artikel: wat is er besteld
-  const perArt = new Map(arts.map((a) => [a.id, { a, aantal: 0, bedrag: 0, orders: new Set(), laatst: null, foto: a.foto_pad || a.designs?.hoofdfoto_pad || null }]));
+  const perArt = new Map(arts.map((a) => [a.id, { a, aantal: 0, bedrag: 0, orders: new Set(), laatst: null, foto: artFoto(a) || null }]));
   const los = [];
   regels.forEach((x) => {
     const po = poVan.get(x.inkooporder_id); const g = x.artikel_id && perArt.get(x.artikel_id);

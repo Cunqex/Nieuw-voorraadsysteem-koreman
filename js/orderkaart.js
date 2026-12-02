@@ -1,5 +1,5 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS } from './ui.js?v=20261202162732';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261202163205';
 
 // ---- Productie: wanneer hoort een inkooporder klaar te zijn ----
 const vandaagIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -53,7 +53,7 @@ export async function metRegels(rows, tabel, key) {
   return rows;
 }
 
-const fotoVan = (l) => l.artikelen?.foto_pad || l.artikelen?.designs?.hoofdfoto_pad || '';
+const fotoVan = (l) => artFoto(l.artikelen) || '';
 
 function fotos(regels) {
   const paden = [...new Set(regels.map(fotoVan).filter(Boolean))];

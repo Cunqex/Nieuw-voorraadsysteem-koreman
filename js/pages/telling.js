@@ -1,6 +1,6 @@
 // Balans / voorraadtelling: barcodes scannen en de voorraad meteen gelijk zetten.
 // Elke scan telt 1 stuk. De voorraad van dat artikel wordt direct: getelde stuks + wat uitgeleend is.
-import { sb, check, esc, num, datum, $, on, toast, setTitle, modal, confirmBox, artikelPicker, alles, SOORT_ARTIKEL, money, loadImages } from '../ui.js?v=20261202162732';
+import { sb, check, esc, num, datum, $, on, toast, setTitle, modal, confirmBox, artikelPicker, alles, SOORT_ARTIKEL, money, loadImages, artFoto } from '../ui.js?v=20261202163205';
 
 const maatTxt = (a) => (a?.breedte_cm && a?.lengte_cm ? `${num(a.lengte_cm)} x ${num(a.breedte_cm)} cm` : '');
 
@@ -221,7 +221,7 @@ export async function renderCorrecties(c) {
       <div class="rap-kpi plus"><span class="rap-lbl">Waarde omhoog</span><b class="rap-num">${money(som(op, (r) => r.waarde))}</b><span class="rap-sub">inkoopwaarde</span></div>`;
     const lijst = selectie(); const deel = lijst.slice(0, toonMax);
     $('#tbl', c).innerHTML = lijst.length ? `<table class="list"><thead><tr><th></th><th>Artikel</th><th>Wat is er gebeurd</th><th class="num">Was</th><th class="num">Nu</th><th class="num">Inkoopwaarde</th><th></th></tr></thead><tbody>
-      ${deel.map((r) => { const foto = r.a.foto_pad || r.a.designs?.hoofdfoto_pad;
+      ${deel.map((r) => { const foto = artFoto(r.a);
         return `<tr><td style="width:56px">${foto ? `<img class="thumb" data-path="${esc(foto)}" alt="">` : '<span class="thumb"></span>'}</td>
           <td><a href="#/artikel/${r.artikel_id}"><b>${esc(r.a.artikelnummer)}</b> ${esc(r.a.naam)}</a><br><span class="muted small">${esc([SOORT_ARTIKEL[r.a.soort], maatTxt(r.a), r.a.leveranciers?.naam].filter(Boolean).join(' · '))}</span></td>
           <td>${esc(r.reden)}</td>

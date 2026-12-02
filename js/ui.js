@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202162732';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202163205';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -24,6 +24,8 @@ export const m2 = (a) => (a?.breedte_cm && a?.lengte_cm) ? (a.breedte_cm * a.len
 // Totaal van een verkoopregel: aantal x prijs, min korting in procenten, min korting in euro's
 export const soRegelTotaal = (r) => r.aantal * r.prijs * (1 - Number(r.korting_pct || 0) / 100) - Number(r.korting_bedrag || 0);
 // Kleuren van een artikel als tekst: "ARS 1234, zandbeige"
+// Foto van een artikel: de eigen foto, anders die van het design. Een lege tekst ('') als eigen foto betekent: bewust geen foto tonen.
+export const artFoto = (a) => (!a ? '' : a.foto_pad === '' ? '' : a.foto_pad || a.designs?.hoofdfoto_pad || '');
 export const kleurNaam = (k) => (k?.soort === 'ars' ? `ARS ${k.naam}` : String(k?.naam ?? ''));
 export const kleurenTekst = (lijst) => (Array.isArray(lijst) ? lijst.map(kleurNaam).filter(Boolean).join(', ') : '');
 export const SOORT_ARTIKEL = { voorraad: 'Voorraadtapijt', maatwerk: 'Maatwerk op bestelling', staal: 'Staal', dienst: 'Dienst' };
@@ -316,7 +318,7 @@ export function artikelKiezer(input, onPick, { filter, titel = 'Artikel toevoege
       if (mine !== seq) return;
       $('#kies-info', bg).textContent = rijen.length ? `${q || soort || opVrd ? `${totaal} gevonden` : `${totaal} artikelen`}, nieuwste bovenaan. Klik op een artikel om het toe te voegen.` : '';
       $('#kies-lijst', bg).innerHTML = rijen.length ? rijen.map((r, i) => {
-        const foto = r.foto_pad || r.designs?.hoofdfoto_pad; const v = Number(r._t?.in_showroom ?? r._t?.voorraad_totaal ?? 0);
+        const foto = artFoto(r); const v = Number(r._t?.in_showroom ?? r._t?.voorraad_totaal ?? 0);
         return `<button type="button" class="kies-item" data-i="${i}">
           <span class="kies-foto">${foto ? `<img data-path="${esc(foto)}" alt="">` : '<i data-lucide="image-off"></i>'}</span>
           <span class="kies-tekst"><span class="kies-nr">${esc(r.artikelnummer)} · ${esc(SOORT_ARTIKEL[r.soort] || '')}</span><b>${esc(r.naam)}</b>

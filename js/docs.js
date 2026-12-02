@@ -1,4 +1,4 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal } from './ui.js?v=20261202162732';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261202163205';
 
 const T = {
   nl: {
@@ -86,7 +86,7 @@ export async function render(el, type, id, soort, query) {
     const po = check(await sb.from('inkooporders').select('*, leveranciers(*)').eq('id', id).single());
     const regels = check(await sb.from('inkooporder_regels').select('*, artikelen(foto_pad, designs(hoofdfoto_pad))').eq('inkooporder_id', id).order('volgorde').order('id'));
     // foto van de regel; niets gekozen → foto van het artikel of het design; '' = bewust geen foto
-    regels.forEach((r) => { r.foto = r.foto_pad === '' ? null : r.foto_pad || r.artikelen?.foto_pad || r.artikelen?.designs?.hoofdfoto_pad || null; });
+    regels.forEach((r) => { r.foto = r.foto_pad === '' ? null : r.foto_pad || artFoto(r.artikelen) || null; });
     const cur = po.valuta;
     const tot = regels.reduce((s, r) => s + r.aantal * r.prijs, 0);
     const l = po.leveranciers;
@@ -169,7 +169,7 @@ export async function render(el, type, id, soort, query) {
     const regels = check(await sb.from('verkooporder_regels').select('*, artikelen(artikelnummer, foto_pad, designs(hoofdfoto_pad))').eq('verkooporder_id', id).order('volgorde').order('id'));
     const betalingen = check(await sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'));
     const k = so.klanten;
-    regels.forEach((r) => { r.foto = r.artikelen?.foto_pad || r.artikelen?.designs?.hoofdfoto_pad || null; });
+    regels.forEach((r) => { r.foto = artFoto(r.artikelen) || null; });
     const metFoto = regels.some((r) => r.foto);
     // facturen van deze order: een deelfactuur (aanbetaling) en/of de eindfactuur. ?f=<id> kiest welke; anders de eindfactuur of de laatste
     const facturen = soort === 'factuur' ? check(await sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer')) : [];

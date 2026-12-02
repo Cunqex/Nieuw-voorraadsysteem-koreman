@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst} from '../ui.js?v=20261202162732';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202162732';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto } from '../ui.js?v=20261202163205';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202163205';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -104,7 +104,7 @@ export async function renderDetail(c, [id]) {
   const designIds = [...new Set(regels.map((r) => r.artikelen?.design_id).filter(Boolean))];
   const files = designIds.length ? check(await sb.from('design_bestanden').select('design_id, pad, bestandsnaam, soort').in('design_id', designIds)) : [];
   // foto van de regel; niets gekozen → foto van het artikel of het design; '' = bewust geen foto
-  const regelFoto = (r) => (r.foto_pad === '' ? '' : r.foto_pad || r.artikelen?.foto_pad || r.artikelen?.designs?.hoofdfoto_pad || '');
+  const regelFoto = (r) => (r.foto_pad === '' ? '' : r.foto_pad || artFoto(r.artikelen) || '');
   const fotoOpties = (r) => {
     const opts = [];
     if (r.artikelen?.foto_pad) opts.push([r.artikelen.foto_pad, 'Foto artikel']);
@@ -416,7 +416,7 @@ export async function renderDetail(c, [id]) {
     const oms = [a.naam, a.omschrijving, a.designs?.design_code_lev ? 'Design: ' + a.designs.design_code_lev : null, kl ? 'Kleuren: ' + kl : null].filter(Boolean).join('\n');
     check(await sb.from('inkooporder_regels').insert({
       inkooporder_id: po.id, artikel_id: a.id, omschrijving: oms, aantal: 1, prijs: a.inkoopprijs || 0,
-      foto_pad: a.foto_pad || a.designs?.hoofdfoto_pad || null, volgorde: regels.length,
+      foto_pad: artFoto(a) || null, volgorde: regels.length,
     }));
     reload();
   });

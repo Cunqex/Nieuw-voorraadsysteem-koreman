@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202125857';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202132146';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -188,7 +188,23 @@ export async function loadImages(root) {
   });
 }
 export const isImage = (p) => /\.(jpe?g|png|gif|webp|avif|bmp)$/i.test(p || '');
+// Foto verkleinen voor opslag: langste zijde hooguit `max` pixels, als jpg. Ruim scherp genoeg voor scherm, pdf en staalkaart (300 dpi).
+// Geeft het origineel terug als het geen foto is, al klein is, of er niet kleiner van wordt.
+export async function verkleinFoto(file, max = 2000, kwaliteit = 0.88) {
+  if (!/^image\/(jpeg|png|webp|bmp)$/i.test(file.type || '')) return file;
+  try {
+    const img = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(() => createImageBitmap(file));
+    const f = Math.min(1, max / Math.max(img.width, img.height));
+    if (f === 1 && file.size < 500 * 1024) return file;
+    const cv = document.createElement('canvas'); cv.width = Math.round(img.width * f); cv.height = Math.round(img.height * f);
+    const ctx = cv.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height); ctx.drawImage(img, 0, 0, cv.width, cv.height);
+    const blob = await new Promise((ok) => cv.toBlob(ok, 'image/jpeg', kwaliteit));
+    if (!blob || blob.size > file.size * 0.85) return file;
+    return new File([blob], (file.name || 'foto').replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } catch { return file; }
+}
 export async function uploadFile(folder, file) {
+  file = await verkleinFoto(file);
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const path = `${folder}/${Date.now()}-${safe}`;
   check(await sb.storage.from('media').upload(path, file, { upsert: false }));

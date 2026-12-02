@@ -1,4 +1,4 @@
-import { sb, check, $, esc, toast, formFields, readForm, setTitle , bewaakFormulier} from '../ui.js?v=20261202125857';
+import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261202132146';
 
 export async function render(c) {
   setTitle('Instellingen');
@@ -31,6 +31,12 @@ export async function render(c) {
       <div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn" id="web-check"><i data-lucide="refresh-cw"></i> Opnieuw controleren</button>
         <button type="button" class="btn primary" id="web-koppel" hidden><i data-lucide="link"></i> Koppeling aanzetten</button></div>
       <div id="web-log" style="margin-top:16px"></div></div>
+    <div class="card" id="opslag-kaart"><h2>Opslag van foto's</h2>
+      <p class="small" style="margin-bottom:12px">Nieuwe foto's worden bij het uploaden vanzelf verkleind (langste zijde 2000 pixels). Dat is ruim scherp genoeg voor het scherm, pdf's en het printen van staalkaartjes. Met de knop hieronder verklein je ook de foto's die er al staan, zodat de opslag bij Supabase niet volloopt. CAD-bestanden en pdf's blijven zoals ze zijn.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><button type="button" class="btn" id="opslag-tel"><i data-lucide="hard-drive"></i> Bekijk hoeveel ruimte er gebruikt wordt</button>
+        <button type="button" class="btn primary" id="opslag-start" style="display:none"><i data-lucide="minimize-2"></i> Grote foto's verkleinen</button>
+        <button type="button" class="btn" id="opslag-stop" style="display:none">Stoppen</button></div>
+      <div id="opslag-status" class="small" style="margin-top:12px"></div></div>
     <div class="card"><h2>Nummering</h2>
       <p class="small">Nieuwe artikelen, inkooporders, offertes, orderbevestigingen en facturen beginnen voorlopig bij <b>9000</b>.
       Wat uit IOne komt, houdt zijn eigen IOne-nummer.</p></div>`;
@@ -40,6 +46,56 @@ export async function render(c) {
     toast('Opgeslagen', 'ok');
   };
   bewaakFormulier($('#f', c), c);
+
+  // ---- Opslag: grote foto's verkleinen ----
+  {
+    const st = $('#opslag-status', c); const mb = (b) => `${(b / 1048576).toLocaleString('nl-NL', { maximumFractionDigits: 0 })} MB`;
+    let bestanden = []; let stop = false;
+    const loop = async (map) => { // alle bestanden in een map, ook in onderliggende mappen
+      const uit = []; let van = 0;
+      for (;;) {
+        const { data, error } = await sb.storage.from('media').list(map, { limit: 1000, offset: van, sortBy: { column: 'name', order: 'asc' } });
+        if (error || !data?.length) break;
+        const mappen = data.filter((x) => !x.id); uit.push(...data.filter((x) => x.id).map((x) => ({ pad: `${map}/${x.name}`, size: Number(x.metadata?.size || 0), type: x.metadata?.mimetype || '' })));
+        for (let i = 0; i < mappen.length; i += 8) (await Promise.all(mappen.slice(i, i + 8).map((m) => loop(`${map}/${m.name}`)))).forEach((l) => uit.push(...l));
+        if (data.length < 1000) break; van += 1000;
+        st.textContent = `Bestanden tellen… ${uit.length}`;
+      }
+      return uit;
+    };
+    const groot = () => bestanden.filter((b) => /^image\/(jpeg|png|webp|bmp)$/i.test(b.type) && b.size > 450 * 1024);
+    const toon = () => { const g = groot(); const tot = bestanden.reduce((t, b) => t + b.size, 0);
+      st.innerHTML = `<b>${bestanden.length}</b> bestanden, samen <b>${mb(tot)}</b>. Daarvan zijn <b>${g.length}</b> foto's groter dan nodig (samen ${mb(g.reduce((t, b) => t + b.size, 0))}).${g.length ? '' : ' Er valt niets meer te verkleinen.'}`;
+      $('#opslag-start', c).style.display = g.length ? '' : 'none'; };
+    $('#opslag-tel', c).onclick = async () => {
+      st.textContent = 'Bestanden tellen…'; bestanden = [];
+      const { data } = await sb.storage.from('media').list('', { limit: 1000 });
+      for (const m of (data || []).filter((x) => !x.id)) bestanden.push(...await loop(m.name));
+      toon();
+    };
+    $('#opslag-start', c).onclick = async () => {
+      const g = groot();
+      if (!await confirmBox(`${g.length} foto's verkleinen naar hooguit 2000 pixels? De grote originelen worden vervangen; dit is niet terug te draaien. Laat dit tabblad open tot het klaar is.`, 'Ja, verkleinen')) return;
+      stop = false; $('#opslag-start', c).style.display = 'none'; $('#opslag-stop', c).style.display = '';
+      let klaar = 0; let winst = 0; let mis = 0;
+      const een = async (b) => {
+        try {
+          const { data: blob, error } = await sb.storage.from('media').download(b.pad); if (error || !blob) throw error;
+          const klein = await verkleinFoto(new File([blob], b.pad.split('/').pop(), { type: b.type }));
+          if (klein.size < b.size * 0.85) {
+            const { error: e2 } = await sb.storage.from('media').upload(b.pad, klein, { upsert: true, contentType: 'image/jpeg', cacheControl: '3600' }); if (e2) throw e2;
+            winst += b.size - klein.size; b.size = klein.size; b.type = 'image/jpeg';
+          } else b.size = 0; // wordt er niet kleiner van: niet opnieuw proberen
+        } catch { mis++; }
+        klaar++; st.innerHTML = `Bezig: <b>${klaar}</b> van ${g.length} foto's, <b>${mb(winst)}</b> vrijgemaakt${mis ? `, ${mis} mislukt` : ''}…`;
+      };
+      const rij = [...g]; await Promise.all([0, 1, 2].map(async () => { while (rij.length && !stop) await een(rij.shift()); }));
+      $('#opslag-stop', c).style.display = 'none';
+      st.innerHTML = `${stop ? 'Gestopt' : 'Klaar'}: ${klaar} foto's verwerkt, <b>${mb(winst)}</b> vrijgemaakt${mis ? `, ${mis} mislukt (probeer die later opnieuw)` : ''}. Supabase werkt het gebruik binnen een uur bij.`;
+      toast(stop ? 'Gestopt' : "Foto's verkleind", 'ok');
+    };
+    $('#opslag-stop', c).onclick = () => { stop = true; };
+  }
 
   // ---- Website (Shopify) ----
   const dag = (t) => new Date(t).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

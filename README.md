@@ -13,6 +13,7 @@ Draait als statische website op **GitHub Pages** met **Supabase** als database, 
 | **Verkooporders** | Offerte → orderbevestiging (met aanbetaling %) → levering → factuur, in NL of EN, altijd in euro. Te bestellen regels krijgen bij bevestigen automatisch een concept-inkooporder; waarschuwing als je die verstuurt zonder aanbetaling. |
 | **Uitgeleend / op zicht** | Stalen en tapijten bij klanten/architecten (vervangt de Excel-stalenlijst). |
 | **Klanten & leveranciers** | Aparte lijsten, met orderhistorie per relatie. |
+| **Marketing** | Overzicht, concurrenten (met profiel), zoekwoorden-gapmatrix, advertenties, aanbevelingen (goedkeuren/afwijzen), activiteitenplan, historie en rapport. Gegevens uit de tabellen `marketing_*` (Semrush-cijfers zijn schattingen). |
 
 ### Voorraadwaarde
 - EUR-leverancier: inkoopprijs.

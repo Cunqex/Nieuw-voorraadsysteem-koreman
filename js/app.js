@@ -1,23 +1,23 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202161243';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202161243';
-import * as dashboard from './pages/dashboard.js?v=20261202161243';
-import * as artikelen from './pages/artikelen.js?v=20261202161243';
-import * as designs from './pages/designs.js?v=20261202161243';
-import * as relaties from './pages/relaties.js?v=20261202161243';
-import * as inkoop from './pages/inkoop.js?v=20261202161243';
-import * as verkoop from './pages/verkoop.js?v=20261202161243';
-import * as stalen from './pages/stalen.js?v=20261202161243';
-import * as instellingen from './pages/instellingen.js?v=20261202161243';
-import * as importeren from './pages/importeren.js?v=20261202161243';
-import * as rapportage from './pages/rapportage.js?v=20261202161243';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202161243';
-import * as reiniging from './pages/reiniging.js?v=20261202161243';
-import * as telling from './pages/telling.js?v=20261202161243';
-import * as kasboek from './pages/kasboek.js?v=20261202161243';
-import * as boekhouding from './pages/boekhouding.js?v=20261202161243';
-import * as marketing from './pages/marketing.js?v=20261202161243';
-import * as docs from './docs.js?v=20261202161243';
-import { prodMeldingen } from './orderkaart.js?v=20261202161243';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202152315';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202152315';
+import * as dashboard from './pages/dashboard.js?v=20261202152315';
+import * as artikelen from './pages/artikelen.js?v=20261202152315';
+import * as designs from './pages/designs.js?v=20261202152315';
+import * as relaties from './pages/relaties.js?v=20261202152315';
+import * as inkoop from './pages/inkoop.js?v=20261202152315';
+import * as verkoop from './pages/verkoop.js?v=20261202152315';
+import * as stalen from './pages/stalen.js?v=20261202152315';
+import * as instellingen from './pages/instellingen.js?v=20261202152315';
+import * as importeren from './pages/importeren.js?v=20261202152315';
+import * as rapportage from './pages/rapportage.js?v=20261202152315';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202152315';
+import * as reiniging from './pages/reiniging.js?v=20261202152315';
+import * as telling from './pages/telling.js?v=20261202152315';
+import * as kasboek from './pages/kasboek.js?v=20261202152315';
+import * as boekhouding from './pages/boekhouding.js?v=20261202152315';
+import * as marketing from './pages/marketing.js?v=20261202152315';
+import * as docs from './docs.js?v=20261202152315';
+import { prodMeldingen } from './orderkaart.js?v=20261202152315';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -48,7 +48,15 @@ const routes = [
   [/^\/kasboek\/bank$/, boekhouding.renderBank],
   [/^\/kasboek\/totaal$/, boekhouding.renderTotaal],
   [/^\/telling\/correcties$/, telling.renderCorrecties],
-  [/^\/marketing$/, marketing.render],
+  [/^\/marketing$/, marketing.renderOverzicht],
+  [/^\/marketing\/concurrenten$/, marketing.renderConcurrenten],
+  [/^\/marketing\/concurrent\/(\d+)$/, marketing.renderProfiel],
+  [/^\/marketing\/zoekwoorden$/, marketing.renderZoekwoorden],
+  [/^\/marketing\/advertenties$/, marketing.renderAdvertenties],
+  [/^\/marketing\/aanbevelingen$/, marketing.renderAanbevelingen],
+  [/^\/marketing\/plan$/, marketing.renderPlan],
+  [/^\/marketing\/historie$/, marketing.renderHistorie],
+  [/^\/marketing\/rapport$/, marketing.renderRapport],
 ];
 
 let routeToken = 0;
@@ -89,7 +97,9 @@ async function route(opts = {}) {
     const tfirst = '/' + (target.split('/')[1] || '');
     const same = tfirst === first || (tfirst === '/artikelen' && first === '/artikel') || (tfirst === '/designs' && first === '/design')
       || (tfirst === '/klanten' && first === '/klant') || (tfirst === '/leveranciers' && first === '/leverancier');
-    a.classList.toggle('active', same);
+    // Marketing heeft eigen submenu-items: daar telt het hele pad (profiel van een concurrent hoort bij Concurrenten)
+    const mk = first === '/marketing' ? (target === path || (target === '/marketing/concurrenten' && path.startsWith('/marketing/concurrent/'))) : null;
+    a.classList.toggle('active', mk ?? same);
   });
   menuMelding();
 

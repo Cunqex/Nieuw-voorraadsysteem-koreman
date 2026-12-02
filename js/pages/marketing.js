@@ -1,17 +1,165 @@
-// Marketing: concurrenten bepalen en (later) analyse, aanbevelingen en activiteitenplan.
-// De cijfers komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
-import { sb, check, esc, num, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261202161243';
+// Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
+// De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
+// De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261202152315';
 
-const STATUS = {
-  voorgesteld: ['Voorgesteld', 'blue'],
-  bevestigd: ['Bevestigd', 'green'],
-  afgewezen: ['Afgewezen', 'red'],
+const KOREMAN = 'koremanmaastricht.nl';
+// Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
+const KOREMAN_BASIS = { verkeer: 644, zoekwoorden: 837, adverteert: 'ja (Google Ads)', datum: '2 december 2026' };
+const SCHAT = '<span class="mk-schat" title="Schatting van Semrush, geen exact cijfer">schatting (Semrush)</span>';
+
+const C_STATUS = { voorgesteld: ['Voorgesteld', 'blue'], bevestigd: ['Bevestigd', 'green'], afgewezen: ['Afgewezen', 'red'] };
+const A_STATUS = { open: ['Open', 'orange'], goedgekeurd: ['Goedgekeurd', 'blue'], uitgevoerd: ['Uitgevoerd', 'green'], afgewezen: ['Afgewezen', 'red'] };
+const TERMIJN = { quick_win: ['Quick win', 'Deze week'], '30_dagen': ['30 dagen', 'Binnen 30 dagen'], '90_dagen': ['90 dagen', 'Binnen 90 dagen'] };
+const REGIO = { nl: 'Nederland', be: 'België', de: 'Duitsland' };
+const bdg = (map, k) => { const [t, c] = map[k] || [k || '–', '']; return `<span class="badge ${c}">${esc(t)}</span>`; };
+const impactKleur = (v) => (/hoog|groot|high/i.test(v || '') ? 'green' : /laag|klein|low/i.test(v || '') ? '' : 'blue');
+const leeg = (tekst, icoon = 'inbox') => `<div class="card mk-leeg"><i data-lucide="${icoon}"></i><p>${tekst}</p></div>`;
+const kop = (titel, extra = '') => `<div class="page-head"><h1>${esc(titel)}</h1><span class="spacer"></span>${extra}</div>`;
+
+// ---------- Data ophalen: lege of (nog) ontbrekende tabellen geven een lege lijst, nooit een foutmelding ----------
+async function veilig(q) {
+  try {
+    const { data, error } = await q;
+    if (error) { console.warn('marketing:', error.message || error); return []; }
+    return data || [];
+  } catch (e) { console.warn('marketing:', e); return []; }
+}
+async function allesVeilig(maak, max = 20000) {
+  const out = [];
+  for (let van = 0; van < max; van += 1000) {
+    const deel = await veilig(maak().range(van, van + 999));
+    out.push(...deel);
+    if (deel.length < 1000) break;
+  }
+  return out;
+}
+const concurrenten = () => veilig(sb.from('marketing_concurrenten').select('*').order('rang', { nullsFirst: false }).order('verkeer_nl', { ascending: false, nullsFirst: false }));
+const topTien = (rows) => rows.filter((r) => r.voorstel === 'top10' && r.status !== 'afgewezen').sort((a, b) => (a.rang ?? 99) - (b.rang ?? 99));
+
+// Een concurrent kan meerdere domeinen hebben ("benuta.nl / benuta.de", "rugvista.nl / .de / .be"): vergelijk op de naam vóór de eerste punt.
+const wortel = (d) => String(d || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[./]/)[0];
+const wortels = (c) => new Set(String(c?.website || '').split(/[\s/]+/).filter((d) => d.includes('.') && !d.startsWith('.')).map(wortel).filter(Boolean));
+function domeinZoeker(lijst) {
+  const map = new Map();
+  lijst.forEach((c) => wortels(c).forEach((w) => map.set(w, c)));
+  return (d) => map.get(wortel(d)) || null;
+}
+const isKoreman = (d) => wortel(d) === wortel(KOREMAN);
+
+// ---------- Kleine bouwstenen ----------
+function posCel(p) {
+  if (p === null || p === undefined || p === '') return '<span class="mk-pos mk-p0">–</span>';
+  const n = Number(p);
+  const k = n <= 3 ? 'mk-p1' : n <= 10 ? 'mk-p2' : n <= 20 ? 'mk-p3' : 'mk-p4';
+  return `<span class="mk-pos ${k}">${num(n)}</span>`;
+}
+function kv(obj) {
+  const e = Object.entries(obj || {}).filter(([, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object');
+  if (!e.length) return '<p class="muted">Niet beschikbaar.</p>';
+  const lbl = (k) => k.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+  const waarde = (v) => (v === true ? 'ja' : v === false ? 'nee' : typeof v === 'number' ? num(v) : esc(v));
+  return `<div class="mk-kv">${e.map(([k, v]) => `<div><span>${esc(lbl(k))}</span><b>${waarde(v)}</b></div>`).join('')}</div>`;
+}
+const linkUrl = (u) => {
+  if (!u) return '–';
+  const kort = String(u).replace(/^https?:\/\/(www\.)?/, '');
+  return /^https?:\/\//.test(u) ? `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(kort)}</a>` : esc(kort);
 };
-const badge = (s) => { const [t, c] = STATUS[s] || [s, '']; return `<span class="badge ${c}">${esc(t)}</span>`; };
 
-export async function render(c) {
+// Eenvoudige lijngrafiek als inline SVG (geen externe bibliotheek)
+function lijnGrafiek(punten, { hoogte = 150, label = (v) => num(v) } = {}) {
+  const p = punten.filter((x) => x.y !== null && x.y !== undefined && !Number.isNaN(Number(x.y)));
+  if (!p.length) return '<p class="muted">Nog geen waarden.</p>';
+  const W = 600; const H = hoogte; const L = 8; const R = 8; const T = 18; const B = 22;
+  const ys = p.map((x) => Number(x.y)); let min = Math.min(...ys); let max = Math.max(...ys);
+  if (min === max) { min -= 1; max += 1; }
+  const x = (i) => (p.length === 1 ? W / 2 : L + (i * (W - L - R)) / (p.length - 1));
+  const y = (v) => T + (1 - (v - min) / (max - min)) * (H - T - B);
+  const d = p.map((pt, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(Number(pt.y)).toFixed(1)}`).join(' ');
+  const vlak = p.length > 1 ? `<path d="${d} L${x(p.length - 1).toFixed(1)},${H - B} L${x(0).toFixed(1)},${H - B} Z" class="mk-g-vlak"/>` : '';
+  const laatste = p[p.length - 1];
+  return `<svg class="mk-grafiek" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Verloop per week">
+    <line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" class="mk-g-as"/>
+    ${vlak}<path d="${d}" class="mk-g-lijn" vector-effect="non-scaling-stroke"/>
+    ${p.map((pt, i) => `<circle cx="${x(i).toFixed(1)}" cy="${y(Number(pt.y)).toFixed(1)}" r="3" class="mk-g-punt" vector-effect="non-scaling-stroke"><title>${esc(pt.x)}: ${esc(label(pt.y))}</title></circle>`).join('')}
+  </svg>
+  <div class="mk-g-voet"><span>${esc(p[0].x)}</span><span>laatste: <b>${esc(label(laatste.y))}</b></span><span>${esc(laatste.x)}</span></div>`;
+}
+const weekLabel = (w) => (w ? new Date(w).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
+function perMetriek(hist) {
+  const g = new Map();
+  hist.forEach((h) => { const k = h.metriek; if (!g.has(k)) g.set(k, []); g.get(k).push(h); });
+  g.forEach((l) => l.sort((a, b) => String(a.week).localeCompare(String(b.week))));
+  return g;
+}
+const metriekNaam = (m) => String(m || '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+
+// =====================================================================
+// Overzicht (#/marketing)
+// =====================================================================
+export async function renderOverzicht(c) {
+  setTitle('Marketing - Overzicht');
+  const [conc, camps, aanb, hist] = await Promise.all([
+    concurrenten(),
+    veilig(sb.from('marketing_ads_campagnes').select('*').order('periode_eind', { ascending: false })),
+    veilig(sb.from('marketing_aanbevelingen').select('id, status, termijn, google_ads_wijziging')),
+    allesVeilig(() => sb.from('marketing_historie').select('week, bron, metriek, waarde').order('week').order('id')),
+  ]);
+  const top = topTien(conc);
+  const laatstePeriode = camps[0]?.periode_eind;
+  const periode = camps.filter((r) => r.periode_eind === laatstePeriode);
+  const kosten = periode.reduce((s, r) => s + Number(r.kosten || 0), 0);
+  const leadsBekend = periode.some((r) => r.echte_leads !== null && r.echte_leads !== undefined);
+  const leads = periode.reduce((s, r) => s + Number(r.echte_leads || 0), 0);
+  const open = aanb.filter((a) => a.status === 'open');
+  const openAds = open.filter((a) => a.google_ads_wijziging).length;
+
+  const rijen = [{ naam: 'Koreman', verkeer_nl: KOREMAN_BASIS.verkeer, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
+  const maxV = Math.max(1, ...rijen.map((r) => Number(r.verkeer_nl || 0)));
+  const vergelijk = rijen.length > 1 ? rijen.sort((a, b) => Number(b.verkeer_nl || 0) - Number(a.verkeer_nl || 0)).map((r) => `
+    <${r.wij ? 'div' : `a href="#/marketing/concurrent/${r.id}"`} class="mk-balk${r.wij ? ' mk-wij' : ''}">
+      <span class="mk-balk-naam">${esc(r.naam)}</span>
+      <span class="mk-balk-spoor"><span style="width:${Math.max(1.5, (Number(r.verkeer_nl || 0) / maxV) * 100).toFixed(1)}%"></span></span>
+      <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
+    </${r.wij ? 'div' : 'a'}>`).join('') : '<p class="muted">Nog geen bevestigde top 10.</p>';
+
+  const metrieken = perMetriek(hist);
+  const trends = metrieken.size ? `<div class="mk-trends">${[...metrieken].map(([m, l]) => {
+    const pts = l.map((h) => ({ x: weekLabel(h.week), y: h.waarde }));
+    const v = l.length > 1 ? Number(l[l.length - 1].waarde) - Number(l[l.length - 2].waarde) : null;
+    const pijl = v === null || Number.isNaN(v) ? '' : `<span class="mk-delta ${v > 0 ? 'op' : v < 0 ? 'neer' : ''}">${v > 0 ? '+' : ''}${num(v)} t.o.v. vorige week</span>`;
+    return `<div class="card mk-trend"><div class="mk-trend-kop"><b>${esc(metriekNaam(m))}</b><span class="muted small">${esc(l[l.length - 1].bron || '')}</span></div>${pijl}${lijnGrafiek(pts, { hoogte: 110 })}</div>`;
+  }).join('')}</div>` : leeg('Hier verschijnen de trends vanaf de eerste wekelijkse update.', 'line-chart');
+
+  c.innerHTML = `
+    ${kop('Marketing · Overzicht')}
+    <div class="help">Waar staat Koreman online ten opzichte van de 10 belangrijkste concurrenten, wat kost Google Ads en wat levert het echt op?
+      Bezoekers en zoekwoorden zijn ${SCHAT}: maandschattingen voor Google in Nederland, geen exacte cijfers.</div>
+    <div class="stats mk-stats">
+      <div class="stat"><div class="num">${num(KOREMAN_BASIS.verkeer)}</div><div class="lbl">Koreman: bezoekers/mnd via Google NL ${SCHAT}</div></div>
+      <div class="stat"><div class="num">${num(KOREMAN_BASIS.zoekwoorden)}</div><div class="lbl">Koreman: zoekwoorden in Google NL ${SCHAT}</div></div>
+      <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length ? money(kosten).replace(',00', '') : '–'}</div><div class="lbl">Google Ads-kosten${laatstePeriode ? ` (${datum(periode[0].periode_start)} t/m ${datum(laatstePeriode)})` : ''}</div></a>
+      <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
+      <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
+    </div>
+    <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
+      <p class="muted small">Bezoekers per maand via Google in Nederland. Koreman-cijfers van ${esc(KOREMAN_BASIS.datum)}. Klik op een concurrent voor het profiel.</p>
+      <div class="mk-balken">${vergelijk}</div></div>
+    <h2 class="mk-sectie">Trends per week</h2>
+    ${trends}`;
+}
+
+// =====================================================================
+// Concurrenten (#/marketing/concurrenten) — top 10 bevestigen of afwijzen
+// =====================================================================
+export async function renderConcurrenten(c) {
   setTitle('Marketing - Concurrenten');
-  const rows = check(await sb.from('marketing_concurrenten').select('*').order('voorstel', { ascending: false }).order('rang', { nullsFirst: false }).order('verkeer_nl', { ascending: false, nullsFirst: false }));
+  const [rows, prof] = await Promise.all([
+    veilig(sb.from('marketing_concurrenten').select('*').order('voorstel', { ascending: false }).order('rang', { nullsFirst: false }).order('verkeer_nl', { ascending: false, nullsFirst: false })),
+    veilig(sb.from('marketing_profielen').select('concurrent_id')),
+  ]);
+  const metProfiel = new Set(prof.map((p) => p.concurrent_id));
   const top = rows.filter((r) => r.voorstel === 'top10');
   const res = rows.filter((r) => r.voorstel === 'reserve');
   const bevestigd = rows.filter((r) => r.status === 'bevestigd').length;
@@ -19,7 +167,7 @@ export async function render(c) {
   const rij = (r) => `<div class="mk-rij${r.status === 'afgewezen' ? ' mk-af' : ''}" data-id="${r.id}">
       <div class="mk-kop">
         <div class="mk-naam">${r.rang ? `${r.rang}. ` : ''}${esc(r.naam)}
-          ${r.genoemd_door_koreman ? '<span class="badge orange" title="Door Koreman zelf genoemd">eigen keuze</span>' : ''} ${badge(r.status)}</div>
+          ${r.genoemd_door_koreman ? '<span class="badge orange" title="Door Koreman zelf genoemd">eigen keuze</span>' : ''} ${bdg(C_STATUS, r.status)}</div>
         <div class="muted">${r.website ? esc(r.website) : 'website onbekend'} · ${esc(r.markten || '')} · ${esc(r.type_bedrijf || '')}</div>
       </div>
       <div class="mk-cijfers">
@@ -30,27 +178,25 @@ export async function render(c) {
       </div>
       ${r.reden || r.opmerking ? `<div class="muted">${esc([r.reden, r.opmerking].filter(Boolean).join(' · '))}</div>` : ''}
       <div class="mk-knoppen">
+        ${metProfiel.has(r.id) ? `<a class="btn small primary" href="#/marketing/concurrent/${r.id}"><i data-lucide="file-search"></i> Profiel</a>` : ''}
         <button class="btn small ok" data-act="bevestigd"><i data-lucide="check"></i> Bevestigen</button>
         <button class="btn small" data-act="afgewezen"><i data-lucide="x"></i> Afwijzen</button>
         ${r.voorstel === 'reserve' ? '<button class="btn small" data-act="naar-top"><i data-lucide="arrow-up"></i> Naar top 10</button>' : '<button class="btn small" data-act="naar-reserve"><i data-lucide="arrow-down"></i> Naar reserve</button>'}
       </div></div>`;
-  const tabel = (lijst) => `<div class="card mk-lijst">${lijst.map(rij).join('') || '<p class="muted">Geen concurrenten.</p>'}</div>`;
+  const tabel = (lijst) => `<div class="card mk-lijst">${lijst.map(rij).join('') || '<p class="muted mk-pad">Geen concurrenten.</p>'}</div>`;
 
   c.innerHTML = `
-    <div class="page-head"><h1>Marketing · Concurrenten</h1><span class="spacer"></span>
-      <button class="btn primary" id="alles-ok"><i data-lucide="check-check"></i> Top 10 bevestigen</button></div>
-    <div class="help">Dit is het voorstel voor onze 10 belangrijkste online concurrenten. Bevestig of wijs af per concurrent, of schuif er een van de reservelijst naar de top 10.
-      Zodra de top 10 bevestigd is, start Claude de analyse.<br>
-      <b>Let op:</b> bezoekers, zoekwoorden en advertenties zijn <b>schattingen van Semrush</b> (2 december 2026), geen exacte cijfers.
+    ${kop('Marketing · Concurrenten', rows.length ? '<button class="btn primary" id="alles-ok"><i data-lucide="check-check"></i> Top 10 bevestigen</button>' : '')}
+    <div class="help">Onze 10 belangrijkste online concurrenten. Bevestig of wijs af per concurrent, of schuif er een van de reservelijst naar de top 10. Klik op <b>Profiel</b> voor de analyse per concurrent.<br>
+      <b>Let op:</b> bezoekers, zoekwoorden en advertenties zijn ${SCHAT}, geen exacte cijfers.
       "Overlap" is het aantal zoekwoorden waarop zowel Koreman als de concurrent in Google staat. Het soort bedrijf is een eerste inschatting.</div>
-    <div class="stats">
-      <div class="stat"><div class="num">644</div><div class="lbl">Koreman: bezoekers/mnd via Google (NL, schatting)</div></div>
-      <div class="stat"><div class="num">837</div><div class="lbl">Koreman: zoekwoorden in Google (NL)</div></div>
+    <div class="stats mk-stats">
+      <div class="stat"><div class="num">${num(KOREMAN_BASIS.verkeer)}</div><div class="lbl">Koreman: bezoekers/mnd via Google NL ${SCHAT}</div></div>
+      <div class="stat"><div class="num">${num(KOREMAN_BASIS.zoekwoorden)}</div><div class="lbl">Koreman: zoekwoorden in Google NL ${SCHAT}</div></div>
       <div class="stat"><div class="num">${bevestigd} / 10</div><div class="lbl">Concurrenten bevestigd</div></div>
     </div>
-    <h2 class="mk-sectie">Voorstel top 10 (${top.length})</h2>${tabel(top)}
-    <h2 class="mk-sectie">Reservelijst (${res.length})</h2>${tabel(res)}`;
-  window.lucide?.createIcons();
+    ${rows.length ? `<h2 class="mk-sectie">Top 10 (${top.length})</h2>${tabel(top)}
+    <h2 class="mk-sectie">Reservelijst (${res.length})</h2>${tabel(res)}` : leeg('Er zijn nog geen concurrenten voorgesteld.', 'target')}`;
 
   const zet = async (id, velden) => {
     check(await sb.from('marketing_concurrenten').update({ ...velden, bijgewerkt_op: new Date().toISOString() }).eq('id', id).select('id'));
@@ -62,15 +208,440 @@ export async function render(c) {
       if (act === 'naar-top') await zet(id, { voorstel: 'top10' });
       else if (act === 'naar-reserve') await zet(id, { voorstel: 'reserve', rang: null });
       else await zet(id, { status: act });
-      render(c);
+      renderConcurrenten(c);
     };
   });
-  $('#alles-ok', c).onclick = async () => {
+  const knop = $('#alles-ok', c);
+  if (knop) knop.onclick = async () => {
     const open = top.filter((r) => r.status === 'voorgesteld');
     if (!open.length) { toast('Alle concurrenten in de top 10 zijn al bevestigd of afgewezen.'); return; }
     if (!(await confirmBox(`De ${open.length} voorgestelde concurrenten in de top 10 bevestigen?`, 'Bevestigen'))) return;
     for (const r of open) await zet(r.id, { status: 'bevestigd' });
-    toast('Top 10 bevestigd. Claude kan nu met de analyse beginnen.', 'ok');
-    render(c);
+    toast('Top 10 bevestigd.', 'ok');
+    renderConcurrenten(c);
   };
+}
+
+// =====================================================================
+// Profiel van één concurrent (#/marketing/concurrent/:id)
+// =====================================================================
+export async function renderProfiel(c, [idTxt]) {
+  const id = Number(idTxt);
+  const terug = '<a class="btn small" href="#/marketing/concurrenten"><i data-lucide="arrow-left"></i> Concurrenten</a>';
+  const [conc] = await veilig(sb.from('marketing_concurrenten').select('*').eq('id', id));
+  if (!conc) { c.innerHTML = `${kop('Concurrent', terug)}${leeg('Deze concurrent bestaat niet (meer).', 'search-x')}`; return; }
+  setTitle(`Marketing - ${conc.naam}`);
+  const [[p], alleZw, paginasAlle, advAlle] = await Promise.all([
+    veilig(sb.from('marketing_profielen').select('*').eq('concurrent_id', id).limit(1)),
+    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein, regio, soort, zoekwoord, positie, zoekvolume, verkeer_pct, url').order('id')),
+    veilig(sb.from('marketing_paginas').select('*').order('verkeer', { ascending: false, nullsFirst: false })),
+    veilig(sb.from('marketing_advertenties').select('*').order('id')),
+  ]);
+  const w = wortels(conc);
+  const vanHen = (d) => w.has(wortel(d));
+  const zw = alleZw.filter((r) => vanHen(r.domein));
+  const kor = alleZw.filter((r) => isKoreman(r.domein));
+  const paginas = paginasAlle.filter((r) => vanHen(r.domein));
+  const adv = advAlle.filter((r) => vanHen(r.domein));
+  const org = p?.organisch || {}; const bet = p?.betaald || {};
+
+  // Top-zoekwoorden: uit de tabel (organisch, op aandeel verkeer), anders uit het profiel
+  let topZw = zw.filter((r) => r.soort === 'organisch').sort((a, b) => Number(b.verkeer_pct || 0) - Number(a.verkeer_pct || 0) || Number(b.zoekvolume || 0) - Number(a.zoekvolume || 0)).slice(0, 20)
+    .map((r) => ({ kw: r.zoekwoord, pos: r.positie, vol: r.zoekvolume, regio: r.regio }));
+  if (!topZw.length && Array.isArray(org.top_zoekwoorden)) topZw = org.top_zoekwoorden.slice(0, 20);
+  const korPos = new Map();
+  kor.filter((r) => r.soort === 'organisch').forEach((r) => {
+    const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`; const o = korPos.get(k);
+    if (r.positie !== null && (o === undefined || Number(r.positie) < Number(o))) korPos.set(k, r.positie);
+  });
+  const kPos = (kw, regio = 'nl') => korPos.get(`${regio}|${String(kw).toLowerCase()}`);
+
+  // Vergelijking: zoekwoorden waar beide in Google staan
+  const gezien = new Set();
+  const zelfde = zw.filter((r) => r.soort === 'organisch' && kPos(r.zoekwoord, r.regio) !== undefined && r.positie !== null)
+    .sort((a, b) => Number(a.positie) - Number(b.positie)).filter((r) => { const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`; if (gezien.has(k)) return false; gezien.add(k); return true; })
+    .sort((a, b) => Number(b.zoekvolume || 0) - Number(a.zoekvolume || 0)).slice(0, 30);
+
+  let topPag = paginas.slice(0, 10).map((r) => ({ url: r.url, verkeer: r.verkeer, zoekwoorden: r.aantal_zoekwoorden }));
+  if (!topPag.length && Array.isArray(org.top_paginas)) topPag = org.top_paginas.slice(0, 10);
+
+  const pos = p?.positionering && typeof p.positionering === 'object' ? p.positionering : {};
+  const lijst = (l, cls) => (Array.isArray(l) && l.length ? `<ul class="mk-punten ${cls}">${l.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '<p class="muted">Niet beschikbaar.</p>');
+
+  c.innerHTML = `
+    ${kop(conc.naam, terug)}
+    <div class="mk-profielkop">
+      ${bdg(C_STATUS, conc.status)} ${conc.rang ? `<span class="badge">Nr. ${conc.rang} in de top 10</span>` : ''}
+      <span class="muted">${esc(conc.website || '')}${conc.markten ? ` · ${esc(conc.markten)}` : ''}${conc.type_bedrijf ? ` · ${esc(conc.type_bedrijf)}` : ''}</span>
+    </div>
+    <div class="stats mk-stats">
+      <div class="stat"><div class="num">${num(org.verkeer ?? conc.verkeer_nl)}</div><div class="lbl">Bezoekers/mnd via Google ${SCHAT}</div></div>
+      <div class="stat"><div class="num">${num(conc.zoekwoorden_nl)}</div><div class="lbl">Zoekwoorden in Google NL ${SCHAT}</div></div>
+      <div class="stat"><div class="num">${num(conc.overlap_nl)}</div><div class="lbl">Zelfde zoekwoorden als Koreman ${SCHAT}</div></div>
+      <div class="stat"><div class="num mk-num-tekst">${bet.adverteert === true ? 'Ja' : bet.adverteert === false ? 'Nee' : esc(conc.adverteert || '–')}</div><div class="lbl">Adverteert in Google</div></div>
+    </div>
+    ${p ? `
+    <div class="card mk-samenvatting"><h2>Samenvatting</h2><p>${esc(p.samenvatting || 'Nog geen samenvatting.')}</p></div>
+    <div class="card"><h2>Positionering</h2>${kv(pos)}</div>
+    <div class="cols-2">
+      <div class="card"><h2><i data-lucide="trending-up"></i> Sterk</h2>${lijst(p.sterk, 'sterk')}</div>
+      <div class="card"><h2><i data-lucide="trending-down"></i> Zwak</h2>${lijst(p.zwak, 'zwak')}</div>
+    </div>` : leeg('Het profiel van deze concurrent is nog niet gemaakt.', 'file-search')}
+    <div class="cols-2">
+      <div class="card"><h2>Top-zoekwoorden <span class="spacer"></span>${SCHAT}</h2>
+        ${topZw.length ? `<div class="table-wrap"><table class="list mk-compact"><thead><tr><th>Zoekwoord</th><th class="num">Zij</th><th class="num">Koreman</th><th class="num">Volume</th></tr></thead><tbody>
+          ${topZw.map((r) => `<tr><td title="${esc(r.kw)}">${esc(r.kw)}${r.regio && r.regio !== 'nl' ? ` <span class="badge">${esc(r.regio.toUpperCase())}</span>` : ''}</td><td class="num">${posCel(r.pos)}</td><td class="num">${posCel(kPos(r.kw, r.regio || 'nl'))}</td><td class="num">${num(r.vol)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">Nog geen zoekwoorden ingelezen.</p>'}</div>
+      <div class="card"><h2>Beste pagina's <span class="spacer"></span>${SCHAT}</h2>
+        ${topPag.length ? `<div class="table-wrap"><table class="list mk-compact"><thead><tr><th>Pagina</th><th class="num">Bezoekers</th><th class="num">Zoekw.</th></tr></thead><tbody>
+          ${topPag.map((r) => `<tr><td class="mk-url">${linkUrl(r.url)}</td><td class="num">${num(r.verkeer == null ? null : Math.round(r.verkeer))}</td><td class="num">${num(r.zoekwoorden)}</td></tr>`).join('')}
+        </tbody></table></div>` : '<p class="muted">Nog geen pagina\'s ingelezen.</p>'}</div>
+    </div>
+    <div class="card"><h2>Vergelijking met Koreman <span class="spacer"></span>${SCHAT}</h2>
+      ${zelfde.length ? `<p class="muted small">Zoekwoorden waarop beide in Google staan, op zoekvolume. Groen = top 3, blauw = top 10, oranje = top 20.</p>
+        <div class="mk-vs">${zelfde.map((r) => { const k = Number(kPos(r.zoekwoord, r.regio)); const z = Number(r.positie); return `
+          <div class="mk-vs-rij"><span class="mk-vs-kw">${esc(r.zoekwoord)} <span class="muted small">${num(r.zoekvolume)}/mnd</span></span>
+            <span>Koreman ${posCel(k)}</span><span>${esc(conc.naam.length <= 14 ? conc.naam : conc.naam.split(' ')[0])} ${posCel(z)}</span>
+            <span class="badge ${k < z ? 'green' : k > z ? 'red' : ''}">${k < z ? 'wij voor' : k > z ? 'zij voor' : 'gelijk'}</span></div>`; }).join('')}</div>`
+        : `<p class="muted">${kor.length ? 'Koreman en deze concurrent staan (in de ingelezen gegevens) nog niet op dezelfde zoekwoorden.' : 'De posities van Koreman zelf zijn nog niet ingelezen. Zodra dat gebeurd is, ziet u hier de zoekwoorden naast elkaar.'}</p>`}</div>
+    <div class="card"><h2>Advertenties in Google <span class="spacer"></span>${SCHAT}</h2>
+      ${adv.length ? `<div class="mk-advs">${adv.map(advKaart).join('')}</div>` : `<p class="muted">${bet.adverteert === false ? 'Deze concurrent adverteert niet in Google (volgens Semrush).' : 'Geen advertenties gevonden.'}</p>`}
+      ${Object.keys(bet).some((k) => k !== 'adverteert') ? `<div class="mk-sub">${kv(Object.fromEntries(Object.entries(bet).filter(([k]) => k !== 'adverteert')))}</div>` : ''}</div>
+    ${p ? `<div class="card"><h2>Overig</h2><div class="mk-kv"><div><span>Zichtbaarheid in AI-antwoorden</span><b>${esc(p.ai_zichtbaarheid || 'Niet beschikbaar')}</b></div>
+      ${org.verkeer_opmerking ? `<div><span>Over het verkeer</span><b>${esc(org.verkeer_opmerking)}</b></div>` : ''}
+      <div><span>Bijgewerkt</span><b>${datum(p.bijgewerkt_op)}</b></div></div>
+      ${Array.isArray(p.bronnen) && p.bronnen.length ? `<p class="muted small mk-bronnen">Bronnen: ${p.bronnen.map(esc).join(' · ')}</p>` : ''}</div>` : ''}`;
+}
+
+const advKaart = (a) => `<div class="mk-adv">
+  <div class="mk-adv-url">${a.regio ? `<span class="badge">${esc(String(a.regio).toUpperCase())}</span>` : ''} ${esc(String(a.zichtbare_url || a.landingspagina || a.domein || '').replace(/^https?:\/\/(www\.)?/, ''))}</div>
+  <div class="mk-adv-titel">${esc(a.titel || '(zonder titel)')}</div>
+  ${a.beschrijving ? `<div class="mk-adv-tekst">${esc(a.beschrijving)}</div>` : ''}
+  <div class="muted small">${a.landingspagina ? `Landingspagina: ${linkUrl(a.landingspagina)}` : ''}${a.aantal_zoekwoorden ? ` · ${num(a.aantal_zoekwoorden)} zoekwoord${a.aantal_zoekwoorden === 1 ? '' : 'en'}` : ''}</div>
+</div>`;
+
+// =====================================================================
+// Zoekwoorden: gap-matrix (#/marketing/zoekwoorden)
+// =====================================================================
+const zwFilter = { regio: '', q: '', kansen: false, soort: 'organisch', minVol: '' };
+export async function renderZoekwoorden(c) {
+  setTitle('Marketing - Zoekwoorden');
+  c.innerHTML = `${kop('Marketing · Zoekwoorden')}<p class="muted">Zoekwoorden laden…</p>`;
+  const [conc, rows] = await Promise.all([
+    concurrenten(),
+    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein, regio, soort, zoekwoord, positie, zoekvolume').order('id')),
+  ]);
+  const top = topTien(conc);
+  const vind = domeinZoeker(top);
+  const regios = [...new Set(rows.map((r) => r.regio).filter(Boolean))].sort();
+  const korIn = rows.some((r) => isKoreman(r.domein));
+
+  c.innerHTML = `
+    ${kop('Marketing · Zoekwoorden')}
+    <div class="help">Per zoekwoord: de positie van Koreman in Google naast die van elke concurrent uit de top 10. Posities en zoekvolumes zijn ${SCHAT}.
+      <b>Kansen</b> zijn zoekwoorden waar Koreman niet in de top 20 staat of helemaal niet gevonden wordt.
+      ${korIn ? '' : '<br><b>Let op:</b> de posities van Koreman zelf zijn nog niet ingelezen; daarom staat Koreman nu overal op "–".'}</div>
+    ${rows.length ? `
+    <div class="toolbar mk-filters">
+      <div class="segmented" id="f-soort">${[['organisch', 'Organisch'], ['betaald', 'Betaald']].map(([k, l]) => `<button type="button" class="btn${zwFilter.soort === k ? ' primary' : ''}" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="segmented" id="f-regio"><button type="button" class="btn${!zwFilter.regio ? ' primary' : ''}" data-v="">Alle regio's</button>${regios.map((r) => `<button type="button" class="btn${zwFilter.regio === r ? ' primary' : ''}" data-v="${esc(r)}">${esc(r.toUpperCase())}</button>`).join('')}</div>
+      <input type="search" id="f-q" placeholder="Zoek zoekwoord…" value="${esc(zwFilter.q)}" aria-label="Zoek zoekwoord">
+      <label class="mk-minvol">Min. volume <input type="number" id="f-vol" min="0" step="10" value="${esc(zwFilter.minVol)}" inputmode="numeric"></label>
+      <label class="check"><input type="checkbox" id="f-kans"${zwFilter.kansen ? ' checked' : ''}> Alleen kansen</label>
+    </div>
+    <div class="mk-legenda"><span>${posCel(1)} top 3</span><span>${posCel(7)} top 10</span><span>${posCel(15)} top 20</span><span>${posCel(35)} lager</span><span>${posCel(null)} niet gevonden</span></div>
+    <div id="matrix"></div>` : leeg('Er zijn nog geen zoekwoorden ingelezen.', 'search')}`;
+  if (!rows.length) return;
+
+  const teken = (meer = 300) => {
+    const f = zwFilter; const q = f.q.trim().toLowerCase(); const minVol = Number(f.minVol || 0);
+    const g = new Map();
+    rows.forEach((r) => {
+      if (r.soort !== f.soort && r.domein !== '(markt)') return;
+      if (f.regio && r.regio !== f.regio) return;
+      if (q && !r.zoekwoord.toLowerCase().includes(q)) return;
+      const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`;
+      let o = g.get(k);
+      if (!o) { o = { zoekwoord: r.zoekwoord, regio: r.regio, vol: null, kor: null, pos: {}, eigen: false }; g.set(k, o); }
+      if (r.zoekvolume !== null && (o.vol === null || r.zoekvolume > o.vol)) o.vol = r.zoekvolume;
+      if (r.domein === '(markt)') return;
+      o.eigen = true;
+      const p = r.positie === null ? null : Number(r.positie);
+      if (isKoreman(r.domein)) { if (p !== null && (o.kor === null || p < o.kor)) o.kor = p; return; }
+      const cc = vind(r.domein); if (!cc) return;
+      if (p !== null && (o.pos[cc.id] === undefined || p < o.pos[cc.id])) o.pos[cc.id] = p;
+    });
+    let lijst = [...g.values()].filter((o) => (f.soort === 'organisch' || o.eigen) && Number(o.vol || 0) >= minVol);
+    if (f.kansen) lijst = lijst.filter((o) => o.kor === null || o.kor > 20);
+    lijst.sort((a, b) => Number(b.vol || 0) - Number(a.vol || 0) || a.zoekwoord.localeCompare(b.zoekwoord));
+    const toon = lijst.slice(0, meer);
+    $('#matrix', c).innerHTML = lijst.length ? `
+      <p class="muted small">${num(lijst.length)} zoekwoorden${lijst.length > toon.length ? `, de ${num(toon.length)} met het meeste zoekvolume getoond` : ''}. Schuif de tabel opzij voor alle concurrenten.</p>
+      <div class="card flush"><div class="table-wrap mk-matrix-wrap"><table class="list mk-matrix"><thead><tr>
+        <th>Zoekwoord</th><th class="num">Volume</th><th class="num mk-kor">Koreman</th>
+        ${top.map((t) => `<th class="num" title="${esc(t.naam)}"><a href="#/marketing/concurrent/${t.id}">${esc(t.naam.length <= 14 ? t.naam : t.naam.split(' ')[0])}</a></th>`).join('')}
+      </tr></thead><tbody>
+        ${toon.map((o) => `<tr><td title="${esc(o.zoekwoord)}">${esc(o.zoekwoord)}${!zwFilter.regio ? ` <span class="mk-regio">${esc(String(o.regio || '').toUpperCase())}</span>` : ''}</td>
+          <td class="num">${num(o.vol)}</td><td class="num mk-kor">${posCel(o.kor)}</td>
+          ${top.map((t) => `<td class="num">${posCel(o.pos[t.id])}</td>`).join('')}</tr>`).join('')}
+      </tbody></table></div></div>
+      ${lijst.length > toon.length ? '<p class="mk-meer"><button class="btn" id="meer">Meer tonen</button></p>' : ''}`
+      : leeg('Geen zoekwoorden met deze filters.', 'search-x');
+    const m = $('#meer', c); if (m) m.onclick = () => teken(meer + 300);
+  };
+  const seg = (id, key) => $$(`#${id} .btn`, c).forEach((b) => { b.onclick = () => { zwFilter[key] = b.dataset.v; $$(`#${id} .btn`, c).forEach((x) => x.classList.toggle('primary', x === b)); teken(); }; });
+  seg('f-soort', 'soort'); seg('f-regio', 'regio');
+  let t;
+  $('#f-q', c).oninput = (e) => { zwFilter.q = e.target.value; clearTimeout(t); t = setTimeout(() => teken(), 200); };
+  $('#f-vol', c).oninput = (e) => { zwFilter.minVol = e.target.value; clearTimeout(t); t = setTimeout(() => teken(), 250); };
+  $('#f-kans', c).onchange = (e) => { zwFilter.kansen = e.target.checked; teken(); };
+  teken();
+}
+
+// =====================================================================
+// Advertenties (#/marketing/advertenties)
+// =====================================================================
+export async function renderAdvertenties(c) {
+  setTitle('Marketing - Advertenties');
+  const [camps, adv, conc, betaald] = await Promise.all([
+    veilig(sb.from('marketing_ads_campagnes').select('*').order('periode_eind', { ascending: false }).order('kosten', { ascending: false, nullsFirst: false })),
+    veilig(sb.from('marketing_advertenties').select('*').order('domein').order('id')),
+    concurrenten(),
+    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein').eq('soort', 'betaald').order('id')),
+  ]);
+  const laatste = camps[0]?.periode_eind;
+  const periode = camps.filter((r) => r.periode_eind === laatste);
+  const som = (k) => periode.reduce((s, r) => s + Number(r[k] || 0), 0);
+  const leadsBekend = periode.some((r) => r.echte_leads !== null && r.echte_leads !== undefined);
+  const perLead = (r) => (r.echte_leads ? money(Number(r.kosten || 0) / Number(r.echte_leads)) : '–');
+  const ctr = (r) => (Number(r.vertoningen) ? `${num((Number(r.klikken || 0) / Number(r.vertoningen)) * 100, 1)}%` : '–');
+
+  const wij = periode.length ? `
+    <div class="stats mk-stats">
+      <div class="stat"><div class="num">${money(som('kosten')).replace(',00', '')}</div><div class="lbl">Kosten</div></div>
+      <div class="stat"><div class="num">${num(som('klikken'))}</div><div class="lbl">Klikken</div></div>
+      <div class="stat"><div class="num">${leadsBekend ? num(som('echte_leads'), 1) : '–'}</div><div class="lbl">Echte leads (afspraken, aanvragen, verkopen)</div></div>
+      <div class="stat"><div class="num">${leadsBekend && som('echte_leads') ? money(som('kosten') / som('echte_leads')).replace(',00', '') : '–'}</div><div class="lbl">Kosten per echte lead</div></div>
+    </div>
+    <div class="card flush mk-camp-tabel"><div class="table-wrap"><table class="list mk-camp"><thead><tr>
+      <th>Campagne</th><th class="num">Kosten</th><th class="num">Klikken</th><th class="num hide-sm">CTR</th><th class="num">Echte leads</th><th class="num">Per lead</th><th class="num hide-sm" title="Volgens Google Ads; onbetrouwbaar">Conversies*</th>
+    </tr></thead><tbody>${periode.map((r) => `<tr><td title="${esc(r.campagne)}"><b>${esc(r.campagne.replace(/ - Warketeer$/, ''))}</b></td><td class="num">${money(r.kosten)}</td><td class="num">${num(r.klikken)}</td>
+      <td class="num hide-sm">${ctr(r)}</td><td class="num"><b>${num(r.echte_leads, 1)}</b></td><td class="num">${perLead(r)}</td><td class="num hide-sm muted">${num(r.conversies, 0)}</td></tr>`).join('')}</tbody></table></div></div>
+    <div class="mk-camp-kaarten">${periode.map((r) => `<div class="mk-camp-kaart"><b>${esc(r.campagne.replace(/ - Warketeer$/, ''))}</b>
+      <div class="mk-kv"><div><span>Kosten</span><b>${money(r.kosten)}</b></div><div><span>Klikken</span><b>${num(r.klikken)}</b></div>
+      <div><span>Echte leads</span><b>${num(r.echte_leads, 1)}</b></div><div><span>Per lead</span><b>${perLead(r)}</b></div>
+      <div><span>CTR</span><b>${ctr(r)}</b></div><div><span>Conversies*</span><b class="muted">${num(r.conversies, 0)}</b></div></div></div>`).join('')}</div>
+    <div class="mk-opm">${periode.filter((r) => r.opmerking).map((r) => `<p><b>${esc(r.campagne.replace(/ - Warketeer$/, ''))}:</b> ${esc(r.opmerking)}</p>`).join('')}
+      <p class="muted small">* "Conversies" volgens Google Ads zijn onbetrouwbaar (een bot-piek op 20 oktober en klikken op een knop telden mee). Kijk naar de echte leads.</p></div>`
+    : leeg('De Google Ads-campagnes zijn nog niet ingelezen.', 'megaphone');
+
+  const vind = domeinZoeker(conc);
+  const groepen = new Map();
+  adv.forEach((a) => {
+    const cc = vind(a.domein); const k = cc ? `c${cc.id}` : a.domein;
+    if (!groepen.has(k)) groepen.set(k, { conc: cc, domein: a.domein, ads: [] });
+    groepen.get(k).ads.push(a);
+  });
+  const betaaldPer = new Map();
+  betaald.forEach((r) => { const cc = vind(r.domein); if (cc) betaaldPer.set(cc.id, (betaaldPer.get(cc.id) || 0) + 1); });
+  const zonder = topTien(conc).filter((t) => ![...groepen.values()].some((g) => g.conc?.id === t.id));
+  const hun = groepen.size ? [...groepen.values()].sort((a, b) => (a.conc?.rang ?? 99) - (b.conc?.rang ?? 99)).map((g) => `
+    <details class="card mk-groep" open>
+      <summary><b>${esc(g.conc?.naam || g.domein)}</b> <span class="muted small">${g.ads.length} advertentie${g.ads.length === 1 ? '' : 's'}${g.conc && betaaldPer.get(g.conc.id) ? ` · ${num(betaaldPer.get(g.conc.id))} betaalde zoekwoorden in onze gegevens` : ''}</span>
+        ${g.conc ? `<a class="btn small mk-ml" href="#/marketing/concurrent/${g.conc.id}">Profiel</a>` : ''}</summary>
+      <div class="mk-advs">${g.ads.map(advKaart).join('')}</div>
+    </details>`).join('') : leeg('Er zijn nog geen advertenties van concurrenten ingelezen.', 'megaphone');
+
+  c.innerHTML = `
+    ${kop('Marketing · Advertenties')}
+    <div class="help">Bovenaan onze eigen Google Ads-campagnes met wat ze <b>echt</b> opleverden, daaronder wat de concurrenten adverteren.
+      De advertenties van concurrenten zijn ${SCHAT}: een steekproef van wat Semrush in Google zag, niet hun volledige account.</div>
+    <h2 class="mk-sectie">Onze campagnes${laatste ? ` <span class="muted small">${datum(periode[0].periode_start)} t/m ${datum(laatste)}</span>` : ''}</h2>
+    ${wij}
+    <h2 class="mk-sectie">Advertenties van concurrenten ${SCHAT}</h2>
+    ${hun}
+    ${groepen.size && zonder.length ? `<p class="muted small">Geen advertenties gevonden van: ${zonder.map((z) => esc(z.naam)).join(', ')}.</p>` : ''}`;
+}
+
+// =====================================================================
+// Aanbevelingen (#/marketing/aanbevelingen)
+// =====================================================================
+const aFilter = { termijn: '', status: 'open' };
+async function aanbevelingen() {
+  return veilig(sb.from('marketing_aanbevelingen').select('*').order('prioriteit', { nullsFirst: false }).order('id'));
+}
+export async function renderAanbevelingen(c) {
+  setTitle('Marketing - Aanbevelingen');
+  let rows = await aanbevelingen();
+  const { data: sess } = await sb.auth.getSession();
+  const email = sess?.session?.user?.email || null;
+
+  c.innerHTML = `
+    ${kop('Marketing · Aanbevelingen')}
+    <div class="help">Voorstellen van Claude om online meer klanten te krijgen. Keur goed wat u wilt laten doen, markeer het als uitgevoerd zodra het klaar is, of wijs het af.
+      <b>Wijzigingen in Google Ads worden nooit vanzelf doorgevoerd:</b> die gebeuren pas na uw goedkeuring.</div>
+    ${rows.length ? `<div class="toolbar">
+      <div class="segmented" id="f-termijn"><button type="button" class="btn" data-v="">Alle termijnen</button>${Object.entries(TERMIJN).map(([k, [l]]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
+      <div class="segmented" id="f-status">${[['open', 'Open'], ['goedgekeurd', 'Goedgekeurd'], ['uitgevoerd', 'Uitgevoerd'], ['afgewezen', 'Afgewezen'], ['', 'Alle']].map(([k, l]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
+    </div><div id="lijst"></div>` : leeg('Er zijn nog geen aanbevelingen. Die verschijnen hier na de analyse.', 'lightbulb')}`;
+  if (!rows.length) return;
+
+  const kaart = (a) => `<div class="card mk-aanb${a.status === 'afgewezen' ? ' mk-af' : ''}" data-id="${a.id}">
+    <div class="mk-aanb-kop">
+      <div class="mk-aanb-titel">${a.prioriteit ? `<span class="mk-prio" title="Prioriteit">${esc(a.prioriteit)}</span>` : ''}<b>${esc(a.titel)}</b></div>
+      <div class="mk-badges">${bdg(A_STATUS, a.status)}<span class="badge">${esc(TERMIJN[a.termijn]?.[0] || a.termijn || '')}</span>${a.categorie ? `<span class="badge">${esc(a.categorie)}</span>` : ''}${a.impact ? `<span class="badge ${impactKleur(a.impact)}">Impact: ${esc(a.impact)}</span>` : ''}</div>
+    </div>
+    ${a.google_ads_wijziging ? '<div class="mk-ads-let"><i data-lucide="shield-alert"></i> <span><b>Google Ads-wijziging:</b> wordt pas uitgevoerd na uw goedkeuring.</span></div>' : ''}
+    <p class="mk-wat">${esc(a.wat)}</p>
+    ${a.waarom ? `<p><span class="mk-lbl">Waarom</span>${esc(a.waarom)}</p>` : ''}
+    ${a.impact_uitleg ? `<p><span class="mk-lbl">Wat het oplevert</span>${esc(a.impact_uitleg)}</p>` : ''}
+    <div class="mk-kv">${[['Inspanning', a.inspanning], ['Kosten', a.kosten], ['Wie', a.wie]].filter(([, v]) => v).map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
+    ${a.status !== 'open' && (a.status_door || a.status_op) ? `<p class="muted small">${esc(A_STATUS[a.status]?.[0] || a.status)}${a.status_door ? ` door ${esc(a.status_door)}` : ''}${a.status_op ? ` op ${datum(a.status_op)}` : ''}</p>` : ''}
+    <label class="mk-opm-veld"><span class="mk-lbl">Opmerking</span><input type="text" data-opm value="${esc(a.opmerking || '')}" placeholder="Optioneel, bijvoorbeeld een voorwaarde of vraag"></label>
+    <div class="mk-knoppen">
+      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' ? '<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="check"></i> Goedkeuren</button>' : ''}
+      ${a.status !== 'uitgevoerd' ? '<button class="btn small" data-st="uitgevoerd"><i data-lucide="check-check"></i> Uitgevoerd</button>' : ''}
+      ${a.status !== 'afgewezen' ? '<button class="btn small" data-st="afgewezen"><i data-lucide="x"></i> Afwijzen</button>' : ''}
+      ${a.status !== 'open' ? '<button class="btn small" data-st="open"><i data-lucide="undo-2"></i> Terug naar open</button>' : ''}
+      <button class="btn small" data-st="" title="Alleen de opmerking opslaan"><i data-lucide="save"></i> Opmerking opslaan</button>
+    </div></div>`;
+
+  const teken = () => {
+    $$('#f-termijn .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.termijn));
+    $$('#f-status .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.status));
+    const lijst = rows.filter((a) => (!aFilter.termijn || a.termijn === aFilter.termijn) && (!aFilter.status || a.status === aFilter.status));
+    $('#lijst', c).innerHTML = lijst.length ? lijst.map(kaart).join('') : leeg('Geen aanbevelingen met deze filters.', 'filter-x');
+    $$('#lijst [data-st]', c).forEach((b) => {
+      b.onclick = async () => {
+        const el = b.closest('[data-id]'); const id = Number(el.dataset.id);
+        const opm = $('[data-opm]', el).value.trim() || null;
+        const velden = { opmerking: opm };
+        if (b.dataset.st) Object.assign(velden, { status: b.dataset.st, status_door: email, status_op: new Date().toISOString() });
+        $$('button', el).forEach((x) => { x.disabled = true; });
+        const res = await sb.from('marketing_aanbevelingen').update(velden).eq('id', id).select('id');
+        if (res.error || !res.data?.length) {
+          toast(`Opslaan lukte niet${res.error ? `: ${res.error.message}` : ''}.`, 'error');
+          $$('button', el).forEach((x) => { x.disabled = false; });
+          return;
+        }
+        toast(b.dataset.st ? `Aanbeveling: ${A_STATUS[b.dataset.st][0].toLowerCase()}.` : 'Opmerking opgeslagen.', 'ok');
+        rows = await aanbevelingen();
+        teken();
+      };
+    });
+  };
+  $$('#f-termijn .btn', c).forEach((b) => { b.onclick = () => { aFilter.termijn = b.dataset.v; teken(); }; });
+  $$('#f-status .btn', c).forEach((b) => { b.onclick = () => { aFilter.status = b.dataset.v; teken(); }; });
+  teken();
+}
+
+// =====================================================================
+// Activiteitenplan (#/marketing/plan)
+// =====================================================================
+export async function renderPlan(c) {
+  setTitle('Marketing - Activiteitenplan');
+  const rows = (await aanbevelingen()).filter((a) => a.status !== 'afgewezen');
+  const blok = (k) => {
+    const l = rows.filter((a) => a.termijn === k);
+    const klaar = l.filter((a) => a.status === 'uitgevoerd').length;
+    return `<section class="mk-fase">
+      <div class="mk-fase-kop"><span class="mk-fase-stip"></span><div><b>${TERMIJN[k][0] === 'Quick win' ? 'Quick wins' : TERMIJN[k][0]}</b><span class="muted small">${TERMIJN[k][1]}${l.length ? ` · ${klaar} van ${l.length} uitgevoerd` : ''}</span></div></div>
+      ${l.length ? `<div class="mk-fase-voortgang"><span style="width:${((klaar / l.length) * 100).toFixed(0)}%"></span></div>` : ''}
+      ${l.length ? l.map((a) => `<a class="mk-taak${a.status === 'uitgevoerd' ? ' mk-klaar' : ''}" href="#/marketing/aanbevelingen">
+        <div class="mk-taak-kop">${bdg(A_STATUS, a.status)}${a.google_ads_wijziging ? '<span class="badge orange" title="Wordt pas uitgevoerd na uw goedkeuring">Google Ads</span>' : ''}</div>
+        <b>${esc(a.titel)}</b>
+        <span class="muted small">${[a.wie, a.inspanning && `inspanning: ${a.inspanning}`].filter(Boolean).map(esc).join(' · ')}</span>
+      </a>`).join('') : '<p class="muted small mk-pad">Niets gepland.</p>'}
+    </section>`;
+  };
+  c.innerHTML = `
+    ${kop('Marketing · Activiteitenplan', '<a class="btn" href="#/marketing/aanbevelingen"><i data-lucide="list-checks"></i> Aanbevelingen</a>')}
+    <div class="help">Wat wanneer gebeurt, op basis van de aanbevelingen. Afgewezen aanbevelingen staan er niet in. Keur aanbevelingen goed of markeer ze als uitgevoerd op de pagina Aanbevelingen.</div>
+    ${rows.length ? `<div class="mk-plan">${Object.keys(TERMIJN).map(blok).join('')}</div>` : leeg('Het activiteitenplan wordt gevuld zodra er aanbevelingen zijn.', 'calendar-range')}`;
+}
+
+// =====================================================================
+// Historie (#/marketing/historie)
+// =====================================================================
+export async function renderHistorie(c) {
+  setTitle('Marketing - Historie');
+  const hist = await allesVeilig(() => sb.from('marketing_historie').select('*').order('week').order('id'));
+  const g = perMetriek(hist);
+  const weken = [...new Set(hist.map((h) => h.week))].sort().reverse();
+  const metr = [...g.keys()];
+  const waarde = new Map(hist.map((h) => [`${h.metriek}|${h.week}`, h.waarde]));
+  c.innerHTML = `
+    ${kop('Marketing · Historie')}
+    <div class="help">Elke week worden de belangrijkste cijfers bewaard, zodat u ziet of het beter of slechter gaat. Cijfers uit Semrush zijn ${SCHAT}.</div>
+    ${hist.length ? `
+    <div class="mk-trends">${[...g].map(([m, l]) => `<div class="card mk-trend"><div class="mk-trend-kop"><b>${esc(metriekNaam(m))}</b><span class="muted small">${esc(l[l.length - 1].bron || '')}</span></div>
+      ${lijnGrafiek(l.map((h) => ({ x: weekLabel(h.week), y: h.waarde })), { hoogte: 120 })}</div>`).join('')}</div>
+    <div class="card flush"><div class="table-wrap mk-matrix-wrap"><table class="list mk-matrix"><thead><tr><th>Week</th>${metr.map((m) => `<th class="num" title="${esc(metriekNaam(m))}">${esc(metriekNaam(m))}</th>`).join('')}</tr></thead>
+      <tbody>${weken.map((w) => `<tr><td>${datum(w)}</td>${metr.map((m) => `<td class="num">${num(waarde.get(`${m}|${w}`))}</td>`).join('')}</tr>`).join('')}</tbody></table></div></div>`
+    : leeg('Nog geen historie. De cijfers worden hier vanaf de eerste wekelijkse update bijgehouden.', 'history')}`;
+}
+
+// =====================================================================
+// Rapport (#/marketing/rapport)
+// =====================================================================
+export async function renderRapport(c, _p, query = {}) {
+  setTitle('Marketing - Rapport');
+  const lijst = await veilig(sb.from('marketing_rapporten').select('id, soort, titel, aangemaakt_op').order('aangemaakt_op', { ascending: false }).limit(50));
+  if (!lijst.length) {
+    c.innerHTML = `${kop('Marketing · Rapport')}${leeg('Er is nog geen rapport. Het eerste rapport verschijnt hier na de analyse.', 'file-text')}`;
+    return;
+  }
+  const kies = lijst.find((r) => String(r.id) === String(query.id)) || lijst[0];
+  const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
+  c.innerHTML = `
+    ${kop('Marketing · Rapport', lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '')}
+    <article class="card mk-rapport">
+      <div class="muted small">${esc(r?.soort || '')} · ${datum(r?.aangemaakt_op)}</div>
+      ${r ? markdown(r.inhoud_md) : '<p class="muted">Dit rapport kon niet geladen worden.</p>'}
+    </article>`;
+  const sel = $('#rap-kies', c);
+  if (sel) sel.onchange = () => { location.hash = `#/marketing/rapport?id=${sel.value}`; };
+}
+
+// Eenvoudige markdown: koppen, lijsten, tabellen, vet/cursief, code, links, citaten en lijnen. Alle HTML wordt eerst ge-escaped.
+export function markdown(md) {
+  const inline = (t) => esc(t)
+    .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/(^|[^*\w])\*([^*\s][^*]*)\*(?!\*)/g, '$1<i>$2</i>')
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  const regels = String(md || '').replace(/\r\n?/g, '\n').split('\n');
+  const out = []; let i = 0;
+  const cellen = (l) => l.trim().replace(/^\||\|$/g, '').split('|').map((x) => x.trim());
+  while (i < regels.length) {
+    const l = regels[i];
+    if (!l.trim()) { i++; continue; }
+    let m;
+    if ((m = l.match(/^(#{1,6})\s+(.*)$/))) { const n = Math.min(6, m[1].length + 1); out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue; }
+    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(l)) { out.push('<hr>'); i++; continue; }
+    if (/^\s*\|/.test(l) && i + 1 < regels.length && /^\s*\|?\s*:?-{2,}/.test(regels[i + 1])) {
+      const kopC = cellen(l); i += 2; const body = [];
+      while (i < regels.length && /^\s*\|/.test(regels[i])) body.push(cellen(regels[i++]));
+      out.push(`<div class="table-wrap"><table class="list mk-md-tabel"><thead><tr>${kopC.map((x) => `<th>${inline(x)}</th>`).join('')}</tr></thead><tbody>${body.map((r) => `<tr>${r.map((x) => `<td>${inline(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`);
+      continue;
+    }
+    if (/^\s*>/.test(l)) {
+      const b = []; while (i < regels.length && /^\s*>/.test(regels[i])) b.push(regels[i++].replace(/^\s*>\s?/, ''));
+      out.push(`<blockquote>${inline(b.join(' '))}</blockquote>`); continue;
+    }
+    if (/^\s*([-*+]|\d+[.)])\s+/.test(l)) {
+      const geordend = /^\s*\d+[.)]\s+/.test(l); const items = [];
+      while (i < regels.length && /^\s*([-*+]|\d+[.)])\s+/.test(regels[i]) && (/^\s{2,}/.test(regels[i]) || /^\s*\d+[.)]\s+/.test(regels[i]) === geordend)) {
+        const ingesprongen = /^\s{2,}/.test(regels[i]);
+        const tekst = regels[i].replace(/^\s*([-*+]|\d+[.)])\s+/, '');
+        items.push(`<li${ingesprongen ? ' class="mk-sub-li"' : ''}>${inline(tekst)}</li>`); i++;
+        while (i < regels.length && /^\s{2,}\S/.test(regels[i]) && !/^\s*([-*+]|\d+[.)])\s+/.test(regels[i])) { items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, ` ${inline(regels[i].trim())}</li>`); i++; }
+      }
+      out.push(`<${geordend ? 'ol' : 'ul'}>${items.join('')}</${geordend ? 'ol' : 'ul'}>`); continue;
+    }
+    const p = [];
+    while (i < regels.length && regels[i].trim() && !/^(#{1,6}\s|\s*\||\s*>|\s*([-*+]|\d+[.)])\s+)/.test(regels[i]) && !/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(regels[i])) p.push(regels[i++].trim());
+    if (p.length) out.push(`<p>${inline(p.join(' '))}</p>`); else i++;
+  }
+  return out.join('\n');
 }

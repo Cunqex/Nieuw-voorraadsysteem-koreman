@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto } from '../ui.js?v=20261202170733';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202170733';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto } from '../ui.js?v=20261202171559';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202171559';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {

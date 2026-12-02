@@ -268,12 +268,17 @@ body.doc-mode #app, body.doc-mode #login { display: none !important; }
 .a4.compact table.d-lines td { padding-bottom: 2mm; } .a4.compact table.d-lines .d-fotokol { width: 25mm; padding-bottom: 2mm; }
 .a4.compact .d-img { max-width: 23mm; max-height: 24mm; } .a4.compact .d-klein { margin-top: 3mm; } .a4.compact .d-foot { margin-top: 3mm; }
 .a4.past { height: 297mm; overflow: hidden; }
+.a4.meer { height: 297mm; overflow: hidden; }
+.a4 .d-vervolg { margin-bottom: 5mm; }
+.a4-set.pdf-bezig .a4 { margin: 0; box-shadow: none; height: 296.6mm; min-height: 0; overflow: hidden; }
 @media print {
   html, body, body.doc-mode { background: #fff; margin: 0; }
-  .doc-bar { display: none; }
+  .doc-bar, #toast-root { display: none !important; }
   .a4 { margin: 0; width: auto; min-height: 262mm; padding: 0; box-shadow: none; }
   .a4 tr, .a4 .d-bottom { break-inside: avoid; }
-  .a4.past { height: 262mm; min-height: 0; overflow: hidden; }
+  .a4.past { height: 256mm; min-height: 0; overflow: hidden; }
+  .a4.meer { height: 256mm; min-height: 0; overflow: hidden; break-after: page; }
+  .a4.meer:last-child { break-after: auto; }
   @page { size: A4; margin: 14mm; }
 }
 

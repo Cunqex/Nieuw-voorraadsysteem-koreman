@@ -1,4 +1,4 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261202170733';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261202171559';
 
 const T = {
   nl: {
@@ -77,20 +77,64 @@ async function fillImages(root) {
   }));
 }
 
-// Elk document op één A4: past de inhoud niet, dan eerst compacter (kleinere foto's, minder wit) en daarna het geheel iets verkleinen.
-// Alleen bij heel lange orders (meer dan ongeveer twee keer een pagina) loopt het door op een volgende pagina.
-function opEenPagina(a4) {
+// Paginering. Past een document op één A4, dan blijft het één pagina (zo nodig iets compacter of een klein beetje verkleind).
+// Past het niet, dan wordt het netjes over meerdere pagina's verdeeld: op elke pagina het briefhoofd en de kolomkoppen,
+// regels worden nooit doormidden geknipt, de totalen staan onderaan de laatste pagina en elke pagina krijgt "Pagina x van y".
+const RUIMTE = 256 * 96 / 25.4;                          // hoogte in pixels die op één A4 past, op het scherm en bij afdrukken
+function opPaginas(a4) {
   const inn = document.createElement('div'); inn.className = 'a4-in';
   while (a4.firstChild) inn.appendChild(a4.firstChild);
   a4.appendChild(inn);
-  const ruimte = 262 * 96 / 25.4;                       // hoogte in pixels die op één A4 past, op het scherm en bij afdrukken
-  const nodig = () => { inn.style.flex = 'none'; const h = inn.scrollHeight; inn.style.flex = ''; return h; };
-  if (nodig() <= ruimte) return;
+  const hoogte = (x) => { x.style.flex = 'none'; const h = x.scrollHeight; x.style.flex = ''; return h; };
+  if (hoogte(inn) <= RUIMTE) return;
   a4.classList.add('compact');
-  const h = nodig(); if (h <= ruimte) return;
-  const s = ruimte / h; if (s < 0.5) return;            // te veel voor één leesbare pagina
-  inn.style.flex = 'none'; inn.style.width = `${100 / s}%`; inn.style.minHeight = `${ruimte / s}px`; inn.style.transform = `scale(${s})`;
-  a4.classList.add('past');
+  const h = hoogte(inn); if (h <= RUIMTE) return;
+  const s = RUIMTE / h;
+  if (s >= 0.9) {                                        // scheelt weinig: een klein beetje verkleinen
+    inn.style.flex = 'none'; inn.style.width = `${100 / s}%`; inn.style.minHeight = `${RUIMTE / s}px`; inn.style.transform = `scale(${s})`;
+    a4.classList.add('past'); return;
+  }
+  // ---- verdelen over meerdere pagina's ----
+  const tabel = inn.querySelector('table.d-lines'); const voet = inn.querySelector('.d-foot');
+  if (!tabel || !voet) return;
+  const kinderen = [...inn.children]; const ti = kinderen.indexOf(tabel);
+  const voor = kinderen.slice(0, ti);                                              // briefhoofd, titel, nummers en adres
+  const na = kinderen.slice(ti + 1).filter((x) => x !== voet);                     // opmerkingen, totalen, kleine lettertjes
+  const hoofd = inn.querySelector('.d-head'); const titel = inn.querySelector('.d-title');
+  const rijen = [...tabel.tBodies[0].rows]; const voetTekst = voet.textContent;
+  const paginas = [];
+  const nieuwe = (eerste) => {
+    const p = eerste ? a4 : document.createElement('div'); if (!eerste) { p.className = a4.className; paginas.at(-1).after(p); }
+    const i = eerste ? inn : document.createElement('div'); if (!eerste) { i.className = 'a4-in'; p.appendChild(i); }
+    if (!eerste) { if (hoofd) i.appendChild(hoofd.cloneNode(true)); if (titel) { const t = titel.cloneNode(true); t.classList.add('d-vervolg'); i.appendChild(t); } }
+    const t = eerste ? tabel : tabel.cloneNode(false); if (!eerste) { t.appendChild(tabel.tHead.cloneNode(true)); t.appendChild(document.createElement('tbody')); i.appendChild(t); }
+    const v = document.createElement('div'); v.className = 'd-foot'; i.appendChild(v);
+    p.classList.add('meer'); paginas.push(p); return { p, i, t, v };
+  };
+  // eerste pagina leegmaken tot en met de tabelkop
+  rijen.forEach((r) => r.remove()); na.forEach((x) => x.remove()); voet.remove();
+  let nu = nieuwe(true);
+  const past = () => hoogte(nu.i) <= RUIMTE;
+  for (const r of rijen) {
+    nu.t.tBodies[0].appendChild(r);
+    if (!past() && nu.t.tBodies[0].rows.length > 1) { r.remove(); nu = nieuwe(false); nu.t.tBodies[0].appendChild(r); }
+  }
+  let staart = [];                                        // wat er na de regels al op deze pagina staat (opmerkingen, totalen)
+  for (const x of na) {
+    nu.i.insertBefore(x, nu.v);
+    if (past()) { staart.push(x); continue; }
+    // past niet meer: opmerkingen en totalen samen naar een nieuwe pagina, met de laatste regel erbij zodat ze niet los staan
+    x.remove(); staart.forEach((y) => y.remove());
+    const vorige = nu; nu = nieuwe(false);
+    const rs = vorige.t.tBodies[0].rows;
+    if (rs.length > 1) nu.t.tBodies[0].appendChild(rs[rs.length - 1]); else nu.t.remove();
+    [...staart, x].forEach((y) => nu.i.insertBefore(y, nu.v)); staart.push(x);
+  }
+  paginas.forEach((p, n) => {
+    const v = p.querySelector('.d-foot'); let k = 0;
+    v.textContent = voetTekst.replace(/\d+/g, () => (k++ === 0 ? n + 1 : paginas.length));
+    if (!p.querySelector('.d-bottom')) v.style.marginTop = 'auto';                 // geen totalen op deze pagina: paginanummer onderaan
+  });
 }
 
 export async function render(el, type, id, soort, query) {
@@ -273,18 +317,21 @@ export async function render(el, type, id, soort, query) {
       <button class="btn small" id="pdf"><i data-lucide="download"></i> PDF downloaden</button>
       <button class="btn small" id="print"><i data-lucide="printer"></i> Afdrukken</button>
       <button class="btn small" id="sluit">Sluiten</button>
-    </div>${html}`;
+    </div><div class="a4-set">${html}</div>`;
   await fillImages(el);
-  el.querySelectorAll('.a4').forEach(opEenPagina);
+  el.querySelectorAll('.a4').forEach(opPaginas);
 
   const pdf = async () => {
     try {
       toast('PDF maken…');
       const h2p = await loadHtml2pdf();
-      await h2p().set({
-        margin: 0, filename: bestandsnaam, image: { type: 'jpeg', quality: 0.92 },
-        html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
-      }).from($('.a4', el)).save();
+      const set = $('.a4-set', el); set.classList.add('pdf-bezig');
+      try {
+        await h2p().set({
+          margin: 0, filename: bestandsnaam, image: { type: 'jpeg', quality: 0.92 }, pagebreak: { mode: ['css'] },
+          html2canvas: { scale: 2, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' },
+        }).from(set).save();
+      } finally { set.classList.remove('pdf-bezig'); }
     } catch (e) { console.error(e); toast('PDF maken mislukt – gebruik Afdrukken → Opslaan als PDF', 'error'); }
   };
   $('#pdf', el).onclick = pdf;

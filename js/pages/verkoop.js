@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier} from '../ui.js?v=20261202132146';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261202132146';
+ bewaakFormulier} from '../ui.js?v=20261202144944';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261202144944';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -25,7 +25,7 @@ export async function renderList(c, _p, query) {
   c.innerHTML = `
     <div class="page-head"><h1>Verkooporders</h1><span class="spacer"></span>
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe verkooporder</button></div>
-    <div class="help">Een verkooporder doorloopt: <b>offerte</b> → <b>orderbevestiging</b> (met aanbetaling) → <b>levering</b> → <b>factuur</b>.
+    <div class="help">Een verkooporder doorloopt: <b>offerte</b> → <b>orderbevestiging</b> (ter goedkeuring, nog geen betaling) → <b>factuur aanbetaling</b> → <b>levering</b> → <b>eindfactuur</b> voor de rest.
       Artikelen die besteld moeten worden, krijgen bij het bevestigen automatisch een concept-inkooporder voor de leverancier.</div>
     <div class="toolbar">
       <div class="seg" style="display:flex;gap:4px"><button class="btn small" data-modus="orders">Orders</button><button class="btn small" data-modus="klanten"><i data-lucide="wallet"></i> Openstaand per klant</button></div>
@@ -128,11 +128,12 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
   setTitle(nrLabel(so));
-  const [klanten, regels, betalingen, pos] = await Promise.all([
+  const [klanten, regels, betalingen, pos, facturen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
     sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'),
     sb.from('inkooporders').select('id, ordernummer, status, aangemaakt_op, verstuurd_op, ontvangen_op, leveranciers(naam)').eq('verkooporder_id', id),
+    sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
   ]).then((r) => r.map(check));
   const artIds = regels.map((r) => r.artikel_id).filter(Boolean);
   const vrd = artIds.length ? check(await sb.from('v_voorraad').select('artikel_id, in_showroom, voorraad_totaal').in('artikel_id', artIds)) : [];
@@ -147,6 +148,15 @@ export async function renderDetail(c, [id]) {
   const btw = r2(totaal - netto);
   const betaald = betalingen.reduce((s, b) => s + Number(b.bedrag), 0);
   const aanbetaling = Math.round(totaal * so.aanbetaling_pct) / 100;
+  // facturen: deelfactuur (aanbetaling) en eindfactuur (de rest). Betalingen vullen de oudste factuur eerst.
+  const deelFact = facturen.filter((f) => f.soort === 'deel');
+  const eindFact = facturen.find((f) => f.soort !== 'deel') || null;
+  const deelSom = deelFact.reduce((x, f) => x + Number(f.bedrag), 0);
+  { let pot = betaald; facturen.forEach((f) => { f.te = f.soort === 'deel' ? Number(f.bedrag) : r2(totaal - deelSom); f.voldaan = r2(Math.max(0, Math.min(pot, f.te))); pot = r2(pot - f.voldaan); }); }
+  const gefactureerd = r2(facturen.reduce((x, f) => x + f.te, 0));
+  const metDeel = Number(so.aanbetaling_pct) > 0 && Number(so.aanbetaling_pct) < 100;
+  const factLink = (f) => `#/doc/so/${so.id}/factuur?taal=${so.taal}&f=${f.id}`;
+  const factNaam = (f) => (f.soort === 'deel' ? `Factuur ${f.factuurnummer} (aanbetaling ${num(f.pct)}%)` : deelFact.length ? `Factuur ${f.factuurnummer} (eindfactuur)` : `Factuur ${f.factuurnummer}`);
   const nogBestellen = regels.filter((r) => r.bestellen && !r.inkoopregel_id);
   const zonderLev = nogBestellen.filter((r) => !r.artikelen?.leverancier_id);
   const allesGeleverd = regels.length && regels.every((r) => r.geleverd);
@@ -161,29 +171,37 @@ export async function renderDetail(c, [id]) {
       sub: so.offertenummer ? `${so.offertenummer}${so.offerte_datum ? ' · ' + datum(so.offerte_datum) : ''}` : so.orderbev_nummer || so.factuurnummer ? 'Overgeslagen' : '' },
     { k: 'bevestig', attr: 'id="bevestig"', lbl: 'Orderbevestiging', klaar: !!so.orderbev_nummer, over: !so.orderbev_nummer && !!so.factuurnummer, // bv. op de website al betaald: direct de factuur
       sub: so.orderbev_nummer ? `${so.orderbev_nummer}${so.orderbev_datum ? ' · ' + datum(so.orderbev_datum) : ''}` : so.factuurnummer ? 'Overgeslagen' : '' },
+    ...(metDeel || deelFact.length ? [{ k: 'deel', attr: 'id="deelfactuur"', lbl: 'Factuur aanbetaling', klaar: deelFact.length > 0,
+      // geen deelfactuur nodig als de eindfactuur er al is, of als de aanbetaling al op de oude manier (op de orderbevestiging) betaald is
+      over: !deelFact.length && (!!eindFact || (betaald > 0 && betaald >= aanbetaling - 0.005)),
+      sub: deelFact.length ? `${deelFact.map((f) => f.factuurnummer).join(', ')} · ${datum(deelFact[0].datum)}` : eindFact || betaald > 0 ? 'Overgeslagen' : '' }] : []),
     { k: 'betaling', attr: 'id="betaling"', lbl: 'Betaling', klaar: volBetaald,
       sub: betaald ? `${money(betaald)} ontvangen` : '' },
     { k: 'lever', attr: `id="lever" ${allesGeleverd ? 'disabled' : ''}`, lbl: 'Levering', klaar: !!allesGeleverd, sub: allesGeleverd ? 'Geleverd' : '' },
-    { k: 'factuur', attr: 'data-doc="factuur"', lbl: 'Factuur', klaar: !!so.factuurnummer,
+    { k: 'factuur', attr: 'data-doc="factuur"', lbl: deelFact.length || metDeel ? 'Eindfactuur' : 'Factuur', klaar: !!so.factuurnummer,
       sub: so.factuurnummer ? `${so.factuurnummer}${so.factuur_datum ? ' · ' + datum(so.factuur_datum) : ''}` : '' },
   ];
   const geannuleerd = st === 'geannuleerd';
   // Aanbetaling binnen? Dan eerst leveren en factureren; de restbetaling komt daarna.
   const aanbetaald = (betaald > 0 || Number(so.aanbetaling_pct) === 0) && betaald >= aanbetaling - 0.005;
-  let nu = geannuleerd ? null : stappen.find((x) => !x.klaar && !x.over && !(x.k === 'betaling' && aanbetaald && !so.factuurnummer));
-  if (!nu && !geannuleerd && !volBetaald) nu = stappen[2];
+  // Betaling is pas aan de beurt als er een factuur open staat; is alles wat gefactureerd is betaald, dan eerst leveren en de eindfactuur maken.
+  const factOpen = r2(gefactureerd - Math.min(betaald, gefactureerd));
+  const wachtOpBetaling = facturen.length ? factOpen > 0.005 : (!aanbetaald && !stappen.some((x) => x.k === 'deel' && !x.klaar && !x.over));
+  let nu = geannuleerd ? null : stappen.find((x) => !x.klaar && !x.over && !(x.k === 'betaling' && !wachtOpBetaling && !so.factuurnummer));
+  if (!nu && !geannuleerd && !volBetaald) nu = stappen.find((x) => x.k === 'betaling');
   const VOLGENDE = {
     offerte: ['Offerte maken', 'Maak de offerte voor de klant. Is de klant al akkoord? Dan kun je de order ook direct bevestigen.'],
     bevestig: ['Order bevestigen', `De klant is akkoord. Je krijgt een orderbevestiging${nogBestellen.length ? ` en er wordt automatisch een concept-inkooporder gemaakt voor ${nogBestellen.length} te bestellen regel${nogBestellen.length === 1 ? '' : 's'}` : ''}.`],
-    betaling: ['Betaling registreren', betaald ? `Er staat nog ${money(totaal - betaald)} open.` : so.aanbetaling_pct > 0 ? `Leg de aanbetaling van ${money(aanbetaling)} (${num(so.aanbetaling_pct)}%) vast zodra die binnen is.` : `Leg de betaling van ${money(totaal)} vast zodra die binnen is.`],
+    deel: ['Factuur aanbetaling maken', `De klant heeft de orderbevestiging goedgekeurd. Er komt een factuur voor ${num(so.aanbetaling_pct)}% van het orderbedrag (${money(aanbetaling)}) met een eigen factuurnummer.`],
+    betaling: ['Betaling registreren', facturen.length && factOpen > 0.005 ? `Op de factuur staat nog ${money(factOpen)} open. Leg de betaling vast zodra die binnen is.` : betaald ? `Er staat nog ${money(totaal - betaald)} open.` : so.aanbetaling_pct > 0 ? `Leg de aanbetaling van ${money(aanbetaling)} (${num(so.aanbetaling_pct)}%) vast zodra die binnen is.` : `Leg de betaling van ${money(totaal)} vast zodra die binnen is.`],
     lever: ['Leveren', 'Het tapijt gaat naar de klant; de voorraad wordt afgeboekt.'],
-    factuur: ['Factuur maken', 'Er wordt een definitief factuurnummer toegekend.'],
+    factuur: [deelFact.length ? 'Eindfactuur maken' : 'Factuur maken', deelFact.length ? `Er komt een factuur voor het resterende bedrag van ${money(totaal - deelSom)}, met een eigen factuurnummer en een verwijzing naar de factuur van de aanbetaling.` : 'Er wordt een definitief factuurnummer toegekend.'],
   };
   // ---- documenten die al bestaan: altijd te openen ----
   const documenten = [
     so.offertenummer && ['offerte', `Offerte ${so.offertenummer}`],
     so.orderbev_nummer && ['orderbevestiging', `Orderbevestiging ${so.orderbev_nummer}`],
-    so.factuurnummer && ['factuur', `Factuur ${so.factuurnummer}`],
+    ...facturen.map((f) => ['factuur', factNaam(f), factLink(f)]),
   ].filter(Boolean);
 
   // ---- tijdlijn: wat is wanneer gebeurd ----
@@ -204,11 +222,12 @@ export async function renderDetail(c, [id]) {
     gebeurd(p.ontvangen_op, `Inkooporder ${p.ordernummer} ontvangen`, 'package-check');
   });
   gebeurd(so.geleverd_op, 'Geleverd aan klant', 'truck');
-  gebeurd(so.factuur_datum, `Factuur ${so.factuurnummer ?? ''} gemaakt`, 'receipt');
+  facturen.forEach((f) => gebeurd(f.datum, `${factNaam(f)} gemaakt: ${money(f.te)}`, 'receipt'));
+  if (!facturen.length) gebeurd(so.factuur_datum, `Factuur ${so.factuurnummer ?? ''} gemaakt`, 'receipt');
   gebeurd(so.betaald_op, 'Order afgerond (als betaald gemarkeerd)', 'badge-check');
   tijdlijn.sort((x, y) => x.d.localeCompare(y.d));
 
-  const kId = { offerte: '[data-doc=offerte]', bevestig: '#bevestig', betaling: '#betaling', lever: '#lever', factuur: '[data-doc=factuur]' };
+  const kId = { offerte: '[data-doc=offerte]', bevestig: '#bevestig', deel: '#deelfactuur', betaling: '#betaling', lever: '#lever', factuur: '[data-doc=factuur]' };
   const k = so.klanten || {};
 
   c.innerHTML = `
@@ -241,7 +260,7 @@ export async function renderDetail(c, [id]) {
         : st === 'gefactureerd' ? '<div class="volgende"><div><span class="kb-l">Volgende stap</span><b>Order afronden</b><span class="small muted">Alles is betaald en gefactureerd.</span></div><span class="spacer"></span><button class="btn primary" id="betaald">Markeer als betaald</button></div>'
         : '<div class="volgende klaar"><div><b>Deze order is afgerond.</b><span class="small muted">Klik op een stap om het document nog eens te openen.</span></div></div>'}
       <div class="docs-rij"><span class="kb-l">Documenten</span>
-        ${documenten.length ? documenten.map(([soort, lbl]) => `<a class="btn small" href="${docLink(soort)}" target="_blank"><i data-lucide="file-text"></i> ${esc(lbl)}</a>`).join('')
+        ${documenten.length ? documenten.map(([soort, lbl, link]) => `<a class="btn small" href="${link || docLink(soort)}" target="_blank"><i data-lucide="file-text"></i> ${esc(lbl)}</a>`).join('')
           : '<span class="small muted">Nog geen documenten. Maak eerst een offerte of bevestig de order.</span>'}
         ${documenten.length ? `<span class="small muted">in het ${taal === 'en' ? 'Engels' : 'Nederlands'}</span>` : ''}
       </div>
@@ -298,6 +317,13 @@ export async function renderDetail(c, [id]) {
       </dl>
     </div>
 
+    ${facturen.length ? `<div class="card"><h2>Facturen</h2>
+      <table class="list"><thead><tr><th>Factuurnr.</th><th>Datum</th><th>Soort</th><th class="num">Bedrag</th><th class="num">Betaald</th><th class="num">Open</th><th></th></tr></thead><tbody>
+      ${facturen.map((f) => `<tr><td><b>${f.factuurnummer}</b></td><td>${datum(f.datum)}</td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : deelFact.length ? 'Eindfactuur (rest)' : 'Factuur'}</td>
+        <td class="num">${money(f.te)}</td><td class="num">${money(f.voldaan)}</td><td class="num">${f.te - f.voldaan > 0.005 ? `<b class="open-bedrag">${money(f.te - f.voldaan)}</b>` : '<span class="badge green">Betaald</span>'}</td>
+        <td style="text-align:right"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
+      </tbody></table>
+      <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
     <div class="card"><h2>Betalingen van klant<span class="spacer"></span>${geannuleerd ? '' : '<button class="btn small primary" data-klik="#betaling"><i data-lucide="plus"></i> Betaling</button>'}</h2>
       ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Omschrijving</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
       ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td><button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
@@ -361,10 +387,22 @@ export async function renderDetail(c, [id]) {
   };
   on(c, 'click', '[data-doc]', async (_e, b) => {
     const soort = b.dataset.doc;
-    if (soort === 'factuur' && !so.factuurnummer) {
-      if (!await confirmBox('Factuur maken? Er wordt een definitief factuurnummer toegekend; dat kan niet meer ongedaan gemaakt worden.', 'Factuur maken')) return;
+    if (soort === 'factuur') {
+      if (eindFact) { window.open(factLink(eindFact), '_blank'); return; }
+      if (!await confirmBox(deelFact.length ? `Eindfactuur maken voor het resterende bedrag van ${money(totaal - deelSom)}? Er wordt een definitief factuurnummer toegekend; dat kan niet meer ongedaan gemaakt worden.`
+        : 'Factuur maken? Er wordt een definitief factuurnummer toegekend; dat kan niet meer ongedaan gemaakt worden.', deelFact.length ? 'Eindfactuur maken' : 'Factuur maken')) return;
     }
     openDoc(soort);
+  });
+  $('#deelfactuur', c)?.addEventListener('click', async () => {
+    if (deelFact.length) { window.open(factLink(deelFact[0]), '_blank'); return; }
+    if (eindFact) return;
+    if (!regels.length) { toast('Voeg eerst regels toe', 'error'); return; }
+    if (!await confirmBox(`${so.orderbev_nummer ? '' : 'Let op: deze order heeft nog geen orderbevestiging. '}Factuur maken voor de aanbetaling van ${num(so.aanbetaling_pct)}% (${money(aanbetaling)})? Er wordt een definitief factuurnummer toegekend; dat kan niet meer ongedaan gemaakt worden.`, 'Factuur maken')) return;
+    check(await sb.rpc('maak_factuur', { p_order: so.id, p_soort: 'deel', p_pct: Number(so.aanbetaling_pct) }));
+    const f = check(await sb.from('verkoop_facturen').select('id').eq('verkooporder_id', so.id).eq('soort', 'deel').order('factuurnummer', { ascending: false }).limit(1));
+    window.open(f[0] ? `#/doc/so/${so.id}/factuur?taal=${so.taal}&f=${f[0].id}` : docLink('factuur'), '_blank');
+    reload();
   });
   $('#bevestig', c).onclick = async () => {
     if (so.orderbev_nummer) { window.open(docLink('orderbevestiging'), '_blank'); return; }

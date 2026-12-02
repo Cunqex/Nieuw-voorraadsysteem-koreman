@@ -1,4 +1,4 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal } from './ui.js?v=20261202132146';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal } from './ui.js?v=20261202144944';
 
 const T = {
   nl: {
@@ -12,6 +12,10 @@ const T = {
     verlegd: 'BTW verlegd (intracommunautaire levering)', export: 'Export buiten de EU – 0% BTW',
     betaal: (iban, nr) => `Gelieve te betalen op ${iban} onder vermelding van ${nr}.`,
     geldig: 'Deze offerte is 30 dagen geldig.',
+    ordernr: 'Ordernr.', deel: (pct) => `Deelfactuur: aanbetaling ${pct}% van het orderbedrag`, eerder: (nr, dat) => `Eerder gefactureerd: factuur ${nr} van ${dat}`,
+    ditFactuur: 'Totaal van deze factuur', factBetaald: 'Betaald', geenFactuur: (pct) => (pct > 0 && pct < 100
+      ? `Dit is een bevestiging van uw order en geen factuur. Na uw akkoord ontvangt u een factuur voor de aanbetaling van ${pct}%. De factuur voor het resterende bedrag volgt bij levering.`
+      : 'Dit is een bevestiging van uw order en geen factuur. U ontvangt de factuur apart.'),
   },
   en: {
     offerte: 'Quotation', orderbevestiging: 'Order confirmation', factuur: 'Invoice',
@@ -24,6 +28,10 @@ const T = {
     verlegd: 'VAT reverse charged (intra-Community supply)', export: 'Export outside the EU – 0% VAT',
     betaal: (iban, nr) => `Please transfer the amount to ${iban} stating ${nr}.`,
     geldig: 'This quotation is valid for 30 days.',
+    ordernr: 'Order no.', deel: (pct) => `Partial invoice: ${pct}% down payment of the order amount`, eerder: (nr, dat) => `Previously invoiced: invoice ${nr} of ${dat}`,
+    ditFactuur: 'Total of this invoice', factBetaald: 'Paid', geenFactuur: (pct) => (pct > 0 && pct < 100
+      ? `This is a confirmation of your order, not an invoice. After your approval you will receive an invoice for the ${pct}% down payment. The invoice for the remaining amount follows upon delivery.`
+      : 'This is a confirmation of your order, not an invoice. You will receive the invoice separately.'),
   },
 };
 
@@ -163,8 +171,11 @@ export async function render(el, type, id, soort, query) {
     const k = so.klanten;
     regels.forEach((r) => { r.foto = r.artikelen?.foto_pad || r.artikelen?.designs?.hoofdfoto_pad || null; });
     const metFoto = regels.some((r) => r.foto);
-    const nummer = { offerte: so.offertenummer, orderbevestiging: so.orderbev_nummer, factuur: so.factuurnummer }[soort];
-    const docDatum = { offerte: so.offerte_datum, orderbevestiging: so.orderbev_datum, factuur: so.factuur_datum }[soort] || so.orderdatum;
+    // facturen van deze order: een deelfactuur (aanbetaling) en/of de eindfactuur. ?f=<id> kiest welke; anders de eindfactuur of de laatste
+    const facturen = soort === 'factuur' ? check(await sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer')) : [];
+    const fact = facturen.find((f) => String(f.id) === String(query.f)) || facturen.find((f) => f.soort !== 'deel') || facturen.at(-1) || null;
+    const nummer = { offerte: so.offertenummer, orderbevestiging: so.orderbev_nummer, factuur: fact?.factuurnummer ?? so.factuurnummer }[soort];
+    const docDatum = { offerte: so.offerte_datum, orderbevestiging: so.orderbev_datum, factuur: fact?.datum ?? so.factuur_datum }[soort] || so.orderdatum;
     const som = regels.reduce((s, r) => s + soRegelTotaal(r), 0);
     const btwPct = so.btw_regeling === 'nl21' ? 21 : 0;
     const r2 = (x) => Math.round(x * 100) / 100;
@@ -172,9 +183,19 @@ export async function render(el, type, id, soort, query) {
     const totaal = r2(btwPct && !so.prijzen_incl_btw ? som * 1.21 : som);
     const netto = r2(btwPct && so.prijzen_incl_btw ? som / 1.21 : som);
     const btw = r2(totaal - netto);
-    const betaald = betalingen.reduce((s, b) => s + Number(b.bedrag), 0);
+    const betaald = r2(betalingen.reduce((s, b) => s + Number(b.bedrag), 0));
     const aanbet = Math.round(totaal * so.aanbetaling_pct) / 100;
     const laatsteBet = betalingen.at(-1);
+    // per factuur: het bedrag (eindfactuur = orderbedrag min de deelfacturen) en wat erop betaald is (betalingen vullen de oudste factuur eerst)
+    const deelSom = facturen.filter((f) => f.soort === 'deel').reduce((s, f) => s + Number(f.bedrag), 0);
+    let pot = betaald;
+    facturen.forEach((f) => { f.te = f.soort === 'deel' ? Number(f.bedrag) : r2(totaal - deelSom); f.voldaan = r2(Math.max(0, Math.min(pot, f.te))); pot = r2(pot - f.voldaan); });
+    const isFact = soort === 'factuur' && !!fact;
+    const fTe = isFact ? fact.te : totaal;                           // bedrag van dit document
+    const fNetto = isFact ? r2(btwPct ? fTe / 1.21 : fTe) : netto;
+    const fBtw = isFact ? r2(fTe - fNetto) : btw;
+    const fOpen = isFact ? r2(fact.te - fact.voldaan) : r2(totaal - betaald);
+    const eerdere = isFact && fact.soort !== 'deel' ? facturen.filter((f) => f.soort === 'deel') : [];
     if (!nummer) {
       el.innerHTML = `<div class="doc-bar"><b>Nog geen nummer</b><span style="flex:1"></span><button class="btn small" onclick="history.back()">Terug</button></div>
         <div class="a4"><h1 class="d-title">${t[soort]}</h1><p>Voor dit document is nog geen nummer toegekend. Maak het aan via de knoppen bij "Stappen" in de verkooporder.</p></div>`;
@@ -191,7 +212,7 @@ export async function render(el, type, id, soort, query) {
           [t.nr[soort], nummer],
           [t.klantnr, k.nummer],
           [t.datum[soort], d(docDatum)],
-          soort === 'factuur' && so.orderbev_nummer && [t.obnr, so.orderbev_nummer],
+          soort === 'factuur' && so.orderbev_nummer && [t.ordernr, so.orderbev_nummer],
           so.levermethode && [t.levermethode, esc(so.levermethode)],
           so.klant_referentie && [t.ref, esc(so.klant_referentie)],
           [t.verkoper, esc(inst.verkoper || '')],
@@ -207,16 +228,21 @@ export async function render(el, type, id, soort, query) {
       ${so.opmerking ? `<div class="d-note">${esc(so.opmerking)}</div>` : ''}
       ${so.afleveradres ? `<div class="d-note"><b>${t.aflever}</b>\n${esc(so.afleveradres)}</div>` : ''}
       ${so.betaalvoorwaarden ? `<div class="d-note"><b>${t.voorw}:</b> ${esc(so.betaalvoorwaarden)}</div>` : ''}
-      ${soort !== 'offerte' && totaal - betaald > 0.005 ? `<div class="d-note">${esc(t.betaal(inst.iban, `${t.nr[soort]} ${nummer}`))}</div>` : ''}
+      ${soort === 'factuur' && fOpen > 0.005 ? `<div class="d-note">${esc(t.betaal(inst.iban, `${t.nr[soort]} ${nummer}`))}</div>` : ''}
+      ${soort === 'orderbevestiging' ? `<div class="d-note">${esc(t.geenFactuur(Number(so.aanbetaling_pct)))}</div>` : ''}
       ${soort === 'offerte' ? `<div class="d-note">${t.geldig}</div>` : ''}
       ${btwNote ? `<div class="d-note">${btwNote}</div>` : ''}
       <div class="d-bottom">
-        <table class="d-totals d-links"><tr><td>${t.netto}:</td><td>€</td><td class="num">${getal(netto)}</td></tr>
-          <tr><td>${t.btw} ${btwPct}%</td><td>€</td><td class="num">${getal(btw)}</td></tr></table>
+        <table class="d-totals d-links"><tr><td>${t.netto}:</td><td>€</td><td class="num">${getal(fNetto)}</td></tr>
+          <tr><td>${t.btw} ${btwPct}%</td><td>€</td><td class="num">${getal(fBtw)}</td></tr></table>
         <table class="d-totals">
-          ${totRij(t.totaal, totaal, 'EUR', true)}
-          ${soort === 'orderbevestiging' && Number(so.aanbetaling_pct) > 0 && !betaald ? totRij(`${t.aanbet} (${Number(so.aanbetaling_pct)}%)`, aanbet, 'EUR') : ''}
-          ${soort !== 'offerte' && betaald ? totRij(`${betaald >= totaal - 0.005 ? t.betaaldLbl : t.aanbetaald}${laatsteBet ? ' ' + d(laatsteBet.datum) : ''}:`, betaald, 'EUR') + totRij(t.open, totaal - betaald, 'EUR', true) : ''}
+          ${isFact && (fact.soort === 'deel' || eerdere.length) ? totRij(t.totaal, totaal, 'EUR') : ''}
+          ${isFact && fact.soort === 'deel' ? totRij(t.deel(Number(fact.pct)), fTe, 'EUR', true) : ''}
+          ${eerdere.map((f) => totRij(t.eerder(f.factuurnummer, d(f.datum)), -Number(f.bedrag), 'EUR')).join('')}
+          ${isFact && eerdere.length ? totRij(t.ditFactuur, fTe, 'EUR', true) : ''}
+          ${!isFact || (fact.soort !== 'deel' && !eerdere.length) ? totRij(t.totaal, totaal, 'EUR', true) : ''}
+          ${isFact && fact.voldaan > 0.005 ? totRij(`${t.factBetaald}${laatsteBet ? ' ' + d(laatsteBet.datum) : ''}:`, fact.voldaan, 'EUR') + totRij(t.open, fOpen, 'EUR', true) : ''}
+          ${soort === 'orderbevestiging' && betaald ? totRij(`${betaald >= totaal - 0.005 ? t.betaaldLbl : t.aanbetaald}${laatsteBet ? ' ' + d(laatsteBet.datum) : ''}:`, betaald, 'EUR') + totRij(t.open, totaal - betaald, 'EUR', true) : ''}
         </table>
       </div>
       ${(taal === 'en' ? inst.voorwaarden_en : inst.voorwaarden_nl) ? `<div class="d-klein">${esc(taal === 'en' ? inst.voorwaarden_en : inst.voorwaarden_nl)}</div>` : ''}
@@ -224,7 +250,7 @@ export async function render(el, type, id, soort, query) {
   }
 
   const taalKnoppen = type === 'so'
-    ? `<a class="btn small" href="#/doc/so/${id}/${soort}?taal=nl">NL</a><a class="btn small" href="#/doc/so/${id}/${soort}?taal=en">EN</a>`
+    ? `<a class="btn small" href="#/doc/so/${id}/${soort}?taal=nl${query.f ? `&f=${esc(query.f)}` : ''}">NL</a><a class="btn small" href="#/doc/so/${id}/${soort}?taal=en${query.f ? `&f=${esc(query.f)}` : ''}">EN</a>`
     : '';
   el.innerHTML = `<div class="doc-bar">
       <b>${esc(document.title)}</b><span style="flex:1"></span>${taalKnoppen}

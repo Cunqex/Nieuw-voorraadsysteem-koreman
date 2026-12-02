@@ -1,6 +1,6 @@
 // Marketing: concurrenten bepalen en (later) analyse, aanbevelingen en activiteitenplan.
 // De cijfers komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
-import { sb, check, esc, num, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261202145319';
+import { sb, check, esc, num, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261202161243';
 
 const STATUS = {
   voorgesteld: ['Voorgesteld', 'blue'],

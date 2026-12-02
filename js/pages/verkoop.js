@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier} from '../ui.js?v=20261202145319';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261202145319';
+ bewaakFormulier} from '../ui.js?v=20261202161243';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261202161243';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -130,7 +130,7 @@ export async function renderDetail(c, [id]) {
   setTitle(nrLabel(so));
   const [klanten, regels, betalingen, pos, facturen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
-    sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
+    sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
     sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'),
     sb.from('inkooporders').select('id, ordernummer, status, aangemaakt_op, verstuurd_op, ontvangen_op, leveranciers(naam)').eq('verkooporder_id', id),
     sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
@@ -233,6 +233,7 @@ export async function renderDetail(c, [id]) {
   c.innerHTML = `
     <div class="page-head"><a class="btn small" href="#/verkoop"><i data-lucide="arrow-left"></i> Verkooporders</a>
       <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}<span class="spacer"></span>
+      ${!geannuleerd ? '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>' : ''}
       ${!geannuleerd ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
       ${!so.offertenummer && !so.orderbev_nummer && !so.factuurnummer ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}
     </div>
@@ -263,6 +264,7 @@ export async function renderDetail(c, [id]) {
         ${documenten.length ? documenten.map(([soort, lbl, link]) => `<a class="btn small" href="${link || docLink(soort)}" target="_blank"><i data-lucide="file-text"></i> ${esc(lbl)}</a>`).join('')
           : '<span class="small muted">Nog geen documenten. Maak eerst een offerte of bevestig de order.</span>'}
         ${documenten.length ? `<span class="small muted">in het ${taal === 'en' ? 'Engels' : 'Nederlands'}</span>` : ''}
+        ${pos.map((p) => `<a class="btn small" href="#/inkoop/${p.id}"><i data-lucide="shopping-cart"></i> Inkooporder ${p.ordernummer}</a>`).join('')}
       </div>
       ${nogBestellen.length && (so.orderbev_nummer || so.factuurnummer) ? `<div class="warnbox">${nogBestellen.length} regel(s) moeten nog besteld worden. <button class="btn small" id="maakpo">Inkooporder(s) aanmaken</button></div>` : ''}
       ${zonderLev.length ? `<div class="warnbox">Let op: ${zonderLev.length} te bestellen artikel(en) hebben geen leverancier. Vul die in bij het artikel, anders kan er geen inkooporder gemaakt worden.</div>` : ''}
@@ -417,6 +419,31 @@ export async function renderDetail(c, [id]) {
     window.open(docLink('orderbevestiging'), '_blank');
     reload();
   };
+  // ---- knop Inkooporder: kies welke regels je bij de leverancier bestelt en maak de inkooporder ----
+  $('#po-knop', c)?.addEventListener('click', async () => {
+    const kan = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst' && !r.inkoopregel_id && !r.geleverd);
+    if (!kan.length) {
+      if (pos.length === 1) { location.hash = `#/inkoop/${pos[0].id}`; return; }
+      toast(pos.length ? 'Alle regels staan al op een inkooporder. Je vindt ze onderaan bij Gekoppelde inkooporders.' : 'Er zijn geen artikelen op deze order om te bestellen', pos.length ? 'ok' : 'error'); return;
+    }
+    const gemarkeerd = kan.some((r) => r.bestellen);
+    const gekozen = await modal({
+      title: 'Inkooporder maken', submitLabel: 'Inkooporder maken',
+      body: `<p class="small muted" style="margin-bottom:12px">Kies wat je bij de leverancier bestelt. Per leverancier komt er één concept-inkooporder; die kun je daarna nakijken en versturen. De naam van de klant staat er niet op, alleen jullie eigen referentie.</p>
+        ${kan.map((r) => { const lev = r.artikelen.leveranciers?.naam; return `<label class="check po-keuze"><input type="checkbox" name="r${r.id}" ${lev && (r.bestellen || !gemarkeerd) ? 'checked' : ''} ${lev ? '' : 'disabled'}>
+          <span><b>${esc(r.artikelen.artikelnummer)}</b> ${esc(r.artikelen.naam)} · ${num(r.aantal)} st.<span class="small muted">${lev ? esc(lev) : 'Geen leverancier bij dit artikel: vul die eerst in bij het artikel'}</span></span></label>`; }).join('')}`,
+      onSubmit: (_v, form) => { const ids = kan.filter((r) => form.elements[`r${r.id}`]?.checked).map((r) => r.id); if (!ids.length) { toast('Kies minstens één regel', 'error'); return false; } return ids; },
+    });
+    if (!gekozen) return;
+    const uit = kan.filter((r) => !gekozen.includes(r.id) && r.bestellen).map((r) => r.id);
+    check(await sb.from('verkooporder_regels').update({ bestellen: true }).in('id', gekozen));
+    if (uit.length) check(await sb.from('verkooporder_regels').update({ bestellen: false }).in('id', uit));
+    const n = check(await sb.rpc('maak_inkooporders_voor_verkoop', { p_order: so.id }));
+    if (!n) { toast('Er is geen inkooporder gemaakt', 'error'); reload(); return; }
+    const nieuw = check(await sb.from('inkooporders').select('id, ordernummer').eq('verkooporder_id', so.id).order('id', { ascending: false }).limit(n));
+    toast(n === 1 ? `Inkooporder ${nieuw[0]?.ordernummer ?? ''} gemaakt. Kijk hem na en verstuur hem naar de leverancier.` : `${n} inkooporders gemaakt (één per leverancier). Je vindt ze onderaan bij Gekoppelde inkooporders.`, 'ok');
+    if (n === 1 && nieuw[0]) location.hash = `#/inkoop/${nieuw[0].id}`; else reload();
+  });
   $('#maakpo', c)?.addEventListener('click', async () => {
     const n = check(await sb.rpc('maak_inkooporders_voor_verkoop', { p_order: so.id }));
     toast(n ? `${n} concept-inkooporder(s) aangemaakt` : 'Geen inkooporders aangemaakt (leverancier ontbreekt?)', n ? 'ok' : 'error');

@@ -1091,3 +1091,4 @@ a.mk-balk:hover { background: var(--navy-50); text-decoration: none; }
   .mk-camp-tabel { display: none; }
   .mk-camp-kaarten { display: grid; gap: 10px; margin-bottom: 16px; }
 }
+.art-foto-weg { justify-content: center; width: 100%; margin-top: 6px; }

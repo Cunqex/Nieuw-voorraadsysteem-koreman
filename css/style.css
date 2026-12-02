@@ -914,3 +914,13 @@ a.tel-link > span { flex: 1; }
 .bank-oms { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 tr.kb-kop td { background: var(--navy-50); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--navy-500); }
 tr.kb-tot td { font-weight: 700; border-top: 2px solid var(--navy-200); }
+
+/* ---------- Marketing ---------- */
+.mk-sectie { margin: 22px 0 10px; font-size: 1.05rem; }
+.mk-lijst { padding: 0; }
+.mk-rij { padding: 14px 16px; border-bottom: 1px solid var(--line, #e5e7eb); display: grid; gap: 6px; }
+.mk-rij:last-child { border-bottom: 0; }
+.mk-af { opacity: .55; }
+.mk-naam { font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.mk-cijfers { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: .92rem; }
+.mk-knoppen { display: flex; flex-wrap: wrap; gap: 6px; }

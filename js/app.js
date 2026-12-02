@@ -1,22 +1,23 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202145444';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202145444';
-import * as dashboard from './pages/dashboard.js?v=20261202145444';
-import * as artikelen from './pages/artikelen.js?v=20261202145444';
-import * as designs from './pages/designs.js?v=20261202145444';
-import * as relaties from './pages/relaties.js?v=20261202145444';
-import * as inkoop from './pages/inkoop.js?v=20261202145444';
-import * as verkoop from './pages/verkoop.js?v=20261202145444';
-import * as stalen from './pages/stalen.js?v=20261202145444';
-import * as instellingen from './pages/instellingen.js?v=20261202145444';
-import * as importeren from './pages/importeren.js?v=20261202145444';
-import * as rapportage from './pages/rapportage.js?v=20261202145444';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202145444';
-import * as reiniging from './pages/reiniging.js?v=20261202145444';
-import * as telling from './pages/telling.js?v=20261202145444';
-import * as kasboek from './pages/kasboek.js?v=20261202145444';
-import * as boekhouding from './pages/boekhouding.js?v=20261202145444';
-import * as docs from './docs.js?v=20261202145444';
-import { prodMeldingen } from './orderkaart.js?v=20261202145444';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202145319';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202145319';
+import * as dashboard from './pages/dashboard.js?v=20261202145319';
+import * as artikelen from './pages/artikelen.js?v=20261202145319';
+import * as designs from './pages/designs.js?v=20261202145319';
+import * as relaties from './pages/relaties.js?v=20261202145319';
+import * as inkoop from './pages/inkoop.js?v=20261202145319';
+import * as verkoop from './pages/verkoop.js?v=20261202145319';
+import * as stalen from './pages/stalen.js?v=20261202145319';
+import * as instellingen from './pages/instellingen.js?v=20261202145319';
+import * as importeren from './pages/importeren.js?v=20261202145319';
+import * as rapportage from './pages/rapportage.js?v=20261202145319';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202145319';
+import * as reiniging from './pages/reiniging.js?v=20261202145319';
+import * as telling from './pages/telling.js?v=20261202145319';
+import * as kasboek from './pages/kasboek.js?v=20261202145319';
+import * as boekhouding from './pages/boekhouding.js?v=20261202145319';
+import * as marketing from './pages/marketing.js?v=20261202145319';
+import * as docs from './docs.js?v=20261202145319';
+import { prodMeldingen } from './orderkaart.js?v=20261202145319';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -47,6 +48,7 @@ const routes = [
   [/^\/kasboek\/bank$/, boekhouding.renderBank],
   [/^\/kasboek\/totaal$/, boekhouding.renderTotaal],
   [/^\/telling\/correcties$/, telling.renderCorrecties],
+  [/^\/marketing$/, marketing.render],
 ];
 
 let routeToken = 0;

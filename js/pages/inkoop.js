@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst} from '../ui.js?v=20261201135344';
-import { metRegels, ikKaart } from '../orderkaart.js?v=20261201135344';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst} from '../ui.js?v=20261202104517';
+import { metRegels, ikKaart } from '../orderkaart.js?v=20261202104517';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -33,7 +33,7 @@ export async function renderList(c, _p, query) {
     const st = $('#status', c).value;
     const s = $('#q', c).value.trim().replace(/[%,()]/g, '');
     const rows = await alles(() => {
-      let q = sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, voor_wie, referentie, valuta, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam))').order('orderdatum', { ascending: false }).order('ordernummer', { ascending: false });
+      let q = sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, productie_klaar_op, voor_wie, referentie, valuta, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam))').order('orderdatum', { ascending: false }).order('ordernummer', { ascending: false });
       if (st === 'open') q = q.not('status', 'in', '(ontvangen,geannuleerd)'); else if (st) q = q.eq('status', st);
       if ($('#lev input', c).value) q = q.eq('leverancier_id', $('#lev input', c).value);
       if (s) q = /^\d+$/.test(s) ? q.eq('ordernummer', Number(s)) : q.ilike('referentie', `%${s}%`);
@@ -89,12 +89,13 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const po = check(await sb.from('inkooporders').select('*, leveranciers(*), klanten(id, naam), verkooporders(id, orderbev_nummer, offertenummer, klant_id)').eq('id', id).single());
   setTitle(`Inkooporder ${po.ordernummer}`);
-  const [levs, klanten, regels, betalingen, kosten] = await Promise.all([
+  const [levs, klanten, regels, betalingen, kosten, updates] = await Promise.all([
     sb.from('leveranciers').select('id, naam, nummer, land, valuta').order('naam'),
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('inkooporder_regels').select('*, artikelen(id, artikelnummer, naam, design_id, foto_pad, designs(hoofdfoto_pad, design_code_lev))').eq('inkooporder_id', id).order('volgorde').order('id'),
     sb.from('inkoop_betalingen').select('*').eq('inkooporder_id', id).order('datum'),
     sb.from('inkoop_kosten').select('*').eq('inkooporder_id', id).order('datum'),
+    sb.from('inkooporder_updates').select('*').eq('inkooporder_id', id).order('datum', { ascending: false }).order('id', { ascending: false }),
   ]).then((r) => r.map(check));
 
   // beschikbare foto's per design
@@ -134,6 +135,11 @@ export async function renderDetail(c, [id]) {
     gebeurd(b.datum, `Betaald aan leverancier: ${money(b.bedrag, po.valuta)}`, 'banknote');
     if (!volBet && totaal > 0 && loopBet >= totaal - 0.005) { volBet = true; gebeurd(b.datum, 'Volledig betaald', 'badge-check'); }
   });
+  const prodKlaar = po.productie_klaar_op ? String(po.productie_klaar_op).slice(0, 10) : '';
+  const prodVerwacht = prodKlaar && prodKlaar > vandaag();   // datum in de toekomst = verwachting
+  gebeurd(po.productie_klaar_op, prodVerwacht ? 'Verwacht klaar uit productie' : 'Klaar uit productie', 'factory');
+  gebeurd(po.verzonden_op, 'Verzonden door leverancier', 'truck');
+  updates.forEach((u) => gebeurd(u.datum, u.tekst, 'message-square'));
   gebeurd(po.ontvangen_op, 'Alles ontvangen', 'package-check');
   tijdlijn.sort((x, y) => x.d.localeCompare(y.d));
   const kostenEur = kosten.reduce((s, k) => s + Number(k.bedrag_eur), 0);
@@ -211,6 +217,23 @@ export async function renderDetail(c, [id]) {
     </div>
     </div>
 
+    <div class="card" id="upd-kaart"><h2>Productie en updates</h2>
+      <p class="small muted" style="margin-bottom:12px">Wat de leverancier laat weten over deze bestelling. Alleen voor intern gebruik; dit staat niet op de PO.</p>
+      <div class="upd-datums">
+        <label class="upd-veld"><span>Klaar uit productie</span><input type="date" id="prod-klaar" value="${esc(prodKlaar)}">
+          <small class="${prodKlaar ? (prodVerwacht ? 'upd-wacht' : 'upd-ok') : 'muted'}">${prodKlaar ? (prodVerwacht ? `Verwacht op ${datum(prodKlaar)}` : `Klaar sinds ${datum(prodKlaar)}`) : 'Nog niet bekend. Een datum in de toekomst telt als verwachting.'}</small></label>
+        <label class="upd-veld"><span>Verzonden door leverancier</span><input type="date" id="verz-op" value="${esc(po.verzonden_op ? String(po.verzonden_op).slice(0, 10) : '')}">
+          <small class="muted">${po.verzonden_op ? `Verzonden op ${datum(po.verzonden_op)}` : 'Nog niet verzonden.'}</small></label>
+      </div>
+      <form id="upd-nieuw" class="upd-nieuw">
+        <input type="date" name="datum" value="${vandaag()}" aria-label="Datum van de update" required>
+        <input name="tekst" placeholder="Nieuwe update, bv. Wordt deze week geknoopt, of Trackingnummer 123" aria-label="Update" autocomplete="off" required>
+        <button class="btn primary"><i data-lucide="plus"></i> Update toevoegen</button>
+      </form>
+      ${updates.length ? `<table class="list" style="margin-top:12px"><tbody>${updates.map((u) => `<tr><td class="muted" style="white-space:nowrap;width:1%">${datum(u.datum)}</td><td>${esc(u.tekst)}</td>
+        <td style="width:1%"><button class="btn small danger" data-delupd="${u.id}" aria-label="Update verwijderen" title="Verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin-top:12px">Nog geen updates.</p>'}
+    </div>
+
     <div class="card"><h2>Tijdlijn</h2>
       ${tijdlijn.length ? `<ol class="tijdlijn">${tijdlijn.map((t) => `<li><span class="tl-ic"><i data-lucide="${t.icoon}"></i></span><span class="tl-d">${datum(t.d)}</span><span>${esc(t.tekst)}</span></li>`).join('')}</ol>` : '<p class="muted">Nog niets vastgelegd.</p>'}
       <p class="small muted" style="margin-top:12px">Datums worden automatisch ingevuld als je de status wijzigt. Aanpassen of toevoegen kan bij Gegevens.</p>
@@ -228,6 +251,8 @@ export async function renderDetail(c, [id]) {
         ...(cur === 'USD' ? [{ name: 'koers_schatting', label: 'Schattingskoers (€ per $1)', type: 'number', step: '0.000001', hint: 'Alleen voor voorraadwaarde tot er betaald is' }] : []),
         { name: 'verstuurd_op', label: 'Verstuurd op', type: 'date' },
         { name: 'bevestigd_op', label: 'Bevestigd op', type: 'date' },
+        { name: 'productie_klaar_op', label: 'Klaar uit productie', type: 'date' },
+        { name: 'verzonden_op', label: 'Verzonden op', type: 'date' },
         { name: 'ontvangen_op', label: 'Ontvangen op', type: 'date' },
         { name: 'afleveradres', label: 'Afleveradres (op PO)', type: 'textarea' },
         { name: 'opmerking_lev', label: 'Opmerking voor leverancier (op PO, Engels)', type: 'textarea' },
@@ -255,6 +280,26 @@ export async function renderDetail(c, [id]) {
       $('#kop', c).koers_schatting.value = r.rates.EUR;
       toast(`ECB-koers ${r.date}: €${r.rates.EUR} per $1 – klik Opslaan`);
     } catch { toast('Koers ophalen mislukt', 'error'); }
+  });
+
+  // ---- productie en updates ----
+  const zetDatum = (veld, lbl) => async (e) => {
+    check(await sb.from('inkooporders').update({ [veld]: e.target.value || null }).eq('id', po.id));
+    toast(e.target.value ? `${lbl} opgeslagen` : `${lbl} leeggemaakt`, 'ok'); reload();
+  };
+  $('#prod-klaar', c).addEventListener('change', zetDatum('productie_klaar_op', 'Klaar uit productie'));
+  $('#verz-op', c).addEventListener('change', zetDatum('verzonden_op', 'Verzenddatum'));
+  $('#upd-nieuw', c).onsubmit = async (e) => {
+    e.preventDefault();
+    const v = readForm(e.target); const tekst = String(v.tekst || '').trim();
+    if (!tekst) return;
+    check(await sb.from('inkooporder_updates').insert({ inkooporder_id: po.id, datum: v.datum || vandaag(), tekst }));
+    e.target.reset();   // leeg vóór het verversen, anders blijft de tekst in het veld staan
+    toast('Update toegevoegd', 'ok'); reload();
+  };
+  on(c, 'click', '[data-delupd]', async (_e, b) => {
+    if (!await confirmBox('Deze update verwijderen?', 'Verwijderen')) return;
+    check(await sb.from('inkooporder_updates').delete().eq('id', b.dataset.delupd)); reload();
   });
 
   // ---- status ----

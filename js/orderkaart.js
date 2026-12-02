@@ -1,5 +1,5 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS } from './ui.js?v=20261201135344';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS } from './ui.js?v=20261202104517';
 
 // Haalt per order de regels op (artikelnaam + foto), voor de foto's en de inhoud op het kaartje.
 export async function metRegels(rows, tabel, key) {
@@ -75,6 +75,7 @@ export function ikKaart(p) {
       <div class="art-meta"><i data-lucide="user" class="ord-ic"></i> ${voor}</div>
       <div class="art-meta">Besteld ${datum(p.orderdatum) || '–'}${lv ? ` · levering ${esc(lv)}` : ''}${p.referentie ? ' · ' + esc(p.referentie) : ''}</div>
       <div class="art-meta ord-inhoud">${inhoud(p._r || [])}</div>
+      ${p.productie_klaar_op && !['ontvangen', 'geannuleerd'].includes(p.status) ? `<div class="art-meta ord-prod"><i data-lucide="factory" class="ord-ic"></i> ${String(p.productie_klaar_op).slice(0, 10) > new Date().toISOString().slice(0, 10) ? 'Verwacht klaar' : 'Klaar uit productie'} ${datum(p.productie_klaar_op)}</div>` : ''}
       <div class="art-foot ord-foot">
         <div><span class="art-prijs">${t.totaal != null ? money(t.totaal, p.valuta) : '–'}</span>${Number(t.betaald) > 0 ? `<small class="muted">${money(t.betaald, p.valuta)} betaald</small>` : ''}</div>
       </div>

@@ -895,3 +895,22 @@ a.tel-link > span { flex: 1; }
 .kb-balk { gap: 10px 14px; }
 .kb-tabel .kb-in { color: #17663a; font-weight: 600; } .kb-tabel .kb-uit { color: #b3261e; font-weight: 600; }
 .list b.neg { color: var(--red-fg); }
+/* Kasboek: bonnetjes, bank en totaal */
+.bon-drop { display: flex; align-items: center; gap: 14px; border: 2px dashed var(--navy-200); border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; background: #fff; cursor: pointer; }
+.bon-drop > svg { width: 28px; height: 28px; color: var(--navy-400); flex: none; }
+.bon-drop div { display: flex; flex-direction: column; gap: 2px; font-size: 14px; }
+.bon-drop.over, .bon-drop:hover { border-color: var(--navy-500); background: var(--navy-50); }
+.bon-bezig { display: flex; align-items: center; gap: 10px; margin-bottom: 16px; }
+.spin { width: 16px; height: 16px; border: 2px solid var(--navy-200); border-top-color: var(--navy-900); border-radius: 50%; animation: spin .8s linear infinite; flex: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.bon-split { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 20px; align-items: start; }
+.bon-voorbeeld { background: var(--navy-50); border-radius: 12px; padding: 8px; max-height: 62vh; overflow: auto; }
+.bon-voorbeeld img { width: 100%; display: block; border-radius: 8px; }
+.bon-pdf { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 40px 12px; color: var(--navy-500); font-size: 13px; word-break: break-all; text-align: center; }
+.bon-pdf svg { width: 36px; height: 36px; }
+@media (max-width: 800px) { .bon-split { grid-template-columns: 1fr; } .bon-voorbeeld { max-height: 220px; } }
+.kb-acties { white-space: nowrap; text-align: right; width: 1%; }
+.kb-acties .btn { margin-left: 4px; }
+.bank-oms { max-width: 520px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+tr.kb-kop td { background: var(--navy-50); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; color: var(--navy-500); }
+tr.kb-tot td { font-weight: 700; border-top: 2px solid var(--navy-200); }

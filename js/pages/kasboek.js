@@ -1,8 +1,9 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum } from '../ui.js?v=20261202123000';
-import { iso } from './rapportage.js?v=20261202123000';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum } from '../ui.js?v=20261202125857';
+import { iso } from './rapportage.js?v=20261202125857';
+import { tabs } from './boekhouding.js?v=20261202125857';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };
@@ -23,7 +24,8 @@ export async function render(c) {
   c.innerHTML = `
     <div class="page-head"><h1>Kasboek</h1><span class="spacer"></span>
       <button class="btn" id="csv"><i data-lucide="download"></i> Download lijst</button></div>
-    <p class="muted" style="margin:-8px 0 16px">Alle betalingen die bij verkoop- en inkooporders genoteerd zijn, op de dag dat het geld binnenkwam of wegging.</p>
+    ${tabs('')}
+    <p class="muted" style="margin:0 0 16px">Alle betalingen die bij verkoop- en inkooporders genoteerd zijn, op de dag dat het geld binnenkwam of wegging.</p>
     <div class="toolbar kb-balk">
       <div class="segmented" id="periodes">${Object.entries(PERIODES).map(([k, [l]]) => `<button type="button" class="btn" data-p="${k}">${l}</button>`).join('')}</div>
       <label class="vw-datum">Van <input type="date" id="van"></label>

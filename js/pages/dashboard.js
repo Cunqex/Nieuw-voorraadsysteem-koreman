@@ -1,6 +1,6 @@
 // Overzicht: de lopende verkoop- en inkooporders.
-import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261202104536';
-import { metRegels, vkKaart, ikKaart } from '../orderkaart.js?v=20261202104536';
+import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261202111104';
+import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202111104';
 
 // Aantal kaartjes altijd een veelvoud van het aantal kolommen, zodat rijen vol zijn
 const kolommen = () => {
@@ -15,7 +15,7 @@ const MEER = () => kolommen() * 3;
 export async function render(c) {
   setTitle('Overzicht');
   const [pos, sos] = await Promise.all([
-    alles(() => sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, valuta, voor_wie, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam)), referentie').not('status', 'in', '(ontvangen,geannuleerd)').order('orderdatum', { ascending: false })),
+    alles(() => sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, productie_verwacht_op, productie_klaar_op, valuta, voor_wie, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam)), referentie').not('status', 'in', '(ontvangen,geannuleerd)').order('orderdatum', { ascending: false })),
     alles(() => sb.from('verkooporders').select('id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, klanten(naam)').not('status', 'in', '(betaald,geannuleerd)').order('orderdatum', { ascending: false })),
   ]);
   await Promise.all([withTotals(sos, 'v_verkooporder_totalen', 'verkooporder_id'), withTotals(pos, 'v_inkooporder_totalen', 'inkooporder_id')]);
@@ -29,8 +29,11 @@ export async function render(c) {
       <a class="btn" href="#/inkoop?nieuw=1"><i data-lucide="plus"></i> Inkooporder</a>
       <a class="btn primary" href="#/verkoop?nieuw=1"><i data-lucide="plus"></i> Verkooporder</a>
     </div>
+    <div id="db-meld"></div>
     <section class="card db-sectie" id="db-vk"></section>
     <section class="card db-sectie" id="db-ik"></section>`;
+
+  prodMeldingen().then((l) => { const el = $('#db-meld'); if (el) { el.innerHTML = prodMeldingenHtml(l); window.lucide?.createIcons(); } });
 
   // ---------- Verkoop ----------
   const vk = { f: 'alle', n: 0 };

@@ -1,19 +1,20 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202104536';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202104536';
-import * as dashboard from './pages/dashboard.js?v=20261202104536';
-import * as artikelen from './pages/artikelen.js?v=20261202104536';
-import * as designs from './pages/designs.js?v=20261202104536';
-import * as relaties from './pages/relaties.js?v=20261202104536';
-import * as inkoop from './pages/inkoop.js?v=20261202104536';
-import * as verkoop from './pages/verkoop.js?v=20261202104536';
-import * as stalen from './pages/stalen.js?v=20261202104536';
-import * as instellingen from './pages/instellingen.js?v=20261202104536';
-import * as importeren from './pages/importeren.js?v=20261202104536';
-import * as rapportage from './pages/rapportage.js?v=20261202104536';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202104536';
-import * as reiniging from './pages/reiniging.js?v=20261202104536';
-import * as telling from './pages/telling.js?v=20261202104536';
-import * as docs from './docs.js?v=20261202104536';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261202111104';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202111104';
+import * as dashboard from './pages/dashboard.js?v=20261202111104';
+import * as artikelen from './pages/artikelen.js?v=20261202111104';
+import * as designs from './pages/designs.js?v=20261202111104';
+import * as relaties from './pages/relaties.js?v=20261202111104';
+import * as inkoop from './pages/inkoop.js?v=20261202111104';
+import * as verkoop from './pages/verkoop.js?v=20261202111104';
+import * as stalen from './pages/stalen.js?v=20261202111104';
+import * as instellingen from './pages/instellingen.js?v=20261202111104';
+import * as importeren from './pages/importeren.js?v=20261202111104';
+import * as rapportage from './pages/rapportage.js?v=20261202111104';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261202111104';
+import * as reiniging from './pages/reiniging.js?v=20261202111104';
+import * as telling from './pages/telling.js?v=20261202111104';
+import * as docs from './docs.js?v=20261202111104';
+import { prodMeldingen } from './orderkaart.js?v=20261202111104';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -43,6 +44,19 @@ const routes = [
 ];
 
 let routeToken = 0;
+// Bolletje in het menu bij Inkooporders: hoeveel bestellingen horen binnen een week klaar te zijn (hooguit eens per minuut opnieuw geteld)
+let meldTijd = 0;
+async function menuMelding() {
+  if (Date.now() - meldTijd < 60000) return;
+  meldTijd = Date.now();
+  const link = document.querySelector('#sidebar a[href="#/inkoop"]'); if (!link) return;
+  const n = (await prodMeldingen().catch(() => [])).length;
+  let b = link.querySelector('.nav-teller');
+  if (!n) { b?.remove(); return; }
+  if (!b) { b = document.createElement('b'); b.className = 'nav-teller'; link.appendChild(b); }
+  b.textContent = n; b.title = n === 1 ? '1 bestelling is bijna klaar uit de productie' : `${n} bestellingen zijn bijna klaar uit de productie`;
+}
+
 async function route(opts = {}) {
   const hash = location.hash.slice(1) || '/';
   const [path, qs] = hash.split('?');
@@ -69,6 +83,7 @@ async function route(opts = {}) {
       || (tfirst === '/klanten' && first === '/klant') || (tfirst === '/leveranciers' && first === '/leverancier');
     a.classList.toggle('active', same);
   });
+  menuMelding();
 
   // Elke weergave wordt in een NIEUW element opgebouwd en pas daarna getoond.
   // Zo blijven er nooit oude klik-handlers hangen (voorheen ging een knop

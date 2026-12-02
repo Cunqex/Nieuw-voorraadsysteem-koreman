@@ -166,5 +166,7 @@ create table if not exists public.website_meldingen (
 alter table public.website_meldingen enable row level security;
 drop policy if exists ingelogd_lezen on public.website_meldingen;
 create policy ingelogd_lezen on public.website_meldingen for select to authenticated using (true);
+grant select on public.website_meldingen to authenticated;
+grant all on public.website_meldingen to service_role;
 create index if not exists website_meldingen_tijd on public.website_meldingen (ontvangen_op desc);
 create index if not exists website_meldingen_order on public.website_meldingen (verkooporder_id);

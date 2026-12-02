@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst} from '../ui.js?v=20261202104536';
-import { metRegels, ikKaart } from '../orderkaart.js?v=20261202104536';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst} from '../ui.js?v=20261202111104';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202111104';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -16,7 +16,9 @@ export async function renderList(c, _p, query) {
         ${Object.entries(PO_STATUS).map(([k, [l]]) => `<option value="${k}" ${query.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${comboHtml({ name: 'lev', id: 'lev', options: levs.map(levOpt), empty: 'Alle leveranciers' })}
     </div>
+    <div id="prod-meld"></div>
     <div id="tbl"></div>`;
+  prodMeldingen().then((l) => { const el = $('#prod-meld', c); if (el) { el.innerHTML = prodMeldingenHtml(l); window.lucide?.createIcons(); } });
 
   let lijstRows = [], toon = 24;
   const teken = async () => {
@@ -33,7 +35,7 @@ export async function renderList(c, _p, query) {
     const st = $('#status', c).value;
     const s = $('#q', c).value.trim().replace(/[%,()]/g, '');
     const rows = await alles(() => {
-      let q = sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, voor_wie, referentie, valuta, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam))').order('orderdatum', { ascending: false }).order('ordernummer', { ascending: false });
+      let q = sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, productie_verwacht_op, productie_klaar_op, voor_wie, referentie, valuta, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam))').order('orderdatum', { ascending: false }).order('ordernummer', { ascending: false });
       if (st === 'open') q = q.not('status', 'in', '(ontvangen,geannuleerd)'); else if (st) q = q.eq('status', st);
       if ($('#lev input', c).value) q = q.eq('leverancier_id', $('#lev input', c).value);
       if (s) q = /^\d+$/.test(s) ? q.eq('ordernummer', Number(s)) : q.ilike('referentie', `%${s}%`);
@@ -89,12 +91,13 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const po = check(await sb.from('inkooporders').select('*, leveranciers(*), klanten(id, naam), verkooporders(id, orderbev_nummer, offertenummer, klant_id)').eq('id', id).single());
   setTitle(`Inkooporder ${po.ordernummer}`);
-  const [levs, klanten, regels, betalingen, kosten] = await Promise.all([
+  const [levs, klanten, regels, betalingen, kosten, updates] = await Promise.all([
     sb.from('leveranciers').select('id, naam, nummer, land, valuta').order('naam'),
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('inkooporder_regels').select('*, artikelen(id, artikelnummer, naam, design_id, foto_pad, designs(hoofdfoto_pad, design_code_lev))').eq('inkooporder_id', id).order('volgorde').order('id'),
     sb.from('inkoop_betalingen').select('*').eq('inkooporder_id', id).order('datum'),
     sb.from('inkoop_kosten').select('*').eq('inkooporder_id', id).order('datum'),
+    sb.from('inkooporder_updates').select('*').eq('inkooporder_id', id).order('datum', { ascending: false }).order('id', { ascending: false }),
   ]).then((r) => r.map(check));
 
   // beschikbare foto's per design
@@ -126,7 +129,7 @@ export async function renderDetail(c, [id]) {
   const tijdlijn = [];
   const gebeurd = (d, tekst, icoon = 'circle') => { if (d) tijdlijn.push({ d: String(d).slice(0, 10), tekst, icoon }); };
   gebeurd(po.aangemaakt_op, po.bron === 'ione' ? 'Overgenomen uit IOne' : 'Inkooporder aangemaakt', 'plus');
-  gebeurd(po.verstuurd_op, 'Verstuurd naar leverancier', 'send');
+  gebeurd(po.verstuurd_op, 'Besteld: verstuurd naar leverancier', 'send');
   gebeurd(po.bevestigd_op, 'Bevestigd door leverancier', 'check');
   let loopBet = 0; let volBet = false;
   [...betalingen].sort((x, y) => String(x.datum).localeCompare(String(y.datum))).forEach((b) => {
@@ -134,9 +137,29 @@ export async function renderDetail(c, [id]) {
     gebeurd(b.datum, `Betaald aan leverancier: ${money(b.bedrag, po.valuta)}`, 'banknote');
     if (!volBet && totaal > 0 && loopBet >= totaal - 0.005) { volBet = true; gebeurd(b.datum, 'Volledig betaald', 'badge-check'); }
   });
+  const dag10 = (d) => (d ? String(d).slice(0, 10) : '');
+  const prodVerwacht = dag10(po.productie_verwacht_op);   // wanneer het volgens de leverancier klaar is
+  const prodKlaar = dag10(po.productie_klaar_op);         // wanneer het echt klaar gemeld is
+  const dagenTot = (d) => Math.round((new Date(d + 'T00:00:00') - new Date(vandaag() + 'T00:00:00')) / 86400000);
+  if (prodVerwacht && !prodKlaar) gebeurd(prodVerwacht, 'Verwacht klaar uit productie', 'hourglass');
+  gebeurd(prodKlaar, 'Klaar uit productie', 'factory');
+  gebeurd(po.verzonden_op, 'Verzonden door leverancier', 'truck');
+  updates.forEach((u) => gebeurd(u.datum, u.tekst, u.soort === 'productie' ? 'timer' : 'message-square'));
   gebeurd(po.ontvangen_op, 'Alles ontvangen', 'package-check');
   tijdlijn.sort((x, y) => x.d.localeCompare(y.d));
   const kostenEur = kosten.reduce((s, k) => s + Number(k.bedrag_eur), 0);
+  const stapDatum = (k) => ({
+    verstuurd: datum(dag10(po.verstuurd_op)), bevestigd: datum(po.bevestigd_op),
+    in_productie: prodKlaar ? `klaar ${datum(prodKlaar)}` : prodVerwacht ? `verwacht ${datum(prodVerwacht)}` : '',
+    verzonden: datum(po.verzonden_op), ontvangen: datum(po.ontvangen_op),
+  })[k] || '';
+  // productie: hoe staat het ervoor
+  const prodNog = prodVerwacht && !prodKlaar ? dagenTot(prodVerwacht) : null;
+  const prodTekst = prodKlaar ? `Klaar gemeld op ${datum(prodKlaar)}`
+    : !prodVerwacht ? 'Nog geen productietijd vastgelegd.'
+    : prodNog > 1 ? `Verwacht klaar op ${datum(prodVerwacht)}: nog ${prodNog} dagen` : prodNog === 1 ? `Verwacht klaar op ${datum(prodVerwacht)}: morgen`
+    : prodNog === 0 ? 'Hoort vandaag klaar te zijn' : `Had op ${datum(prodVerwacht)} klaar moeten zijn: ${-prodNog} ${prodNog === -1 ? 'dag' : 'dagen'} over tijd`;
+  const prodKleur = prodKlaar ? 'upd-ok' : prodNog === null ? 'muted' : prodNog < 0 ? 'upd-laat' : prodNog <= 7 ? 'upd-wacht' : 'muted';
   const isConcept = po.status === 'concept';
   const geenAanbetaling = po.verkooporder_id && !aanbetaald;
 
@@ -155,7 +178,7 @@ export async function renderDetail(c, [id]) {
         ${po.status !== 'geannuleerd' ? '<button class="btn small danger" data-status="geannuleerd">Annuleren</button>' : '<span class="badge red">Geannuleerd</span>'}
         ${isConcept && !betalingen.length ? '<button class="btn small danger" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}</h2>
       <div class="stepper">${STAPPEN.map((k, i) => { const nu = STAPPEN.indexOf(po.status); const cls = nu < 0 ? 'todo' : i < nu ? 'done' : i === nu ? 'cur' : 'todo';
-        return `<button class="stp ${cls}" data-status="${k}" title="Zet status op: ${PO_STATUS[k][0]}"><span class="stp-dot">${cls === 'done' ? '<i data-lucide="check"></i>' : i + 1}</span><span class="stp-lbl">${PO_STATUS[k][0]}</span></button>`; }).join('')}</div>
+        return `<button class="stp ${cls}" data-status="${k}" title="Zet status op: ${PO_STATUS[k][0]}"><span class="stp-dot">${cls === 'done' ? '<i data-lucide="check"></i>' : i + 1}</span><span class="stp-lbl">${PO_STATUS[k][0]}</span>${stapDatum(k) ? `<span class="stp-sub">${stapDatum(k)}</span>` : ''}</button>`; }).join('')}</div>
       <p class="small muted" style="margin-top:12px">Klik op een stap om de status te wijzigen. De datum wordt vastgelegd in de tijdlijn.</p>
     </div>
 
@@ -211,9 +234,47 @@ export async function renderDetail(c, [id]) {
     </div>
     </div>
 
+    <div class="card" id="upd-kaart"><h2>Verloop van de bestelling</h2>
+      <p class="small muted" style="margin-bottom:12px">Wanneer is er besteld, bevestigd, verzonden en ontvangen, en wanneer is het klaar uit de productie. Alleen voor intern gebruik; dit staat niet op de PO.</p>
+      <div class="verloop">
+        <label class="upd-veld"><span><i data-lucide="send"></i> Besteld bij leverancier</span><input type="date" data-veld="verstuurd_op" data-lbl="Besteldatum" value="${esc(dag10(po.verstuurd_op))}"></label>
+        <label class="upd-veld"><span><i data-lucide="check"></i> Bevestigd door leverancier</span><input type="date" data-veld="bevestigd_op" data-lbl="Bevestigd op" value="${esc(dag10(po.bevestigd_op))}"></label>
+        <label class="upd-veld"><span><i data-lucide="truck"></i> Verzonden door leverancier</span><input type="date" data-veld="verzonden_op" data-lbl="Verzenddatum" value="${esc(dag10(po.verzonden_op))}"></label>
+        <label class="upd-veld"><span><i data-lucide="package-check"></i> Ontvangen</span><input type="date" data-veld="ontvangen_op" data-lbl="Ontvangen op" value="${esc(dag10(po.ontvangen_op))}"></label>
+      </div>
+
+      <div class="prod-blok">
+        <div class="prod-kop"><b><i data-lucide="factory"></i> Productie</b><span class="${prodKleur}">${esc(prodTekst)}</span></div>
+        ${prodKlaar ? `<button type="button" class="btn small" id="prod-nietklaar">Toch nog niet klaar</button>` : `
+        <form id="prod-tijd" class="prod-rij">
+          <span>De leverancier zegt: klaar over</span>
+          <input type="number" name="dagen" min="0" step="1" required aria-label="Aantal dagen" placeholder="30" style="width:84px">
+          <span>dagen, gerekend vanaf</span>
+          <input type="date" name="vanaf" value="${vandaag()}" required aria-label="Gerekend vanaf">
+          <button class="btn primary">${prodVerwacht ? 'Aanpassen' : 'Vastleggen'}</button>
+        </form>
+        <div class="prod-rij">
+          <span>of kies zelf de datum waarop het klaar hoort te zijn</span>
+          <input type="date" id="prod-verwacht" value="${esc(prodVerwacht)}" aria-label="Verwacht klaar op">
+          <span class="spacer"></span>
+          <button type="button" class="btn" id="prod-klaar"><i data-lucide="check"></i> Het is klaar</button>
+        </div>
+        <p class="small muted" style="margin:0">Een week voordat het klaar hoort te zijn, krijg je een melding op het dashboard en bij de inkooporders.</p>`}
+      </div>
+
+      <h3 class="upd-h3">Updates</h3>
+      <form id="upd-nieuw" class="upd-nieuw">
+        <input type="date" name="datum" value="${vandaag()}" aria-label="Datum van de update" required>
+        <input name="tekst" placeholder="Nieuwe update, bv. Wordt deze week gewassen, of Trackingnummer 123" aria-label="Update" autocomplete="off" required>
+        <button class="btn"><i data-lucide="plus"></i> Update toevoegen</button>
+      </form>
+      ${updates.length ? `<table class="list" style="margin-top:12px"><tbody>${updates.map((u) => `<tr><td class="muted" style="white-space:nowrap;width:1%">${datum(u.datum)}</td><td>${esc(u.tekst)}</td>
+        <td style="width:1%"><button class="btn small danger" data-delupd="${u.id}" aria-label="Update verwijderen" title="Verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin-top:12px">Nog geen updates.</p>'}
+    </div>
+
     <div class="card"><h2>Tijdlijn</h2>
       ${tijdlijn.length ? `<ol class="tijdlijn">${tijdlijn.map((t) => `<li><span class="tl-ic"><i data-lucide="${t.icoon}"></i></span><span class="tl-d">${datum(t.d)}</span><span>${esc(t.tekst)}</span></li>`).join('')}</ol>` : '<p class="muted">Nog niets vastgelegd.</p>'}
-      <p class="small muted" style="margin-top:12px">Datums worden automatisch ingevuld als je de status wijzigt. Aanpassen of toevoegen kan bij Gegevens.</p>
+      <p class="small muted" style="margin-top:12px">Datums worden automatisch ingevuld als je de status wijzigt. Aanpassen kan hierboven bij Verloop van de bestelling.</p>
     </div>
 
     <form class="card" id="kop"><h2>Gegevens</h2>
@@ -226,13 +287,10 @@ export async function renderDetail(c, [id]) {
         { name: 'referentie', label: 'Referentie (staat op PO)', hint: 'Leverancier ziet nooit de klantnaam' },
         { name: 'valuta', label: 'Valuta', type: 'select', options: { EUR: 'Euro (€)', USD: 'Dollar ($)' } },
         ...(cur === 'USD' ? [{ name: 'koers_schatting', label: 'Schattingskoers (€ per $1)', type: 'number', step: '0.000001', hint: 'Alleen voor voorraadwaarde tot er betaald is' }] : []),
-        { name: 'verstuurd_op', label: 'Verstuurd op', type: 'date' },
-        { name: 'bevestigd_op', label: 'Bevestigd op', type: 'date' },
-        { name: 'ontvangen_op', label: 'Ontvangen op', type: 'date' },
         { name: 'afleveradres', label: 'Afleveradres (op PO)', type: 'textarea' },
         { name: 'opmerking_lev', label: 'Opmerking voor leverancier (op PO, Engels)', type: 'textarea' },
         { name: 'notities_intern', label: 'Interne notities (niet op PO)', type: 'textarea' },
-      ], { ...po, verstuurd_op: po.verstuurd_op ? String(po.verstuurd_op).slice(0, 10) : '' })}
+      ], po)}
       <div class="btn-row" style="margin-top:12px"><button class="btn primary">Opslaan</button>
         ${cur === 'USD' ? '<button class="btn" type="button" id="ecb">ECB-dagkoers ophalen</button>' : ''}</div>
     </form>`;
@@ -255,6 +313,46 @@ export async function renderDetail(c, [id]) {
       $('#kop', c).koers_schatting.value = r.rates.EUR;
       toast(`ECB-koers ${r.date}: €${r.rates.EUR} per $1 – klik Opslaan`);
     } catch { toast('Koers ophalen mislukt', 'error'); }
+  });
+
+  // ---- verloop, productie en updates ----
+  const zetPo = async (velden, melding) => { check(await sb.from('inkooporders').update(velden).eq('id', po.id)); if (melding) toast(melding, 'ok'); };
+  const logboek = (tekst, soort = 'productie') => sb.from('inkooporder_updates').insert({ inkooporder_id: po.id, datum: vandaag(), tekst, soort }).then(check);
+  on(c, 'change', '#upd-kaart [data-veld]', async (_e, el) => {
+    await zetPo({ [el.dataset.veld]: el.value || null }, el.value ? `${el.dataset.lbl} opgeslagen` : `${el.dataset.lbl} leeggemaakt`); reload();
+  });
+  // nieuwe verwachting vastleggen; elke wijziging komt in de tijdlijn
+  const zetVerwacht = async (nieuw, hoe) => {
+    if (nieuw === prodVerwacht) return;
+    await zetPo({ productie_verwacht_op: nieuw || null });
+    if (!nieuw) await logboek(`Verwachte datum klaar uit productie weggehaald (was ${datum(prodVerwacht)})`);
+    else await logboek(`${prodVerwacht ? 'Productietijd aangepast' : 'Productietijd vastgelegd'}${hoe ? `: ${hoe}` : ''}. Verwacht klaar op ${datum(nieuw)}${prodVerwacht ? ` (was ${datum(prodVerwacht)})` : ''}`);
+    toast(nieuw ? `Verwacht klaar op ${datum(nieuw)}` : 'Verwachting weggehaald', 'ok'); reload();
+  };
+  $('#prod-tijd', c)?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = readForm(e.target); const n = Math.round(Number(v.dagen));
+    if (!(n >= 0) || !v.vanaf) return;
+    const d = new Date(v.vanaf + 'T12:00:00'); d.setDate(d.getDate() + n);
+    e.target.reset();
+    await zetVerwacht(d.toISOString().slice(0, 10), `${n} ${n === 1 ? 'dag' : 'dagen'} vanaf ${datum(v.vanaf)}`);
+  });
+  $('#prod-verwacht', c)?.addEventListener('change', (e) => zetVerwacht(e.target.value, ''));
+  $('#prod-klaar', c)?.addEventListener('click', async () => {
+    await zetPo({ productie_klaar_op: vandaag(), ...(['verstuurd', 'bevestigd'].includes(po.status) ? { status: 'in_productie' } : {}) }, 'Klaar uit productie vastgelegd'); reload();
+  });
+  $('#prod-nietklaar', c)?.addEventListener('click', async () => { await zetPo({ productie_klaar_op: null }, 'Teruggezet: nog niet klaar'); reload(); });
+  $('#upd-nieuw', c).onsubmit = async (e) => {
+    e.preventDefault();
+    const v = readForm(e.target); const tekst = String(v.tekst || '').trim();
+    if (!tekst) return;
+    check(await sb.from('inkooporder_updates').insert({ inkooporder_id: po.id, datum: v.datum || vandaag(), tekst, soort: 'notitie' }));
+    e.target.reset();   // leeg vóór het verversen, anders blijft de tekst in het veld staan
+    toast('Update toegevoegd', 'ok'); reload();
+  };
+  on(c, 'click', '[data-delupd]', async (_e, b) => {
+    if (!await confirmBox('Deze update verwijderen?', 'Verwijderen')) return;
+    check(await sb.from('inkooporder_updates').delete().eq('id', b.dataset.delupd)); reload();
   });
 
   // ---- status ----

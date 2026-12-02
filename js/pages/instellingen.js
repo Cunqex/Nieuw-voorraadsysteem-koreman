@@ -1,4 +1,4 @@
-import { sb, check, $, esc, toast, formFields, readForm, setTitle , bewaakFormulier} from '../ui.js?v=20261202120502';
+import { sb, check, $, esc, toast, formFields, readForm, setTitle , bewaakFormulier} from '../ui.js?v=20261202123000';
 
 export async function render(c) {
   setTitle('Instellingen');

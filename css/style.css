@@ -857,6 +857,9 @@ a.tel-link > span { flex: 1; }
 /* Verkooporder van de website (Shopify): een heel lichte groene gloed */
 .ord-card.van-website { border-color: #bfe6cd; box-shadow: 0 0 0 1px #d8f0e0, 0 4px 18px rgba(34, 160, 90, .16); background: linear-gradient(180deg, #f6fcf8 0%, #fff 55%); }
 .ord-card.van-website:hover { box-shadow: 0 0 0 1px #bfe6cd, 0 6px 22px rgba(34, 160, 90, .22); }
+/* Verkooporder uit het Koreman Portaal (AI-agent): een heel lichte oranje gloed */
+.ord-card.van-portaal { border-color: #f3cfa6; box-shadow: 0 0 0 1px #f8e2c8, 0 4px 18px rgba(232, 130, 30, .16); background: linear-gradient(180deg, #fff9f2 0%, #fff 55%); }
+.ord-card.van-portaal:hover { box-shadow: 0 0 0 1px #f3cfa6, 0 6px 22px rgba(232, 130, 30, .22); }
 
 /* Inkooporder: verloop, productie en updates */
 .verloop { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }

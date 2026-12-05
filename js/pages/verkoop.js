@@ -1,9 +1,9 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205163626';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205163626';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205163626';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205164656';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205164656';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205164656';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -340,28 +340,28 @@ export async function renderDetail(c, [id]) {
       </dl>
     </div>
 
-    ${facturen.length ? `<div class="card"><h2>Facturen</h2>
-      <table class="list"><thead><tr><th>Factuurnr.</th><th>Datum</th><th>Soort</th><th class="num">Bedrag</th><th class="num">Betaald</th><th class="num">Open</th><th></th></tr></thead><tbody>
-      ${facturen.map((f) => `<tr><td><b>${f.factuurnummer}</b></td><td>${datum(f.datum)}</td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : deelFact.length ? 'Eindfactuur (rest)' : 'Factuur'}</td>
-        <td class="num">${money(f.te)}</td><td class="num">${money(f.voldaan)}</td><td class="num">${f.te - f.voldaan > 0.005 ? `<b class="open-bedrag">${money(f.te - f.voldaan)}</b>` : '<span class="badge green">Betaald</span>'}</td>
-        <td style="text-align:right"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
-      </tbody></table>
-      <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
+    <div class="card"><h2>Tijdlijn</h2>
+      ${tijdlijn.length ? `<ol class="tijdlijn">${tijdlijn.map((t) => `<li><span class="tl-ic"><i data-lucide="${t.icoon}"></i></span><span class="tl-d">${datum(t.d)}</span><span>${esc(t.tekst)}</span></li>`).join('')}</ol>` : '<p class="muted">Nog niets vastgelegd.</p>'}
+      <p class="small muted" style="margin-top:12px">Datums worden automatisch ingevuld. Klopt er een niet, of wil je er een toevoegen? Pas hem aan bij Ordergegevens.</p>
+    </div>
+    </div>
+
     ${betalingen.some((b) => b.controleren) ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>Automatisch geboekt vanaf het bankafschrift.</b> Kijk bij Betalingen van klant na of het bedrag bij deze order hoort en klik op Klopt. Hoort het er niet bij, verwijder de betaling dan.</span></div>` : ''}
+    ${facturen.length ? `<div class="card"><h2>Facturen</h2>
+      <div class="table-wrap"><table class="list smal"><thead><tr><th>Factuur</th><th>Soort</th><th class="num">Bedrag</th><th class="num">Betaald</th><th class="num">Open</th><th></th></tr></thead><tbody>
+      ${facturen.map((f) => `<tr><td class="cel-datum"><b>${f.factuurnummer}</b><div class="small muted">${datum(f.datum)}</div></td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : deelFact.length ? 'Eindfactuur (rest)' : 'Factuur'}</td>
+        <td class="num">${money(f.te)}</td><td class="num">${money(f.voldaan)}</td><td class="num">${f.te - f.voldaan > 0.005 ? `<b class="open-bedrag">${money(f.te - f.voldaan)}</b>` : '<span class="badge green">Betaald</span>'}</td>
+        <td class="cel-acties"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
+      </tbody></table></div>
+      <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
     <div class="card"><h2>Betalingen van klant<span class="spacer"></span>${geannuleerd ? '' : '<button class="btn small primary" data-klik="#betaling"><i data-lucide="plus"></i> Betaling</button>'}</h2>
-      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Hoe betaald</th><th>Omschrijving</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
-      ${betalingen.map((b) => `<tr class="${b.controleren ? 'bet-controle' : ''}"><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td class="bet-acties">${b.controleren ? `<button class="btn small paars" data-betok="${b.id}"><i data-lucide="check"></i> Klopt</button>` : ''}<button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
-      </tbody></table>` : '<p class="muted">Nog niets ontvangen.</p>'}
+      ${betalingen.length ? `<div class="table-wrap"><table class="list smal"><thead><tr><th>Datum en omschrijving</th><th>Soort</th><th>Hoe betaald</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
+      ${betalingen.map((b) => `<tr class="${b.controleren ? 'bet-controle' : ''}"><td class="cel-oms" title="${esc(b.omschrijving || '')}">${datum(b.datum)}${b.omschrijving ? `<div class="small muted">${esc(b.omschrijving)}</div>` : ''}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td class="num">${money(b.bedrag)}</td><td class="cel-acties bet-acties">${b.controleren ? `<button class="btn small paars" data-betok="${b.id}"><i data-lucide="check"></i> Klopt</button>` : ''}<button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted">Nog niets ontvangen.</p>'}
       <div class="totals" style="margin-top:12px">
         <div><span>Betaald</span><span>${money(betaald)}</span></div>
         <div class="strong"><span>Nog te voldoen</span><span>${money(totaal - betaald)}</span></div>
       </div>
-    </div>
-    </div>
-
-    <div class="card"><h2>Tijdlijn</h2>
-      ${tijdlijn.length ? `<ol class="tijdlijn">${tijdlijn.map((t) => `<li><span class="tl-ic"><i data-lucide="${t.icoon}"></i></span><span class="tl-d">${datum(t.d)}</span><span>${esc(t.tekst)}</span></li>`).join('')}</ol>` : '<p class="muted">Nog niets vastgelegd.</p>'}
-      <p class="small muted" style="margin-top:12px">Datums worden automatisch ingevuld. Klopt er een niet, of wil je er een toevoegen? Pas hem aan bij Ordergegevens.</p>
     </div>
 
     <form class="card" id="kop"><h2>Ordergegevens</h2>

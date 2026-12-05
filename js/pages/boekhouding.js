@@ -1,6 +1,6 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205163626';
-import { iso } from './rapportage.js?v=20261205163626';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205164656';
+import { iso } from './rapportage.js?v=20261205164656';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -351,15 +351,15 @@ export async function renderBank(c) {
       <div class="rap-kpi"><span class="rap-lbl">Ingelezen t/m</span><b class="rap-num">${datum(regels[0].datum)}</b><span class="rap-uitleg">${regels.length} bankregels vanaf ${datum(regels[regels.length - 1].datum)}</span></div></div>` : '';
     $('#alles-ok', c).style.display = filter === 'open' && voorstel.size > 1 ? '' : 'none';
     const lijst = regels.filter((r) => (!filter || r.status === filter) && (!q || `${r.naam || ''} ${r.omschrijving || ''}`.toLowerCase().includes(q)));
-    $('#inhoud', c).innerHTML = `<div class="card">${lijst.length ? `<div class="table-wrap"><table class="list kb-tabel"><thead><tr><th>Datum</th><th>Naam en omschrijving</th><th class="num">Bedrag</th><th>In het kasboek</th><th></th></tr></thead><tbody>
+    $('#inhoud', c).innerHTML = `<div class="card">${lijst.length ? `<div class="table-wrap"><table class="list kb-tabel smal bank-tabel"><thead><tr><th>Datum</th><th>Naam en omschrijving</th><th class="num">Bedrag</th><th>In het kasboek</th><th></th></tr></thead><tbody>
       ${lijst.slice(0, 300).map((r) => { const v = voorstel.get(r.id);
-        return `<tr><td style="white-space:nowrap">${datum(r.datum)}</td><td><b>${esc(r.naam || '')}</b><div class="small muted bank-oms">${esc(r.omschrijving || '')}</div></td>
+        return `<tr><td style="white-space:nowrap">${datum(r.datum)}</td><td class="cel-oms"><b>${esc(r.naam || '')}</b><div class="small muted bank-oms" title="${esc(r.omschrijving || '')}">${esc(r.omschrijving || '')}</div></td>
         <td class="num ${r.bedrag >= 0 ? 'kb-in' : 'kb-uit'}" style="white-space:nowrap">${money(r.bedrag)}</td>
-        <td>${r.status === 'gekoppeld' ? `${/nog nakijken$/.test(r.koppel_tekst || '') ? '<span class="badge paars">Automatisch geboekt</span>' : '<span class="badge green">Klopt</span>'} <span class="small">${esc(r.koppel_tekst || '')}</span>` : r.status === 'genegeerd' ? `<span class="badge">Overgeslagen</span> <span class="small muted">${esc(r.koppel_tekst || '')}</span>`
+        <td class="cel-status">${r.status === 'gekoppeld' ? `${/nog nakijken$/.test(r.koppel_tekst || '') ? '<span class="badge paars">Automatisch geboekt</span>' : '<span class="badge green">Klopt</span>'} <span class="small">${esc(r.koppel_tekst || '')}</span>` : r.status === 'genegeerd' ? `<span class="badge">Overgeslagen</span> <span class="small muted">${esc(r.koppel_tekst || '')}</span>`
           : v ? `<span class="badge orange">Voorstel</span> <span class="small">${esc(v.tekst)} · ${datum(v.dag)}</span>` : '<span class="badge red">Staat er niet in</span>'}</td>
-        <td class="kb-acties">${r.status === 'open' ? `${v ? `<button class="btn small primary" data-ok="${r.id}"><i data-lucide="check"></i> Klopt</button>` : ''}
+        <td class="kb-acties"><div class="acties-rij">${r.status === 'open' ? `${v ? `<button class="btn small primary" data-ok="${r.id}"><i data-lucide="check"></i> Klopt</button>` : ''}
           <button class="btn small" data-boek="${r.id}">${r.bedrag < 0 ? 'Boek als kosten' : 'Boek als inkomst'}</button><button class="btn small" data-skip="${r.id}">Overslaan</button>`
-          : `<button class="btn small" data-terug="${r.id}">Terugzetten</button>`}</td></tr>`; }).join('')}
+          : `<button class="btn small" data-terug="${r.id}">Terugzetten</button>`}</div></td></tr>`; }).join('')}
       </tbody></table></div>${lijst.length > 300 ? `<p class="small muted" style="margin-top:12px">De eerste 300 van ${lijst.length} regels. Gebruik het zoekveld om te verfijnen.</p>` : ''}`
       : `<p class="empty">${regels.length ? (filter === 'open' ? 'Alles is gecontroleerd.' : 'Geen regels.') : 'Nog geen bankafschrift ingelezen.'}</p>`}</div>`;
     window.lucide?.createIcons();

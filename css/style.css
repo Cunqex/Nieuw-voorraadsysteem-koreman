@@ -391,6 +391,13 @@ select:hover { border-color: var(--navy-200); }
 .line-del:hover, .line-del:focus-visible { background: var(--red-bg); color: var(--red-fg); }
 .line-del svg.lucide { width: 16px; height: 16px; }
 .lines + .add-line { margin-top: 12px; }
+@media (max-width: 1600px) {   /* regels van een order: getallen op een eigen rij, zodat niets buiten de kaart valt */
+  .line { grid-template-columns: 104px minmax(0, 1fr); }
+  .line-nums, .line-side { grid-column: 2 / -1; }
+  .line-nums { flex-wrap: wrap; }
+  .line-side { flex-direction: row; align-items: center; flex-wrap: wrap; justify-content: flex-start; }
+  .line-del { margin: 0 0 0 auto; }
+}
 @media (max-width: 1100px) {
   .line { grid-template-columns: 80px 1fr; }
   .line-foto img, .line-nofoto { width: 80px; height: 80px; }
@@ -1150,3 +1157,30 @@ tr.bet-controle td { background: #f6f0ff; } tr.bet-controle td:first-child { box
 .mk-bev-kaart p { margin: 0; font-size: 13.5px; color: var(--navy-700); }
 .mk-bev-kop { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; flex-wrap: wrap; }
 .bon-pdfview { width: 100%; height: 58vh; border: 0; border-radius: 8px; background: #fff; display: block; }
+/* Tabellen in (smalle) kaarten: nooit buiten de kaart; lange tekst afkappen, knoppen rechts houden */
+table.list.smal th, table.list.smal td { padding: 10px 12px; }
+table.list.smal th:first-child, table.list.smal td:first-child { padding-left: 20px; }
+table.list.smal th:last-child, table.list.smal td:last-child { padding-right: 20px; }
+table.list td.cel-oms { width: 100%; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+table.list td.cel-oms .bank-oms { max-width: none; }
+table.list td.cel-datum { white-space: nowrap; }
+table.list td.cel-acties { width: 1%; white-space: nowrap; text-align: right; }
+table.list td.cel-acties .btn + .btn, table.list td.cel-acties .btn + .line-del { margin-left: 6px; }
+table.list td.cel-status { min-width: 180px; max-width: 300px; }
+.kb-tabel .kb-acties { white-space: normal; width: 1%; }
+.kb-tabel .acties-rij { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; min-width: 150px; max-width: 290px; }
+.kb-tabel .acties-rij .btn { margin: 0; white-space: nowrap; }
+.bw-keuze { min-width: 96px; }
+table.list td.cel-oms .small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Bankregels op een smaller scherm: elke regel als blokje (datum, naam, bedrag; daaronder de stand en de knoppen) */
+@media (max-width: 1250px) {
+  table.bank-tabel thead { display: none; }
+  table.bank-tabel tbody, table.bank-tabel tr { display: block; }
+  table.bank-tabel tr { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px 14px; padding: 12px 20px; border-bottom: 1px solid var(--line); }
+  table.bank-tabel tbody tr:last-child { border-bottom: 0; }
+  table.bank-tabel td { display: block; padding: 0 !important; border: 0; }
+  table.bank-tabel td.cel-oms { width: auto; max-width: none; }
+  table.bank-tabel td.cel-status { grid-column: 2 / -1; min-width: 0; max-width: none; }
+  table.bank-tabel td.kb-acties { grid-column: 2 / -1; width: auto; }
+  table.bank-tabel .acties-rij { max-width: none; min-width: 0; justify-content: flex-start; }
+}

@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205163626';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205163626';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205164656';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205164656';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -229,11 +229,11 @@ export async function renderDetail(c, [id]) {
 
     <div class="cols-2">
     <div class="card"><h2>Betalingen aan leverancier<span class="spacer"></span><button class="btn small primary" id="betaling"><i data-lucide="plus"></i> Betaling</button></h2>
-      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Hoe betaald</th><th>Omschrijving</th><th class="num">Bedrag (${cur})</th>${cur === 'USD' ? '<th class="num">Afgeschreven (€)</th><th class="num">Koers</th>' : ''}<th></th></tr></thead><tbody>
-      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag, cur)}</td>
+      ${betalingen.length ? `<div class="table-wrap"><table class="list smal"><thead><tr><th>Datum en omschrijving</th><th>Hoe betaald</th><th class="num">Bedrag (${cur})</th>${cur === 'USD' ? '<th class="num">Afgeschreven (€)</th><th class="num">Koers</th>' : ''}<th></th></tr></thead><tbody>
+      ${betalingen.map((b) => `<tr><td class="cel-oms" title="${esc(b.omschrijving || '')}">${datum(b.datum)}${b.omschrijving ? `<div class="small muted">${esc(b.omschrijving)}</div>` : ''}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td class="num">${money(b.bedrag, cur)}</td>
         ${cur === 'USD' ? `<td class="num">${money(b.bedrag_eur)}</td><td class="num">${(b.bedrag_eur / b.bedrag).toFixed(4)}</td>` : ''}
-        <td><button class="btn small danger" data-delbet="${b.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
-      </tbody></table>` : '<p class="muted">Nog niets betaald.</p>'}
+        <td class="cel-acties"><button class="btn small danger" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
+      </tbody></table></div>` : '<p class="muted">Nog niets betaald.</p>'}
       <div class="kv" style="margin-top:12px">
         <div><span>Ordertotaal</span><b>${money(totaal, cur)}</b></div>
         <div><span>Betaald</span><b>${money(betaald, cur)}${cur === 'USD' ? ` (= ${money(betaaldEur)})` : ''}</b></div>
@@ -244,9 +244,9 @@ export async function renderDetail(c, [id]) {
 
     <div class="card"><h2>Bijkomende kosten (vracht, invoerrechten…)<span class="spacer"></span><button class="btn small" id="kost"><i data-lucide="plus"></i> Kosten</button></h2>
       <p class="small muted">Alleen ter registratie – telt <b>niet</b> mee in de voorraadwaarde.</p>
-      ${kosten.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Omschrijving</th><th class="num">Bedrag (€)</th><th></th></tr></thead><tbody>
-      ${kosten.map((k) => `<tr><td>${datum(k.datum)}</td><td>${esc(k.soort)}</td><td>${esc(k.omschrijving || '')}</td><td class="num">${money(k.bedrag_eur)}</td><td><button class="btn small danger" data-delkost="${k.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
-      </tbody></table>` : ''}
+      ${kosten.length ? `<div class="table-wrap"><table class="list smal"><thead><tr><th>Datum en omschrijving</th><th>Soort</th><th class="num">Bedrag (€)</th><th></th></tr></thead><tbody>
+      ${kosten.map((k) => `<tr><td class="cel-oms" title="${esc(k.omschrijving || '')}">${datum(k.datum)}${k.omschrijving ? `<div class="small muted">${esc(k.omschrijving)}</div>` : ''}</td><td>${esc(k.soort)}</td><td class="num">${money(k.bedrag_eur)}</td><td class="cel-acties"><button class="btn small danger" data-delkost="${k.id}" title="Kosten verwijderen" aria-label="Kosten verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
+      </tbody></table></div>` : ''}
       ${kosten.length ? `<div class="totals"><div class="strong"><span>Totaal kosten</span><span>${money(kostenEur)}</span></div></div>` : ''}
     </div>
     </div>

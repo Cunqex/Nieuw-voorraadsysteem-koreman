@@ -1,8 +1,9 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205120836';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205120836';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205122150';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205122150';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205122150';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -24,6 +25,7 @@ export async function renderList(c, _p, query) {
   setTitle('Verkooporders');
   c.innerHTML = `
     <div class="page-head"><h1>Verkooporders</h1><span class="spacer"></span>
+      <button class="btn" id="bank-knop" title="Lees een export van de bank in; betalingen worden bij de juiste order geboekt"><i data-lucide="landmark"></i> Bankafschrift inlezen</button><input type="file" id="bank-bestand" accept=".csv,text/csv" hidden>
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe verkooporder</button></div>
     <div class="help">Een verkooporder doorloopt: <b>offerte</b> → <b>orderbevestiging</b> (ter goedkeuring, nog geen betaling) → <b>factuur aanbetaling</b> → <b>levering</b> → <b>eindfactuur</b> voor de rest.
       Artikelen die besteld moeten worden, krijgen bij het bevestigen automatisch een concept-inkooporder voor de leverancier.</div>
@@ -34,6 +36,7 @@ export async function renderList(c, _p, query) {
         ${Object.entries(SO_STATUS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
     </div>
     <div id="klantfilter"></div>
+    <div id="bank-meld"></div>
     <div id="tbl"></div>`;
   if (query.status && SO_STATUS[query.status]) $('#status', c).value = query.status;
   let modus = query.modus === 'klanten' ? 'klanten' : 'orders';
@@ -74,6 +77,11 @@ export async function renderList(c, _p, query) {
     });
     const s = $('#q', c).value.trim().toLowerCase();
     if (s) rows = rows.filter((r) => `${r.offertenummer} ${r.orderbev_nummer} ${r.factuurnummer} ${r.klanten?.naam} ${r.klant_referentie}`.toLowerCase().includes(s));
+    // welke orders hebben een betaling van de bank die nog nagekeken moet worden (paars)
+    const tc = check(await sb.from('verkoop_betalingen').select('verkooporder_id, bedrag').eq('controleren', true));
+    const tcSet = new Set(tc.map((b) => b.verkooporder_id)); rows.forEach((r) => { r._controleren = tcSet.has(r.id); });
+    const kop = $('#bank-meld', c); if (kop) kop.innerHTML = tc.length ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>${tc.length} betaling${tc.length === 1 ? '' : 'en'} van het bankafschrift ${tc.length === 1 ? 'is' : 'zijn'} automatisch geboekt</b> (samen ${money(tc.reduce((t, b) => t + Number(b.bedrag), 0))}). Open de paarse orders en kijk na of het klopt.</span></div>` : '';
+    rows.sort((a, b) => (b._controleren ? 1 : 0) - (a._controleren ? 1 : 0));
     lijstRows = rows; toon = 24;
     await teken();
   };
@@ -109,6 +117,14 @@ export async function renderList(c, _p, query) {
     if (id) location.hash = '#/verkoop/' + id;
   };
   $('#nieuw', c).onclick = nieuw;
+  // ---- bankafschrift: betalingen automatisch bij de juiste order boeken ----
+  $('#bank-knop', c).onclick = () => $('#bank-bestand', c).click();
+  $('#bank-bestand', c).onchange = async (e) => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    toast('Bankafschrift inlezen…');
+    let u; try { u = await bankInlezen(f); } catch (err) { toast(err.message || 'Het bestand kon niet gelezen worden', 'error'); return; }
+    toast(bankMelding(u), 'ok'); await load();
+  };
   c.querySelectorAll('[data-modus]').forEach((b) => { b.onclick = () => { modus = b.dataset.modus; zetModus(); load(); }; });
   if (klantFilter) {
     const open = await openstaandeOrders(klantFilter);
@@ -329,9 +345,10 @@ export async function renderDetail(c, [id]) {
         <td style="text-align:right"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
       </tbody></table>
       <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
+    ${betalingen.some((b) => b.controleren) ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>Automatisch geboekt vanaf het bankafschrift.</b> Kijk bij Betalingen van klant na of het bedrag bij deze order hoort en klik op Klopt. Hoort het er niet bij, verwijder de betaling dan.</span></div>` : ''}
     <div class="card"><h2>Betalingen van klant<span class="spacer"></span>${geannuleerd ? '' : '<button class="btn small primary" data-klik="#betaling"><i data-lucide="plus"></i> Betaling</button>'}</h2>
       ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Hoe betaald</th><th>Omschrijving</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
-      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td><button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
+      ${betalingen.map((b) => `<tr class="${b.controleren ? 'bet-controle' : ''}"><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td class="bet-acties">${b.controleren ? `<button class="btn small paars" data-betok="${b.id}"><i data-lucide="check"></i> Klopt</button>` : ''}<button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">Nog niets ontvangen.</p>'}
       <div class="totals" style="margin-top:12px">
         <div><span>Betaald</span><span>${money(betaald)}</span></div>
@@ -495,6 +512,12 @@ export async function renderDetail(c, [id]) {
     }
   };
   on(c, 'change', '[data-bw]', async (_e, el) => { check(await sb.from('verkoop_betalingen').update({ betaalwijze: el.value || null }).eq('id', el.dataset.bw)); toast('Opgeslagen', 'ok'); });
+  on(c, 'click', '[data-betok]', async (_e, el) => {
+    const b = betalingen.find((x) => x.id === Number(el.dataset.betok));
+    check(await sb.from('verkoop_betalingen').update({ controleren: false }).eq('id', b.id));
+    if (b.bank_regel_id) await sb.from('bank_regels').update({ koppel_tekst: `${so.orderbev_nummer ? `Order ${so.orderbev_nummer}` : 'Verkooporder'} · ${k.naam || ''}` }).eq('id', b.bank_regel_id);
+    toast('Nagekeken', 'ok'); reload();
+  });
   on(c, 'click', '[data-delbet]', async (_e, b) => {
     if (!await confirmBox('Betaling verwijderen?', 'Verwijderen')) return;
     check(await sb.from('verkoop_betalingen').delete().eq('id', b.dataset.delbet)); reload();

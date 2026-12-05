@@ -1,6 +1,6 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205120836';
-import { iso } from './rapportage.js?v=20261205120836';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205122150';
+import { iso } from './rapportage.js?v=20261205122150';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -234,6 +234,75 @@ const GOK = [[/shell|esso|bp |total|tango|tinq|texaco|tank|q8|fastned|laadpaal/i
   [/google|meta |facebook|linkedin|shopify|microsoft|adobe|apple|anthropic|supabase/i, 'Software en abonnementen'], [/huur/i, 'Huur en gebouw']];
 const gokCat = (t) => (GOK.find(([re]) => re.test(t)) || [null, 'Overig'])[1];
 
+// ---- Bankbestand inlezen en ontvangen bedragen automatisch bij de juiste verkooporder boeken ----
+// Een bijschrijving wordt geboekt als in de naam/omschrijving een factuurnummer of ordernummer staat dat bij precies één open order past.
+// De betaling krijgt 'controleren' (paarse markering) tot iemand hem heeft nagekeken. Bij twijfel wordt er niets geboekt.
+export async function bankInlezen(file) {
+  const buf = await file.arrayBuffer(); let tekst;
+  try { tekst = new TextDecoder('utf-8', { fatal: true }).decode(buf); } catch { tekst = new TextDecoder('windows-1252').decode(buf); }
+  const nieuw = leesRabo(tekst);
+  if (!nieuw.length) throw new Error('Geen transacties gevonden in dit bestand');
+  const telVoor = (await sb.from('bank_regels').select('id', { count: 'exact', head: true })).count || 0;
+  for (let i = 0; i < nieuw.length; i += 500) check(await sb.from('bank_regels').upsert(nieuw.slice(i, i + 500), { onConflict: 'rekening,volgnr', ignoreDuplicates: true }));
+  const telNa = (await sb.from('bank_regels').select('id', { count: 'exact', head: true })).count || 0;
+  const geboekt = await bankBoekVerkoop();
+  return { gelezen: nieuw.length, erbij: telNa - telVoor, geboekt };
+}
+export async function bankBoekVerkoop() {
+  const open = (await alles(() => sb.from('bank_regels').select('*').eq('status', 'open').gt('bedrag', 0).order('datum').order('id')));
+  if (!open.length) return [];
+  const [orders, tot, facturen, bet] = await Promise.all([
+    alles(() => sb.from('verkooporders').select('id, orderbev_nummer, offertenummer, status, klanten(naam)').not('status', 'in', '(geannuleerd)').order('id')),
+    alles(() => sb.from('v_verkooporder_totalen').select('verkooporder_id, totaal, betaald').order('verkooporder_id')),
+    alles(() => sb.from('verkoop_facturen').select('verkooporder_id, factuurnummer, soort, bedrag').order('factuurnummer')),
+    alles(() => sb.from('verkoop_betalingen').select('id, verkooporder_id, datum, bedrag, bank_regel_id').order('id')),
+  ]);
+  const T = new Map(tot.map((t) => [t.verkooporder_id, { totaal: Number(t.totaal), betaald: Number(t.betaald) }]));
+  const O = new Map(orders.map((o) => [o.id, o]));
+  const opFactuur = new Map(facturen.map((f) => [String(f.factuurnummer), f]));
+  const opOrder = new Map(orders.filter((o) => o.orderbev_nummer).map((o) => [String(o.orderbev_nummer), o]));
+  const uit = [];
+  for (const r of open) {
+    const tekst = `${r.omschrijving || ''} ${r.naam || ''}`; const bedrag = Number(r.bedrag);
+    // nummers met een woord ervoor (factuur 9007, order 9004) zijn zeker; losse nummers zijn een gok
+    const kand = new Map(); // order-id -> {zeker, via}
+    const voeg = (oid, via, zeker) => { if (!O.has(oid)) return; const k = kand.get(oid); if (!k || (zeker && !k.zeker)) kand.set(oid, { via, zeker }); };
+    for (const m of tekst.matchAll(/\b(factuur|fact\.?|faktuur|invoice|inv\.?)\s*[-:.#]?\s*(?:nr\.?|nummer|no\.?)?\s*[-:.#]?\s*(\d{4,6})\b/gi)) { const f = opFactuur.get(m[2]); if (f) voeg(f.verkooporder_id, `factuur ${m[2]}`, true); }
+    for (const m of tekst.matchAll(/\b(orderbevestiging|order|ob|bestelling)\s*[-:.#]?\s*(?:nr\.?|nummer|no\.?)?\s*[-:.#]?\s*(\d{4,6})\b/gi)) { const o = opOrder.get(m[2]); if (o) voeg(o.id, `order ${m[2]}`, true); }
+    if (!kand.size) for (const m of tekst.matchAll(/(?<![\d.,])(\d{4,6})(?![\d.,])/g)) {
+      const f = opFactuur.get(m[1]); if (f) voeg(f.verkooporder_id, `factuur ${m[1]}`, false);
+      const o = opOrder.get(m[1]); if (o) voeg(o.id, `order ${m[1]}`, false);
+    }
+    // alleen orders waar dit bedrag nog op past
+    let over = [...kand.entries()].filter(([oid]) => { const t = T.get(oid); return t && bedrag <= t.totaal - t.betaald + 0.005; });
+    if (over.some(([, k]) => k.zeker)) over = over.filter(([, k]) => k.zeker);
+    if (over.length > 1) { // meerdere mogelijk: alleen kiezen als het bedrag bij precies één precies klopt (open bedrag, of een factuurbedrag)
+      const precies = over.filter(([oid]) => { const t = T.get(oid); return Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && Math.abs(Number(f.bedrag) - bedrag) < 0.005); });
+      over = precies.length === 1 ? precies : [];
+    }
+    if (over.length !== 1) continue;
+    const [oid, k] = over[0]; const t = T.get(oid); const o = O.get(oid);
+    // een los nummer zonder woord ervoor: alleen boeken als ook het bedrag precies klopt
+    if (!k.zeker && !(Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && Math.abs(Number(f.bedrag) - bedrag) < 0.005))) continue;
+    // staat deze betaling er al (met de hand ingevoerd)? Dan alleen koppelen, niet dubbel boeken
+    const al = bet.find((b) => b.verkooporder_id === oid && !b.bank_regel_id && Math.abs(Number(b.bedrag) - bedrag) < 0.005 && dagen(b.datum, r.datum) <= 45);
+    const naam = `${o.orderbev_nummer ? `Order ${o.orderbev_nummer}` : 'Verkooporder'} · ${o.klanten?.naam || ''}`;
+    if (al) {
+      check(await sb.from('verkoop_betalingen').update({ bank_regel_id: r.id }).eq('id', al.id)); al.bank_regel_id = r.id;
+      check(await sb.from('bank_regels').update({ status: 'gekoppeld', koppel_ref: `vb:${al.id}`, koppel_tekst: naam }).eq('id', r.id));
+      continue;
+    }
+    const soort = t.betaald < 0.005 && bedrag < t.totaal - 0.005 ? 'aanbetaling' : 'restbetaling';
+    const [vb] = check(await sb.from('verkoop_betalingen').insert({ verkooporder_id: oid, datum: r.datum, bedrag, soort, betaalwijze: 'bank', controleren: true, bank_regel_id: r.id,
+      omschrijving: `Van bankafschrift (${k.via}): ${(r.naam || '').slice(0, 60)}` }).select('id'));
+    check(await sb.from('bank_regels').update({ status: 'gekoppeld', koppel_ref: `vb:${vb.id}`, koppel_tekst: `${naam} · nog nakijken` }).eq('id', r.id));
+    t.betaald += bedrag; bet.push({ id: vb.id, verkooporder_id: oid, datum: r.datum, bedrag, bank_regel_id: r.id });
+    uit.push({ order: oid, nr: o.orderbev_nummer, klant: o.klanten?.naam || '', bedrag, soort, via: k.via });
+  }
+  return uit;
+}
+export const bankMelding = (u) => `${u.erbij} nieuwe bankregels ingelezen${u.gelezen - u.erbij ? `, ${u.gelezen - u.erbij} stonden er al in` : ''}.${u.geboekt.length ? ` ${u.geboekt.length} betaling${u.geboekt.length === 1 ? ' is' : 'en zijn'} bij een verkooporder geboekt: kijk ${u.geboekt.length === 1 ? 'die' : 'ze'} na (paars).` : ''}`;
+
 export async function renderBank(c) {
   setTitle('Kasboek');
   c.innerHTML = `
@@ -282,7 +351,7 @@ export async function renderBank(c) {
       ${lijst.slice(0, 300).map((r) => { const v = voorstel.get(r.id);
         return `<tr><td style="white-space:nowrap">${datum(r.datum)}</td><td><b>${esc(r.naam || '')}</b><div class="small muted bank-oms">${esc(r.omschrijving || '')}</div></td>
         <td class="num ${r.bedrag >= 0 ? 'kb-in' : 'kb-uit'}" style="white-space:nowrap">${money(r.bedrag)}</td>
-        <td>${r.status === 'gekoppeld' ? `<span class="badge green">Klopt</span> <span class="small">${esc(r.koppel_tekst || '')}</span>` : r.status === 'genegeerd' ? `<span class="badge">Overgeslagen</span> <span class="small muted">${esc(r.koppel_tekst || '')}</span>`
+        <td>${r.status === 'gekoppeld' ? `${/nog nakijken$/.test(r.koppel_tekst || '') ? '<span class="badge paars">Automatisch geboekt</span>' : '<span class="badge green">Klopt</span>'} <span class="small">${esc(r.koppel_tekst || '')}</span>` : r.status === 'genegeerd' ? `<span class="badge">Overgeslagen</span> <span class="small muted">${esc(r.koppel_tekst || '')}</span>`
           : v ? `<span class="badge orange">Voorstel</span> <span class="small">${esc(v.tekst)} · ${datum(v.dag)}</span>` : '<span class="badge red">Staat er niet in</span>'}</td>
         <td class="kb-acties">${r.status === 'open' ? `${v ? `<button class="btn small primary" data-ok="${r.id}"><i data-lucide="check"></i> Klopt</button>` : ''}
           <button class="btn small" data-boek="${r.id}">${r.bedrag < 0 ? 'Boek als kosten' : 'Boek als inkomst'}</button><button class="btn small" data-skip="${r.id}">Overslaan</button>`
@@ -296,13 +365,8 @@ export async function renderBank(c) {
   $('#upload', c).onclick = () => $('#bestand', c).click();
   $('#bestand', c).onchange = async (e) => {
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
-    let nieuw; try { const buf = await f.arrayBuffer(); let t = new TextDecoder('utf-8', { fatal: true }); let tekst; try { tekst = t.decode(buf); } catch { tekst = new TextDecoder('windows-1252').decode(buf); } nieuw = leesRabo(tekst); }
-    catch (err) { toast(err.message || 'Het bestand kon niet gelezen worden', 'error'); return; }
-    if (!nieuw.length) { toast('Geen transacties gevonden in dit bestand', 'error'); return; }
-    const voor = regels.length;
-    for (let i = 0; i < nieuw.length; i += 500) check(await sb.from('bank_regels').upsert(nieuw.slice(i, i + 500), { onConflict: 'rekening,volgnr', ignoreDuplicates: true }));
-    await herlaad(); const erbij = regels.length - voor;
-    toast(`${erbij} nieuwe bankregels ingelezen${nieuw.length - erbij ? `, ${nieuw.length - erbij} stonden er al in` : ''}`, 'ok');
+    let u; try { u = await bankInlezen(f); } catch (err) { toast(err.message || 'Het bestand kon niet gelezen worden', 'error'); return; }
+    await herlaad(); toast(bankMelding(u), 'ok');
   };
   on(c, 'click', '[data-ok]', async (_e, el) => { const id = Number(el.dataset.ok); const v = voorstel.get(id); if (!v) return;
     await zet(id, { status: 'gekoppeld', koppel_ref: v.ref, koppel_tekst: v.tekst, post_id: v.post || null }); herlaad(); });
@@ -317,7 +381,10 @@ export async function renderBank(c) {
   on(c, 'click', '[data-skip]', async (_e, el) => { const id = Number(el.dataset.skip);
     const v = await modal({ title: 'Regel overslaan', submitLabel: 'Overslaan', body: formFields([{ name: 'reden', label: 'Waarom hoort dit niet in het kasboek?', type: 'select', options: [['Privé', 'Privé'], ['Tussen eigen rekeningen', 'Tussen eigen rekeningen'], ['Staat al op een andere manier in het kasboek', 'Staat er al op een andere manier in'], ['Anders', 'Anders']] }]), onSubmit: (f) => f });
     if (!v) return; await zet(id, { status: 'genegeerd', koppel_tekst: v.reden }); herlaad(); });
-  on(c, 'click', '[data-terug]', async (_e, el) => { await zet(Number(el.dataset.terug), { status: 'open', koppel_ref: null, koppel_tekst: null, post_id: null }); herlaad(); });
+  on(c, 'click', '[data-terug]', async (_e, el) => { const rid = Number(el.dataset.terug);
+    const auto = check(await sb.from('verkoop_betalingen').select('id, controleren').eq('bank_regel_id', rid));
+    if (auto.some((b) => b.controleren)) { if (!await confirmBox('Deze regel is automatisch als betaling bij een verkooporder geboekt. Terugzetten haalt die betaling daar ook weg.', 'Terugzetten')) return; check(await sb.from('verkoop_betalingen').delete().eq('bank_regel_id', rid).eq('controleren', true)); }
+    await zet(rid, { status: 'open', koppel_ref: null, koppel_tekst: null, post_id: null }); herlaad(); });
   c.querySelectorAll('#filter .btn').forEach((b) => { b.onclick = () => { filter = b.dataset.f; c.querySelectorAll('#filter .btn').forEach((x) => x.classList.toggle('primary', x === b)); teken(); }; });
   $('#q', c).oninput = teken;
   await herlaad();

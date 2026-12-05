@@ -21,9 +21,9 @@ Deno.serve(async (req) => {
   if (body.data.length > 7_000_000) return json(200, { fout: 'Het bestand is te groot' });
 
   const cats = (body.categorieen ?? []).slice(0, 40).join(', ');
-  const vraag = `Dit is een bonnetje, kassabon of factuur van een Nederlands bedrijf (tapijtwinkel). Lees het en geef ALLEEN een JSON-object terug, zonder uitleg, met deze velden:
-{"is_bon": true of false, "datum": "JJJJ-MM-DD of null", "tegenpartij": "naam van de winkel, het tankstation of restaurant", "bedrag": totaalbedrag inclusief btw als getal, "btw_bedrag": totaal btw-bedrag als getal (0 als er geen btw op staat), "btw_pct": 21, 9, 0 of null als er meerdere tarieven of geen tarief op staat, "categorie": een van: ${cats}, "omschrijving": "korte omschrijving in het Nederlands van wat er gekocht is, hooguit 60 tekens", "betaalwijze": "pin", "creditcard", "contant" of "bank", "zeker": true als alles goed leesbaar was, anders false, "opmerking": "wat je niet goed kon lezen, of leeg"}
-Gebruik een punt als decimaalteken. Verzin niets: wat niet op de bon staat wordt null.`;
+  const vraag = `Dit is een kassabon, bonnetje of factuur die Koreman Exclusive Carpets (tapijtwinkel in Maastricht) heeft ontvangen of betaald. Koreman is dus de klant/ontvanger, niet de afzender. Lees het document (bij een pdf alle pagina's) en geef ALLEEN een JSON-object terug, zonder uitleg, met deze velden:
+{"is_bon": true als het een bon of factuur is, anders false, "soort": "factuur" of "bon", "datum": "JJJJ-MM-DD" (factuurdatum of datum van de bon) of null, "tegenpartij": "naam van de partij die de bon of factuur uitschrijft (winkel, leverancier, tankstation, restaurant), nooit Koreman", "factuurnummer": "het factuurnummer of bonnummer" of null, "bedrag": totaalbedrag inclusief btw (het totaal te betalen) als getal, "btw_bedrag": totaal btw-bedrag als getal (0 als er geen btw op staat of als de btw verlegd is), "btw_pct": 21, 9, 0 of null als er meerdere tarieven op staan, "categorie": een van: ${cats}, "omschrijving": "korte omschrijving in het Nederlands van wat er gekocht of geleverd is, hooguit 60 tekens", "betaalwijze": "pin", "creditcard", "contant" of "bank" (een factuur die nog betaald moet worden of per overschrijving: "bank"), "zeker": true als alles goed leesbaar was, anders false, "opmerking": "wat je niet goed kon lezen of wat opvalt (bijvoorbeeld btw verlegd, buitenlandse factuur, creditnota), of leeg"}
+Gebruik een punt als decimaalteken. Verzin niets: wat niet op het document staat wordt null.`;
   const bestand = body.type === 'application/pdf'
     ? { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: body.data } }
     : { type: 'image', source: { type: 'base64', media_type: body.type, data: body.data } };
@@ -33,7 +33,7 @@ Gebruik een punt als decimaalteken. Verzin niets: wat niet op de bon staat wordt
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': sleutel, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model, max_tokens: 600, messages: [{ role: 'user', content: [bestand, { type: 'text', text: vraag }] }] }),
+      body: JSON.stringify({ model, max_tokens: 800, messages: [{ role: 'user', content: [bestand, { type: 'text', text: vraag }] }] }),
     });
     if (r.status === 404) { laatste = `model ${model} niet gevonden`; continue; }
     const uit = await r.json().catch(() => ({}));

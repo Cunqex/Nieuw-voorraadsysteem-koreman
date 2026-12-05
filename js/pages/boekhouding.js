@@ -1,6 +1,6 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205152844';
-import { iso } from './rapportage.js?v=20261205152844';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261205162608';
+import { iso } from './rapportage.js?v=20261205162608';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -79,6 +79,7 @@ export async function postFormulier({ post = {}, titel, voorbeeld, melding } = {
         { name: 'richting', label: 'Soort', type: 'select', options: { uit: 'Uitgave (kosten)', in: 'Inkomst' } },
         { name: 'datum', label: 'Datum', type: 'date', required: true },
         { name: 'tegenpartij', label: 'Waar / van wie', placeholder: 'bv. Shell, restaurant, leverancier' },
+        { name: 'factuurnummer', label: 'Factuurnummer', placeholder: 'alleen bij een factuur' },
         { name: 'categorie', label: 'Soort kosten', type: 'select', options: [...new Set([...CATEGORIEEN, v.categorie])].map((x) => [x, x]) },
         { name: 'bedrag', label: 'Bedrag inclusief btw', required: true, placeholder: '0,00' },
         { name: 'btw_pct', label: 'Btw', type: 'select', options: { 21: '21%', 9: '9%', 0: '0% / geen btw', '': 'Gemengd, zelf invullen' } },
@@ -98,7 +99,7 @@ export async function postFormulier({ post = {}, titel, voorbeeld, melding } = {
       const bedrag = getal(f.bedrag); if (bedrag === null || bedrag < 0) { toast('Vul een geldig bedrag in', 'error'); return false; }
       const btw = getal(f.btw_bedrag) ?? 0; if (btw > bedrag) { toast('De btw kan niet hoger zijn dan het bedrag', 'error'); return false; }
       return { datum: f.datum, richting: f.richting, bedrag: r2(bedrag), btw_pct: f.btw_pct === null ? null : Number(f.btw_pct), btw_bedrag: r2(btw),
-        categorie: f.categorie || 'Overig', tegenpartij: f.tegenpartij, omschrijving: f.omschrijving, betaalwijze: f.betaalwijze };
+        categorie: f.categorie || 'Overig', tegenpartij: f.tegenpartij, factuurnummer: f.factuurnummer || null, omschrijving: f.omschrijving, betaalwijze: f.betaalwijze };
     },
   });
 }
@@ -110,15 +111,15 @@ export async function renderKosten(c) {
   c.innerHTML = `
     <div class="page-head"><h1>Kasboek</h1><span class="spacer"></span>
       <button class="btn" id="zelf"><i data-lucide="plus"></i> Zelf toevoegen</button>
-      <button class="btn primary" id="bon"><i data-lucide="camera"></i> Bonnetje uploaden</button>
+      <button class="btn primary" id="bon"><i data-lucide="upload"></i> Bon of factuur uploaden</button>
       <input type="file" id="bestand" accept="image/*,application/pdf" multiple hidden></div>
     ${tabs('/kosten')}
-    <div class="bon-drop" id="drop"><i data-lucide="receipt"></i><div><b>Sleep hier een foto of pdf van een bonnetje naartoe</b>
-      <span class="muted">of klik op Bonnetje uploaden. Het bonnetje wordt gelezen en ingevuld; jij controleert en slaat op. Meerdere tegelijk kan ook.</span></div></div>
+    <div class="bon-drop" id="drop"><i data-lucide="receipt"></i><div><b>Sleep hier een bonnetje of factuur naartoe (foto of pdf)</b>
+      <span class="muted">of klik op Bon of factuur uploaden. Datum, leverancier, factuurnummer, bedrag en btw worden gelezen en ingevuld; jij controleert en slaat op. Meerdere tegelijk kan ook.</span></div></div>
     <div id="ai-status"></div>
     ${periodeBalk(P)}
     <div id="kpis"></div>
-    <div class="toolbar"><select id="cat"><option value="">Alle soorten kosten</option></select><input type="search" id="q" placeholder="Zoek op winkel of omschrijving…"></div>
+    <div class="toolbar"><select id="cat"><option value="">Alle soorten kosten</option></select><input type="search" id="q" placeholder="Zoek op winkel, factuurnummer of omschrijving…"></div>
     <div id="inhoud"><p class="muted">Gegevens laden…</p></div>`;
   let posten = []; let bank = new Map();
   const laad = async () => {
@@ -137,12 +138,12 @@ export async function renderKosten(c) {
       <div class="rap-kpi uit"><span class="rap-lbl">Kosten inclusief btw</span><b class="rap-num">${money(som(uit))}</b><span class="rap-uitleg">${uit.length} posten in deze periode</span></div>
       <div class="rap-kpi"><span class="rap-lbl">Waarvan btw</span><b class="rap-num">${money(som(uit, 'btw_bedrag'))}</b><span class="rap-uitleg">zonder btw: ${money(som(uit) - som(uit, 'btw_bedrag'))}</span></div>
       <div class="rap-kpi ink"><span class="rap-lbl">Overige inkomsten</span><b class="rap-num">${money(som(inn))}</b><span class="rap-uitleg">${inn.length} posten, los van verkooporders</span></div>
-      <div class="rap-kpi"><span class="rap-lbl">Zonder bonnetje</span><b class="rap-num">${per.filter((p) => !p.bon_pad).length}</b><span class="rap-uitleg">posten waar geen foto bij zit</span></div></div>`;
-    const lijst = per.filter((p) => (!cat || p.categorie === cat) && (!q || `${p.tegenpartij || ''} ${p.omschrijving || ''} ${p.categorie}`.toLowerCase().includes(q)));
+      <div class="rap-kpi"><span class="rap-lbl">Zonder bon of factuur</span><b class="rap-num">${per.filter((p) => !p.bon_pad).length}</b><span class="rap-uitleg">posten zonder foto of pdf erbij</span></div></div>`;
+    const lijst = per.filter((p) => (!cat || p.categorie === cat) && (!q || `${p.tegenpartij || ''} ${p.factuurnummer || ''} ${p.omschrijving || ''} ${p.categorie}`.toLowerCase().includes(q)));
     $('#inhoud', c).innerHTML = `<div class="card"><h2>Posten <span class="muted small" style="font-weight:400">· ${lijst.length}</span></h2>
       ${lijst.length ? `<div class="table-wrap"><table class="list kb-tabel"><thead><tr><th>Datum</th><th>Waar / van wie</th><th>Soort kosten</th><th class="num">Zonder btw</th><th class="num">Btw</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
       ${lijst.slice(0, 400).map((p) => `<tr><td style="white-space:nowrap">${datum(p.datum)}</td>
-        <td>${esc(p.tegenpartij || '')}${p.omschrijving ? `<div class="small muted">${esc(p.omschrijving)}</div>` : ''}</td>
+        <td>${esc(p.tegenpartij || '')}${p.factuurnummer ? ` <span class="small muted">· factuur ${esc(p.factuurnummer)}</span>` : ''}${p.omschrijving ? `<div class="small muted">${esc(p.omschrijving)}</div>` : ''}</td>
         <td>${esc(p.categorie)}<div class="small muted">${BETAAL[p.betaalwijze] || ''}${bank.has(p.id) ? ' · op de bank gezien' : ''}</div></td>
         <td class="num">${money(p.bedrag - p.btw_bedrag)}</td><td class="num">${money(p.btw_bedrag)}${p.btw_pct !== null ? `<div class="small muted">${Number(p.btw_pct)}%</div>` : ''}</td>
         <td class="num ${p.richting === 'in' ? 'kb-in' : 'kb-uit'}">${p.richting === 'in' ? '' : '− '}${money(p.bedrag)}</td>
@@ -158,19 +159,21 @@ export async function renderKosten(c) {
   const verwerk = async (file, nr, totaal) => {
     const st = $('#ai-status', c); const tel = totaal > 1 ? ` (${nr} van ${totaal})` : '';
     if (!/^image\/|application\/pdf/.test(file.type)) { toast(`${file.name}: alleen foto's en pdf's`, 'error'); return; }
-    st.innerHTML = `<div class="help bon-bezig"><span class="spin"></span> Bonnetje lezen${tel}…</div>`;
+    st.innerHTML = `<div class="help bon-bezig"><span class="spin"></span> ${esc(file.name)} lezen${tel}…</div>`;
     let b; try { b = await bestandKlaar(file); } catch { st.innerHTML = ''; toast(`${file.name} kan niet geopend worden`, 'error'); return; }
     const uit = await leesBon(b); st.innerHTML = '';
     const bon = uit.bon || {};
     const melding = uit.fout === 'geen_sleutel' ? 'Automatisch lezen staat nog niet aan (de Claude-sleutel ontbreekt). Vul de gegevens zelf in; de foto wordt wel bewaard.'
       : uit.fout ? `${uit.fout}. Vul de gegevens zelf in; de foto wordt wel bewaard.`
-      : bon.is_bon === false ? 'Dit lijkt geen bonnetje te zijn. Controleer de gegevens goed.'
-      : bon.zeker === false ? `Niet alles was goed leesbaar${bon.opmerking ? `: ${bon.opmerking}` : ''}. Controleer de gegevens.` : 'Gelezen van het bonnetje. Controleer of het klopt en sla op.';
-    const post = uit.bon ? { datum: /^\d{4}-\d{2}-\d{2}$/.test(bon.datum || '') ? bon.datum : vandaag(), tegenpartij: bon.tegenpartij || '', bedrag: getal(bon.bedrag) ?? undefined,
+      : bon.is_bon === false ? 'Dit lijkt geen bon of factuur te zijn. Controleer de gegevens goed.'
+      : bon.zeker === false ? `Niet alles was goed leesbaar${bon.opmerking ? `: ${bon.opmerking}` : ''}. Controleer de gegevens.` : `Gelezen van ${bon.soort === 'factuur' ? 'de factuur' : 'het bonnetje'}. Controleer of het klopt en sla op.${bon.opmerking && bon.zeker !== false ? ` Let op: ${bon.opmerking}` : ''}`;
+    const post = uit.bon ? { datum: /^\d{4}-\d{2}-\d{2}$/.test(bon.datum || '') ? bon.datum : vandaag(), tegenpartij: bon.tegenpartij || '', factuurnummer: bon.factuurnummer ? String(bon.factuurnummer) : '', bedrag: getal(bon.bedrag) ?? undefined,
       btw_bedrag: getal(bon.btw_bedrag) ?? undefined, btw_pct: [21, 9, 0].includes(Number(bon.btw_pct)) && bon.btw_pct !== null ? Number(bon.btw_pct) : (getal(bon.btw_bedrag) ? null : 21),
-      categorie: CATEGORIEEN.includes(bon.categorie) ? bon.categorie : 'Overig', omschrijving: bon.omschrijving || '', betaalwijze: BETAAL[bon.betaalwijze] ? bon.betaalwijze : 'pin' } : {};
-    const voorbeeld = b.voorbeeld ? `<img src="${b.voorbeeld}" alt="Bonnetje">` : `<div class="bon-pdf"><i data-lucide="file-text"></i>${esc(file.name)}</div>`;
-    const v = await postFormulier({ post, titel: `Bonnetje controleren${tel}`, voorbeeld, melding });
+      categorie: CATEGORIEEN.includes(bon.categorie) ? bon.categorie : 'Overig', omschrijving: bon.omschrijving || '', betaalwijze: BETAAL[bon.betaalwijze] ? bon.betaalwijze : bon.soort === 'factuur' ? 'bank' : 'pin' } : {};
+    const pdfUrl = b.voorbeeld ? null : URL.createObjectURL(b.blob);
+    const voorbeeld = b.voorbeeld ? `<img src="${b.voorbeeld}" alt="Bonnetje">` : `<iframe class="bon-pdfview" src="${pdfUrl}#view=FitH" title="${esc(file.name)}"></iframe>`;
+    const v = await postFormulier({ post, titel: `${bon.soort === 'factuur' ? 'Factuur' : b.type === 'application/pdf' ? 'Document' : 'Bonnetje'} controleren${tel}`, voorbeeld, melding });
+    if (pdfUrl) setTimeout(() => URL.revokeObjectURL(pdfUrl), 1000);
     if (!v) return;
     const pad = await bewaarBon(b);
     check(await sb.from('kasboek_posten').insert({ ...v, bon_pad: pad, bron: uit.bon ? 'bon' : 'handmatig' }));
@@ -318,14 +321,14 @@ export async function renderBank(c) {
   const laad = async () => {
     const [br, posten, vb, ib, ik] = await Promise.all([
       alles(() => sb.from('bank_regels').select('*').order('datum', { ascending: false }).order('id', { ascending: false })),
-      alles(() => sb.from('kasboek_posten').select('id, datum, richting, bedrag, tegenpartij, categorie').order('id')),
+      alles(() => sb.from('kasboek_posten').select('id, datum, richting, bedrag, tegenpartij, categorie, factuurnummer').order('id')),
       alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, verkooporders(orderbev_nummer, factuurnummer, klanten(naam))').gte('datum', '2026-01-01').order('id')),
       alles(() => sb.from('inkoop_betalingen').select('id, datum, bedrag_eur, inkooporders(ordernummer, leveranciers(naam))').gte('datum', '2026-01-01').order('id')),
       alles(() => sb.from('inkoop_kosten').select('id, datum, bedrag_eur, soort, inkooporders(ordernummer, leveranciers(naam))').gte('datum', '2026-01-01').order('id')),
     ]);
     regels = br;
     kand = [
-      ...posten.map((p) => ({ ref: `post:${p.id}`, post: p.id, dag: p.datum, bedrag: (p.richting === 'in' ? 1 : -1) * Number(p.bedrag), tekst: `${p.categorie}${p.tegenpartij ? ` · ${p.tegenpartij}` : ''}`, naam: p.tegenpartij || '' })),
+      ...posten.map((p) => ({ ref: `post:${p.id}`, post: p.id, fnr: (p.factuurnummer || '').trim(), dag: p.datum, bedrag: (p.richting === 'in' ? 1 : -1) * Number(p.bedrag), tekst: `${p.categorie}${p.tegenpartij ? ` · ${p.tegenpartij}` : ''}`, naam: p.tegenpartij || '' })),
       ...vb.map((b) => ({ ref: `vb:${b.id}`, dag: b.datum, bedrag: Number(b.bedrag), tekst: `${b.verkooporders?.factuurnummer ? `Factuur ${b.verkooporders.factuurnummer}` : `Order ${b.verkooporders?.orderbev_nummer ?? ''}`} · ${b.verkooporders?.klanten?.naam || ''}`, naam: b.verkooporders?.klanten?.naam || '' })),
       ...ib.map((b) => ({ ref: `ib:${b.id}`, dag: b.datum, bedrag: -Number(b.bedrag_eur), tekst: `PO ${b.inkooporders?.ordernummer ?? ''} · ${b.inkooporders?.leveranciers?.naam || ''}`, naam: b.inkooporders?.leveranciers?.naam || '' })),
       ...ik.map((b) => ({ ref: `ik:${b.id}`, dag: b.datum, bedrag: -Number(b.bedrag_eur), tekst: `PO ${b.inkooporders?.ordernummer ?? ''} · ${b.soort}`, naam: b.inkooporders?.leveranciers?.naam || '' })),
@@ -333,7 +336,8 @@ export async function renderBank(c) {
     // voorstel per open regel: zelfde bedrag, datum dichtbij, nog niet aan een andere regel gekoppeld
     const bezet = new Set(regels.filter((r) => r.koppel_ref).map((r) => r.koppel_ref)); voorstel = new Map();
     regels.filter((r) => r.status === 'open').sort((a, b) => a.datum.localeCompare(b.datum)).forEach((r) => {
-      const best = kand.filter((k) => !bezet.has(k.ref) && Math.abs(k.bedrag - Number(r.bedrag)) < 0.005 && dagen(k.dag, r.datum) <= (k.ref.startsWith('post') ? 10 : 45))
+      const tk = `${r.naam || ''} ${r.omschrijving || ''}`.toLowerCase();   // een factuur wordt vaak pas later betaald: met het factuurnummer in de omschrijving tot 120 dagen
+      const best = kand.filter((k) => !bezet.has(k.ref) && Math.abs(k.bedrag - Number(r.bedrag)) < 0.005 && dagen(k.dag, r.datum) <= (k.ref.startsWith('post') ? (k.fnr && k.fnr.length >= 3 && tk.includes(k.fnr.toLowerCase()) ? 120 : 10) : 45))
         .sort((x, y) => dagen(x.dag, r.datum) - dagen(y.dag, r.datum))[0];
       if (best) { voorstel.set(r.id, best); bezet.add(best.ref); }
     });
@@ -412,7 +416,7 @@ export async function renderTotaal(c) {
       return { dag: b.datum, in: true, cat: 'Verkoop tapijten (verkooporders)', bedrag: Number(b.bedrag), btw, pct: o.btw_regeling === 'nl21' ? 21 : 0, wie: o.klanten?.naam || '', oms: o.factuurnummer ? `Factuur ${o.factuurnummer}` : `Order ${o.orderbev_nummer ?? ''}`, bon: '' }; }),
     ...ib.map((b) => ({ dag: b.datum, in: false, cat: 'Inkoop tapijten (inkooporders)', bedrag: Number(b.bedrag_eur), btw: 0, pct: null, wie: b.inkooporders?.leveranciers?.naam || '', oms: `PO ${b.inkooporders?.ordernummer ?? ''}`, bon: '' })),
     ...ik.map((b) => ({ dag: b.datum, in: false, cat: 'Vracht en invoerkosten (inkooporders)', bedrag: Number(b.bedrag_eur), btw: 0, pct: null, wie: b.inkooporders?.leveranciers?.naam || '', oms: `PO ${b.inkooporders?.ordernummer ?? ''} · ${b.soort}`, bon: '' })),
-    ...posten.map((p) => ({ dag: p.datum, in: p.richting === 'in', cat: p.categorie, bedrag: Number(p.bedrag), btw: Number(p.btw_bedrag), pct: p.btw_pct === null ? null : Number(p.btw_pct), wie: p.tegenpartij || '', oms: p.omschrijving || '', bon: p.bon_pad ? 'ja' : 'nee' })),
+    ...posten.map((p) => ({ dag: p.datum, in: p.richting === 'in', cat: p.categorie, bedrag: Number(p.bedrag), btw: Number(p.btw_bedrag), pct: p.btw_pct === null ? null : Number(p.btw_pct), wie: p.tegenpartij || '', oms: [p.factuurnummer ? `Factuur ${p.factuurnummer}` : '', p.omschrijving || ''].filter(Boolean).join(' · '), bon: p.bon_pad ? 'ja' : 'nee' })),
   ].map((r) => ({ ...r, dag: String(r.dag).slice(0, 10) })).sort((a, b) => a.dag.localeCompare(b.dag));
   let per = []; let groepen = [];
   const teken = () => {
@@ -442,7 +446,7 @@ export async function renderTotaal(c) {
   };
   $('#excel', c).onclick = async () => {
     const van = $('#van', c).value || 'begin'; const tot = $('#tot', c).value || vandaag(); const naam = `kasboek-koreman-${van}-tot-${tot}`;
-    const kopR = ['Datum', 'Ontvangen/Uitgegeven', 'Soort', 'Naam', 'Omschrijving', 'Zonder btw', 'Btw', 'Btw %', 'Inclusief btw', 'Bonnetje'];
+    const kopR = ['Datum', 'Ontvangen/Uitgegeven', 'Soort', 'Naam', 'Omschrijving', 'Zonder btw', 'Btw', 'Btw %', 'Inclusief btw', 'Bon/factuur'];
     const alle = per.map((r) => [r.dag, r.in ? 'Ontvangen' : 'Uitgegeven', r.cat, r.wie, r.oms, r2(r.bedrag - r.btw), r2(r.btw), r.pct ?? '', r2(r.bedrag), r.bon]);
     const ovz = [['Kasboek Koreman Exclusive Carpets'], [`Periode: ${van} t/m ${tot}`], [], ['Ontvangen/Uitgegeven', 'Soort', 'Aantal', 'Zonder btw', 'Btw', 'Inclusief btw'],
       ...groepen.map((x) => [x.in ? 'Ontvangen' : 'Uitgegeven', x.cat, x.n, r2(x.bedrag - x.btw), r2(x.btw), r2(x.bedrag)])];

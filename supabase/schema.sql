@@ -1492,3 +1492,5 @@ do $$ declare t text; begin
     if exists (select 1 from pg_roles where rolname = 'service_role') then execute format('grant all on public.%I to service_role', t); end if;
   end loop;
 end $$;
+-- Kasboek: factuurnummer van een ingelezen inkomende factuur (handig voor de accountant en om de betaling op de bank terug te vinden).
+alter table public.kasboek_posten add column if not exists factuurnummer text;

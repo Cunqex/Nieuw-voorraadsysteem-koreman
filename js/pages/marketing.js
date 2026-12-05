@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120340';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120525';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -101,6 +101,7 @@ const METRIEK_NAMEN = {
   actieve_gebruikers_be: 'Actieve gebruikers België',
   actieve_gebruikers_de: 'Actieve gebruikers Duitsland',
   actieve_gebruikers_vs: 'Actieve gebruikers VS (deels automatisch verkeer)',
+  organisch_bezoek_alle_landen: 'Bezoek via Google (gratis), alle landen',
   organisch_bezoek_nl_be_de: 'Bezoek via Google (gratis), NL/BE/DE',
   advertentiebezoek_nl_be_de: 'Bezoek via advertenties, NL/BE/DE',
   direct_bezoek_nl_be_de: 'Direct bezoek, NL/BE/DE',
@@ -132,6 +133,7 @@ export async function renderOverzicht(c) {
   const ga = (m) => hist.filter((h) => h.bron === 'ga4' && h.metriek === m).sort((a, b) => String(a.week).localeCompare(String(b.week)));
   const laatste4 = (m) => { const l = ga(m).slice(-4); return l.length ? { som: l.reduce((s, h) => s + Number(h.waarde || 0), 0), van: l[0].week, tot: l[l.length - 1].week } : null; };
   const gaOrg = laatste4('organisch_bezoek_nl_be_de');
+  const gaOrgAlle = laatste4('organisch_bezoek_alle_landen');
   const gaAank = laatste4('webshop_aankopen');
   const gaOmzet = laatste4('webshop_omzet');
   const gaTot = laatste4('bezoeken_totaal_alle_landen');
@@ -153,13 +155,13 @@ export async function renderOverzicht(c) {
         </div>`; }).join('')}</div></div>` : '';
   const openAds = open.filter((a) => a.google_ads_wijziging).length;
 
-  const rijen = [{ naam: 'Koreman', verkeer_nl: gaOrg ? gaOrg.som : KOREMAN_BASIS.verkeer, echt: !!gaOrg, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
+  const rijen = [{ naam: 'Koreman', verkeer_nl: gaOrgAlle ? gaOrgAlle.som : gaOrg ? gaOrg.som : KOREMAN_BASIS.verkeer, echt: !!(gaOrgAlle || gaOrg), zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
   const maxV = Math.max(1, ...rijen.map((r) => Number(r.verkeer_nl || 0)));
   const vergelijk = rijen.length > 1 ? rijen.sort((a, b) => Number(b.verkeer_nl || 0) - Number(a.verkeer_nl || 0)).map((r) => `
     <${r.wij ? 'div' : `a href="#/marketing/concurrent/${r.id}"`} class="mk-balk${r.wij ? ' mk-wij' : ''}">
       <span class="mk-balk-naam">${esc(r.naam)}</span>
       <span class="mk-balk-spoor"><span style="width:${Math.max(1.5, (Number(r.verkeer_nl || 0) / maxV) * 100).toFixed(1)}%"></span></span>
-      <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers${r.echt ? ` <span class="mk-echt">echt, Google Analytics, NL/BE/DE, laatste 4 weken</span> · Semrush schatte ${num(KOREMAN_BASIS.verkeer)}` : ''} · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
+      <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers${r.echt ? ` <span class="mk-echt">Google Analytics, alle landen, laatste 4 weken</span>${gaOrgAlle && gaOrg ? ` · waarvan ${num(gaOrg.som)} uit NL/BE/DE; een groot deel van de rest komt uit de VS en blijft gemiddeld ±1 seconde (mogelijk automatisch verkeer)` : ''} · Semrush schatte ${num(KOREMAN_BASIS.verkeer)}` : ''} · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
     </${r.wij ? 'div' : 'a'}>`).join('') : '<p class="muted">Nog geen bevestigde top 10.</p>';
 
   const metrieken = perMetriek(hist);
@@ -187,7 +189,7 @@ export async function renderOverzicht(c) {
     </div>
     ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
-      <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics${gaOrg ? ` (${num(gaOrg.som)} in de laatste 4 weken, Nederland, België en Duitsland samen; Semrush schatte ${num(KOREMAN_BASIS.verkeer)})` : ''}. Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
+      <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics (kanaal "Organic Search", alle landen, laatste 4 weken). Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
       <div class="mk-balken">${vergelijk}</div></div>
     <h2 class="mk-sectie">Trends per week</h2>
     ${trends}`;

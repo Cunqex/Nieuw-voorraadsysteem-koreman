@@ -1,5 +1,5 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261205120340';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261205120525';
 
 // ---- Productie: wanneer hoort een inkooporder klaar te zijn ----
 const vandaagIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };

@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205151705';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205151705';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205152844';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205152844';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -171,7 +171,7 @@ export async function renderDetail(c, [id]) {
       ${po.verkooporder_id ? `<a class="btn" href="#/verkoop/${po.verkooporder_id}"><i data-lucide="receipt"></i> Verkooporder ${po.verkooporders?.orderbev_nummer || po.verkooporders?.offertenummer || ''}</a>`
         : po.status !== 'geannuleerd' ? '<button class="btn" id="maakso"><i data-lucide="file-plus"></i> Verkooporder maken</button>' : ''}
       <a class="btn" href="#/doc/po/${po.id}" target="_blank"><i data-lucide="file-text"></i> Document / PDF</a>
-      <button class="btn primary" id="mail"><i data-lucide="mail"></i> Mail naar leverancier</button>
+      <button class="btn primary" id="mail"><i data-lucide="send"></i> Mailen naar leverancier</button>
     </div>
     ${geenAanbetaling ? `<div class="warnbox">Deze inkooporder hoort bij <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a>, maar daar is <b>nog geen aanbetaling</b> ontvangen. Verstuur pas na ontvangst van de aanbetaling.</div>` : ''}
     ${po.verkooporder_id && aanbetaald ? `<div class="help">Gekoppeld aan <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a> · aanbetaling ontvangen: ${money(aanbetaald)}</div>` : ''}
@@ -391,25 +391,8 @@ export async function renderDetail(c, [id]) {
   // ---- mailen ----
   $('#mail', c).onclick = async () => {
     if (geenAanbetaling && !await confirmBox('Er is nog geen aanbetaling ontvangen op de gekoppelde verkooporder. Toch mailen?', 'Toch mailen')) return;
-    const email = po.leveranciers?.email || '';
-    const ok = await modal({
-      title: 'Mail naar leverancier',
-      body: `<ol><li>Er opent een nieuw tabblad met de inkooporder; de PDF wordt automatisch gedownload.</li>
-        <li>Je mailprogramma opent met een kant-en-klare mail aan <b>${esc(email || '(geen e-mailadres bekend)')}</b>.</li>
-        <li>Voeg de gedownloade PDF toe als bijlage en verstuur.</li></ol>
-        <p class="small muted">De status wordt op "Verstuurd" gezet.</p>`,
-      submitLabel: 'Doorgaan',
-      onSubmit: () => true,
-    });
-    if (!ok) return;
-    window.open(`#/doc/po/${po.id}?pdf=1`, '_blank');
-    const subject = `Purchase order ${po.ordernummer}${po.referentie ? ' – ref. ' + po.referentie : ''} – Koreman`;
-    const body = `Dear ${po.leveranciers?.contactpersoon || 'Sir/Madam'},\n\nPlease find attached our purchase order ${po.ordernummer}.\nKindly confirm the order and the expected delivery date.\n\nKind regards,\nKoreman Exclusive Carpets`;
-    setTimeout(() => { location.href = `mailto:${encodeURIComponent(email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; }, 600);
-    if (po.status === 'concept') {
-      check(await sb.from('inkooporders').update({ status: 'verstuurd', verstuurd_op: new Date().toISOString() }).eq('id', po.id));
-      setTimeout(reload, 1500);
-    }
+    // opent de inkooporder met direct het mailvenster: je ziet de mail eerst en verstuurt pas als je op Verzenden klikt
+    window.open(`#/doc/po/${po.id}?mail=1`, '_blank');
   };
 
   // ---- regels ----

@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261205151705';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261205151705';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261205152844';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261205152844';
 
 const T = {
   nl: {
@@ -410,5 +410,6 @@ export async function render(el, type, id, soort, query) {
   $('#print', el).onclick = () => window.print();
   $('#sluit', el).onclick = () => { if (window.opener) window.close(); else history.back(); };
   if (query.pdf) pdf();
+  if (query.mail && mail) mailen();
   void BTW;
 }

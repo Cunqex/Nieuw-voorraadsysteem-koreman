@@ -1,4 +1,4 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261205113602';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto } from './ui.js?v=20261205110440';
 
 const T = {
   nl: {

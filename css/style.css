@@ -940,6 +940,7 @@ tr.kb-tot td { font-weight: 700; border-top: 2px solid var(--navy-200); }
 .mk-nav-sub { padding-left: 24px !important; font-size: 13.5px !important; }
 .mk-schat { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fbfaf7; color: #8a7a5c; font-size: 11px; font-weight: 500; font-style: italic; letter-spacing: .01em; white-space: nowrap; vertical-align: middle; }
 .stat .lbl .mk-schat { margin-left: 2px; }
+.mk-echt { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid #cfe3d4; background: #f3f8f4; color: #3d6b4a; font-size: 11px; font-weight: 500; white-space: nowrap; vertical-align: middle; }
 .mk-pad { padding: 14px 16px; margin: 0; }
 .mk-leeg { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 40px 20px; color: var(--navy-400); }
 .mk-leeg svg.lucide { width: 28px; height: 28px; color: var(--navy-200); stroke-width: 1.5; }

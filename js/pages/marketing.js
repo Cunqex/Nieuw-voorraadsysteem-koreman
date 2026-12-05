@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205113602';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205110440';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -93,7 +93,15 @@ function perMetriek(hist) {
   g.forEach((l) => l.sort((a, b) => String(a.week).localeCompare(String(b.week))));
   return g;
 }
-const metriekNaam = (m) => String(m || '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
+const METRIEK_NAMEN = {
+  organisch_bezoek_nl_be_de: 'Bezoek via Google (gratis), NL/BE/DE',
+  advertentiebezoek_nl_be_de: 'Bezoek via advertenties, NL/BE/DE',
+  direct_bezoek_nl_be_de: 'Direct bezoek, NL/BE/DE',
+  bezoeken_totaal_alle_landen: 'Alle bezoeken, alle landen (incl. bots)',
+  webshop_aankopen: 'Webshopaankopen',
+  webshop_omzet: 'Webshopomzet (€)',
+};
+const metriekNaam = (m) => METRIEK_NAMEN[m] || String(m || '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
 
 // =====================================================================
 // Overzicht (#/marketing)
@@ -113,6 +121,14 @@ export async function renderOverzicht(c) {
   const leadsBekend = periode.some((r) => r.echte_leads !== null && r.echte_leads !== undefined);
   const leads = periode.reduce((s, r) => s + Number(r.echte_leads || 0), 0);
   const open = aanb.filter((a) => a.status === 'open');
+  // Echte websitecijfers uit Google Analytics (GA4): som van de laatste 4 weken in marketing_historie.
+  const ga = (m) => hist.filter((h) => h.bron === 'ga4' && h.metriek === m).sort((a, b) => String(a.week).localeCompare(String(b.week)));
+  const laatste4 = (m) => { const l = ga(m).slice(-4); return l.length ? { som: l.reduce((s, h) => s + Number(h.waarde || 0), 0), van: l[0].week, tot: l[l.length - 1].week } : null; };
+  const gaOrg = laatste4('organisch_bezoek_nl_be_de');
+  const gaAank = laatste4('webshop_aankopen');
+  const gaOmzet = laatste4('webshop_omzet');
+  const gaTot = laatste4('bezoeken_totaal_alle_landen');
+  const gaPeriode = gaOrg ? `weken van ${datum(gaOrg.van)} t/m ${datum(gaOrg.tot)}` : '';
   const openAds = open.filter((a) => a.google_ads_wijziging).length;
 
   const rijen = [{ naam: 'Koreman', verkeer_nl: KOREMAN_BASIS.verkeer, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
@@ -135,16 +151,18 @@ export async function renderOverzicht(c) {
   c.innerHTML = `
     ${kop('Marketing · Overzicht')}
     <div class="help">Waar staat Koreman online ten opzichte van de 10 belangrijkste concurrenten, wat kost Google Ads en wat levert het echt op?
-      Bezoekers en zoekwoorden zijn ${SCHAT}: maandschattingen voor Google in Nederland, geen exacte cijfers.</div>
+      De eigen bezoekers en aankopen komen uit Google Analytics (echte metingen${gaPeriode ? `, ${esc(gaPeriode)}` : ''}).
+      Alleen bezoek uit Nederland, België, Duitsland en Luxemburg telt mee: het grote aantal bezoeken uit de VS is vrijwel allemaal automatisch verkeer (bots) van gemiddeld 1 seconde${gaTot ? `; alle landen samen waren het ${num(gaTot.som)} bezoeken` : ''}.
+      De vergelijking met concurrenten gebruikt voor iedereen, ook Koreman, ${SCHAT}, omdat we van concurrenten geen echte cijfers hebben.</div>
     <div class="stats mk-stats">
-      <div class="stat"><div class="num">${num(KOREMAN_BASIS.verkeer)}</div><div class="lbl">Koreman: bezoekers/mnd via Google NL ${SCHAT}</div></div>
-      <div class="stat"><div class="num">${num(KOREMAN_BASIS.zoekwoorden)}</div><div class="lbl">Koreman: zoekwoorden in Google NL ${SCHAT}</div></div>
+      <a class="stat" href="#/marketing/historie"><div class="num">${gaOrg ? num(gaOrg.som) : '–'}</div><div class="lbl">Bezoeken via Google (gratis), NL/BE/DE, laatste 4 weken · <span class="mk-echt">echt, Google Analytics</span></div></a>
+      <a class="stat" href="#/marketing/historie"><div class="num">${gaAank ? num(gaAank.som) : '–'}</div><div class="lbl">Webshopaankopen laatste 4 weken${gaOmzet ? ` · ${money(gaOmzet.som).replace(',00', '')} omzet` : ''} · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length ? money(kosten).replace(',00', '') : '–'}</div><div class="lbl">Google Ads-kosten${laatstePeriode ? ` (${datum(periode[0].periode_start)} t/m ${datum(laatstePeriode)})` : ''}</div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
     </div>
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
-      <p class="muted small">Bezoekers per maand via Google in Nederland. Koreman-cijfers van ${esc(KOREMAN_BASIS.datum)}. Klik op een concurrent voor het profiel.</p>
+      <p class="muted small">Bezoekers per maand via Google in Nederland volgens Semrush (Koreman ${esc(KOREMAN_BASIS.datum)}). Ter controle: Google Analytics meet voor Koreman in werkelijkheid ${gaOrg ? `${num(gaOrg.som)} bezoeken in 4 weken uit NL/BE/DE` : 'nog geen cijfer'}. Klik op een concurrent voor het profiel.</p>
       <div class="mk-balken">${vergelijk}</div></div>
     <h2 class="mk-sectie">Trends per week</h2>
     ${trends}`;

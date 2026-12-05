@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120155';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120340';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -153,13 +153,13 @@ export async function renderOverzicht(c) {
         </div>`; }).join('')}</div></div>` : '';
   const openAds = open.filter((a) => a.google_ads_wijziging).length;
 
-  const rijen = [{ naam: 'Koreman', verkeer_nl: KOREMAN_BASIS.verkeer, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
+  const rijen = [{ naam: 'Koreman', verkeer_nl: gaOrg ? gaOrg.som : KOREMAN_BASIS.verkeer, echt: !!gaOrg, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
   const maxV = Math.max(1, ...rijen.map((r) => Number(r.verkeer_nl || 0)));
   const vergelijk = rijen.length > 1 ? rijen.sort((a, b) => Number(b.verkeer_nl || 0) - Number(a.verkeer_nl || 0)).map((r) => `
     <${r.wij ? 'div' : `a href="#/marketing/concurrent/${r.id}"`} class="mk-balk${r.wij ? ' mk-wij' : ''}">
       <span class="mk-balk-naam">${esc(r.naam)}</span>
       <span class="mk-balk-spoor"><span style="width:${Math.max(1.5, (Number(r.verkeer_nl || 0) / maxV) * 100).toFixed(1)}%"></span></span>
-      <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
+      <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers${r.echt ? ` <span class="mk-echt">echt, Google Analytics, NL/BE/DE, laatste 4 weken</span> · Semrush schatte ${num(KOREMAN_BASIS.verkeer)}` : ''} · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
     </${r.wij ? 'div' : 'a'}>`).join('') : '<p class="muted">Nog geen bevestigde top 10.</p>';
 
   const metrieken = perMetriek(hist);
@@ -187,7 +187,7 @@ export async function renderOverzicht(c) {
     </div>
     ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
-      <p class="muted small">Bezoekers per maand via Google in Nederland volgens Semrush (Koreman ${esc(KOREMAN_BASIS.datum)}). Ter controle: Google Analytics meet voor Koreman in werkelijkheid ${gaOrg ? `${num(gaOrg.som)} bezoeken in 4 weken uit NL/BE/DE` : 'nog geen cijfer'}. Klik op een concurrent voor het profiel.</p>
+      <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics${gaOrg ? ` (${num(gaOrg.som)} in de laatste 4 weken, Nederland, België en Duitsland samen; Semrush schatte ${num(KOREMAN_BASIS.verkeer)})` : ''}. Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
       <div class="mk-balken">${vergelijk}</div></div>
     <h2 class="mk-sectie">Trends per week</h2>
     ${trends}`;

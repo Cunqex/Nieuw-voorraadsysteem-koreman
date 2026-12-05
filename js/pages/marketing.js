@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205122150';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120155';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -91,9 +91,16 @@ function perMetriek(hist) {
   const g = new Map();
   hist.forEach((h) => { const k = h.metriek; if (!g.has(k)) g.set(k, []); g.get(k).push(h); });
   g.forEach((l) => l.sort((a, b) => String(a.week).localeCompare(String(b.week))));
-  return g;
+  const volg = Object.keys(METRIEK_NAMEN);
+  const rang = (k) => { const i = volg.indexOf(k); return i < 0 ? 999 : i; };
+  return new Map([...g].sort((a, b) => rang(a[0]) - rang(b[0])));
 }
 const METRIEK_NAMEN = {
+  actieve_gebruikers_totaal: 'Actieve gebruikers, alle landen',
+  actieve_gebruikers_nl: 'Actieve gebruikers Nederland',
+  actieve_gebruikers_be: 'Actieve gebruikers België',
+  actieve_gebruikers_de: 'Actieve gebruikers Duitsland',
+  actieve_gebruikers_vs: 'Actieve gebruikers VS (deels automatisch verkeer)',
   organisch_bezoek_nl_be_de: 'Bezoek via Google (gratis), NL/BE/DE',
   advertentiebezoek_nl_be_de: 'Bezoek via advertenties, NL/BE/DE',
   direct_bezoek_nl_be_de: 'Direct bezoek, NL/BE/DE',
@@ -129,6 +136,21 @@ export async function renderOverzicht(c) {
   const gaOmzet = laatste4('webshop_omzet');
   const gaTot = laatste4('bezoeken_totaal_alle_landen');
   const gaPeriode = gaOrg ? `weken van ${datum(gaOrg.van)} t/m ${datum(gaOrg.tot)}` : '';
+  // Actieve gebruikers per land, zoals Google Analytics ze telt (laatste volle week, maandag t/m zondag).
+  const laatsteWk = (m) => { const l = ga(m); return l.length ? l[l.length - 1] : null; };
+  const vorigeWk = (m) => { const l = ga(m); return l.length > 1 ? l[l.length - 2] : null; };
+  const LANDEN = [['nl', 'Nederland'], ['be', 'België'], ['de', 'Duitsland'], ['vs', 'Verenigde Staten']];
+  const auTot = laatsteWk('actieve_gebruikers_totaal');
+  const auRijen = LANDEN.map(([k, n]) => ({ k, n, nu: laatsteWk(`actieve_gebruikers_${k}`), voor: vorigeWk(`actieve_gebruikers_${k}`) })).filter((r) => r.nu);
+  const auMax = Math.max(1, ...auRijen.map((r) => Number(r.nu.waarde || 0)));
+  const landenKaart = auRijen.length ? `<div class="card"><h2>Actieve gebruikers per land <span class="spacer"></span><span class="mk-echt">Google Analytics</span></h2>
+      <p class="muted small">Week van ${datum(auRijen[0].nu.week)} (maandag t/m zondag), alle kanalen samen, zoals Google Analytics ze telt${auTot ? `. Alle landen samen: <b>${num(auTot.waarde)}</b>` : ''}.</p>
+      <div class="mk-balken">${auRijen.map((r) => { const v = r.voor ? Number(r.nu.waarde) - Number(r.voor.waarde) : null; return `
+        <div class="mk-balk">
+          <span class="mk-balk-naam">${esc(r.n)}</span>
+          <span class="mk-balk-spoor"><span style="width:${Math.max(1.5, (Number(r.nu.waarde || 0) / auMax) * 100).toFixed(1)}%"></span></span>
+          <span class="mk-balk-cijfers"><b>${num(r.nu.waarde)}</b> actieve gebruikers${v === null ? '' : ` · <span class="mk-delta ${v > 0 ? 'op' : v < 0 ? 'neer' : ''}">${v > 0 ? '+' : ''}${num(v)} t.o.v. week ervoor</span>`}${r.k === 'vs' ? ' · let op: een groot deel blijft gemiddeld ±1 seconde (waarschijnlijk automatisch verkeer)' : ''}</span>
+        </div>`; }).join('')}</div></div>` : '';
   const openAds = open.filter((a) => a.google_ads_wijziging).length;
 
   const rijen = [{ naam: 'Koreman', verkeer_nl: KOREMAN_BASIS.verkeer, zoekwoorden_nl: KOREMAN_BASIS.zoekwoorden, adverteert: KOREMAN_BASIS.adverteert, wij: true }, ...top];
@@ -152,15 +174,18 @@ export async function renderOverzicht(c) {
     ${kop('Marketing · Overzicht')}
     <div class="help">Waar staat Koreman online ten opzichte van de 10 belangrijkste concurrenten, wat kost Google Ads en wat levert het echt op?
       De eigen bezoekers en aankopen komen uit Google Analytics (echte metingen${gaPeriode ? `, ${esc(gaPeriode)}` : ''}).
-      Alleen bezoek uit Nederland, België, Duitsland en Luxemburg telt mee: het grote aantal bezoeken uit de VS is vrijwel allemaal automatisch verkeer (bots) van gemiddeld 1 seconde${gaTot ? `; alle landen samen waren het ${num(gaTot.som)} bezoeken` : ''}.
+      Actieve gebruikers tonen we per land precies zoals Google Analytics ze telt, ook de VS. Let op: een groot deel van het bezoek uit de VS blijft gemiddeld ±1 seconde en is waarschijnlijk automatisch verkeer${gaTot ? `; alle landen samen waren het ${num(gaTot.som)} bezoeken in 4 weken` : ''}.
       De vergelijking met concurrenten gebruikt voor iedereen, ook Koreman, ${SCHAT}, omdat we van concurrenten geen echte cijfers hebben.</div>
     <div class="stats mk-stats">
+      <a class="stat" href="#/marketing/historie"><div class="num">${auRijen.find((r) => r.k === 'nl') ? num(auRijen.find((r) => r.k === 'nl').nu.waarde) : '–'}</div><div class="lbl">Actieve gebruikers uit Nederland, vorige week (alle kanalen) · <span class="mk-echt">Google Analytics</span></div></a>
+      <a class="stat" href="#/marketing/historie"><div class="num">${auTot ? num(auTot.waarde) : '–'}</div><div class="lbl">Actieve gebruikers alle landen, vorige week (incl. VS) · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/historie"><div class="num">${gaOrg ? num(gaOrg.som) : '–'}</div><div class="lbl">Bezoeken via Google (gratis), NL/BE/DE, laatste 4 weken · <span class="mk-echt">echt, Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/historie"><div class="num">${gaAank ? num(gaAank.som) : '–'}</div><div class="lbl">Webshopaankopen laatste 4 weken${gaOmzet ? ` · ${money(gaOmzet.som).replace(',00', '')} omzet` : ''} · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length ? money(kosten).replace(',00', '') : '–'}</div><div class="lbl">Google Ads-kosten${laatstePeriode ? ` (${datum(periode[0].periode_start)} t/m ${datum(laatstePeriode)})` : ''}</div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
     </div>
+    ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
       <p class="muted small">Bezoekers per maand via Google in Nederland volgens Semrush (Koreman ${esc(KOREMAN_BASIS.datum)}). Ter controle: Google Analytics meet voor Koreman in werkelijkheid ${gaOrg ? `${num(gaOrg.som)} bezoeken in 4 weken uit NL/BE/DE` : 'nog geen cijfer'}. Klik op een concurrent voor het profiel.</p>
       <div class="mk-balken">${vergelijk}</div></div>

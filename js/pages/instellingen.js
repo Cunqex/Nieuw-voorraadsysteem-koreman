@@ -1,4 +1,4 @@
-import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261205132136';
+import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261205142643';
 
 export async function render(c) {
   setTitle('Instellingen');
@@ -25,6 +25,9 @@ export async function render(c) {
     <div class="card" style="margin-top:16px"><h2>Gegevens uit IOne</h2>
       <p class="small" style="margin-bottom:12px">Zet artikelen, voorraad, foto's en de orderhistorie uit IOne in deze app. Je kiest de bestanden, de app controleert ze eerst en laat zien wat er gaat gebeuren.</p>
       <a class="btn" href="#/importeren"><i data-lucide="upload"></i> IOne-bestanden importeren</a></div>
+    <div class="card" id="mail-kaart"><h2>E-mail versturen</h2>
+      <p class="small" style="margin-bottom:12px">Op elk document (inkooporder, offerte, orderbevestiging, factuur) staat de knop <b>Versturen per mail</b>. De mail gaat weg vanaf jullie eigen Outlook-adres, met het document als pdf in de bijlage.</p>
+      <div id="mail-status" class="small muted">Controleren…</div></div>
     <div class="card" id="web-kaart"><h2>Website (Shopify)</h2>
       <p class="small" style="margin-bottom:12px">Een bestelling op koremanmaastricht.nl komt vanzelf als verkooporder in deze app. Wat niet op voorraad is, krijgt meteen een concept-inkooporder voor de leverancier.</p>
       <div id="web-status" class="small muted" style="margin-bottom:12px">Koppeling controleren…</div>
@@ -96,6 +99,19 @@ export async function render(c) {
     };
     $('#opslag-stop', c).onclick = () => { stop = true; };
   }
+
+  // ---- E-mail versturen ----
+  sb.functions.invoke('mail-versturen', { body: { actie: 'status' } }).then(({ data, error }) => {
+    const el = $('#mail-status', c); if (!el) return;
+    el.classList.remove('muted');
+    el.innerHTML = error || !data ? '<span class="badge red">Niet bereikbaar</span> De mailfunctie reageert niet.'
+      : data.klaar ? `<span class="badge green">Werkt</span> Mails worden verstuurd vanaf <b>${esc(data.afzender)}</b>.`
+      : `<span class="badge orange">Nog instellen</span> Eenmalig te doen (door Benoit):
+        <ol style="margin:8px 0 0 18px;line-height:1.7"><li>In Microsoft Entra (entra.microsoft.com) bij App-registraties een nieuwe app maken, bv. "Koreman voorraadsysteem mail".</li>
+        <li>Bij API-machtigingen de toepassingsmachtiging <b>Mail.Send</b> (Microsoft Graph) toevoegen en beheerderstoestemming geven.</li>
+        <li>Bij Certificaten en geheimen een clientgeheim maken.</li>
+        <li>In Supabase bij Edge Functions, Secrets vier secrets zetten: <code>MS_TENANT_ID</code>, <code>MS_CLIENT_ID</code>, <code>MS_CLIENT_SECRET</code> en <code>MAIL_AFZENDER</code> (het adres waar de mails vandaan moeten komen).</li></ol>`;
+  }).catch(() => {});
 
   // ---- Website (Shopify) ----
   const dag = (t) => new Date(t).toLocaleString('nl-NL', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });

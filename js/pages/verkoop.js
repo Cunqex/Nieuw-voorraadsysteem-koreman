@@ -1,9 +1,9 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205132136';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205132136';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205132136';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205142643';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205142643';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205142643';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -223,6 +223,7 @@ export async function renderDetail(c, [id]) {
   ].filter(Boolean);
 
   // ---- tijdlijn: wat is wanneer gebeurd ----
+  const mails = (await sb.from('mail_log').select('document, aan, verstuurd_op').eq('verkooporder_id', so.id).order('verstuurd_op')).data || [];
   const tijdlijn = [];
   const gebeurd = (d, tekst, icoon = 'circle') => { if (d) tijdlijn.push({ d: String(d).slice(0, 10), tekst, icoon }); };
   gebeurd(so.aangemaakt_op, so.bron === 'ione' ? 'Overgenomen uit IOne' : so.bron === 'website' ? `Doorgezet vanaf de website (order ${so.website_order || ''})` : so.bron === 'portaal' ? 'Aangemaakt vanuit het Koreman Portaal' : 'Order aangemaakt', 'plus');
@@ -243,6 +244,7 @@ export async function renderDetail(c, [id]) {
   facturen.forEach((f) => gebeurd(f.datum, `${factNaam(f)} gemaakt: ${money(f.te)}`, 'receipt'));
   if (!facturen.length) gebeurd(so.factuur_datum, `Factuur ${so.factuurnummer ?? ''} gemaakt`, 'receipt');
   gebeurd(so.betaald_op, 'Order afgerond (als betaald gemarkeerd)', 'badge-check');
+  mails.forEach((m) => gebeurd(m.verstuurd_op, `${m.document} gemaild naar ${m.aan}`, 'mail'));
   tijdlijn.sort((x, y) => x.d.localeCompare(y.d));
 
   const kId = { offerte: '[data-doc=offerte]', bevestig: '#bevestig', deel: '#deelfactuur', betaling: '#betaling', lever: '#lever', factuur: '[data-doc=factuur]' };

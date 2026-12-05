@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205132136';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205132136';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205142643';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205142643';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -126,6 +126,7 @@ export async function renderDetail(c, [id]) {
   const betaaldEur = betalingen.reduce((s, b) => s + Number(b.bedrag_eur), 0);
 
   // ---- tijdlijn: wat is wanneer gebeurd ----
+  const mails = (await sb.from('mail_log').select('document, aan, verstuurd_op').eq('inkooporder_id', po.id).order('verstuurd_op')).data || [];
   const tijdlijn = [];
   const gebeurd = (d, tekst, icoon = 'circle') => { if (d) tijdlijn.push({ d: String(d).slice(0, 10), tekst, icoon }); };
   gebeurd(po.aangemaakt_op, po.bron === 'ione' ? 'Overgenomen uit IOne' : 'Inkooporder aangemaakt', 'plus');
@@ -146,6 +147,7 @@ export async function renderDetail(c, [id]) {
   gebeurd(po.verzonden_op, 'Verzonden door leverancier', 'truck');
   updates.forEach((u) => gebeurd(u.datum, u.tekst, u.soort === 'productie' ? 'timer' : 'message-square'));
   gebeurd(po.ontvangen_op, 'Alles ontvangen', 'package-check');
+  mails.forEach((m) => gebeurd(m.verstuurd_op, `${m.document} gemaild naar ${m.aan}`, 'mail'));
   tijdlijn.sort((x, y) => x.d.localeCompare(y.d));
   const kostenEur = kosten.reduce((s, k) => s + Number(k.bedrag_eur), 0);
   const stapDatum = (k) => ({

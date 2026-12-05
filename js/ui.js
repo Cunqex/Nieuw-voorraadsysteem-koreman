@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261205110440';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261205120836';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -24,6 +24,10 @@ export const m2 = (a) => (a?.breedte_cm && a?.lengte_cm) ? (a.breedte_cm * a.len
 // Totaal van een verkoopregel: aantal x prijs, min korting in procenten, min korting in euro's
 export const soRegelTotaal = (r) => r.aantal * r.prijs * (1 - Number(r.korting_pct || 0) / 100) - Number(r.korting_bedrag || 0);
 // Kleuren van een artikel als tekst: "ARS 1234, zandbeige"
+// Hoe de klant bij ons terechtgekomen is (alleen intern)
+export const HERKOMST = ['Google (organisch)', 'Google Ads', 'Meta Ads (Facebook / Instagram)', 'Instagram', 'Facebook', 'Webshop', 'Langs de showroom',
+  'Bestaande klant', 'Via via / aanbeveling', 'Architect of interieurontwerper', 'Agent (La Vie Maison)', 'Beurs', 'Anders'];
+export const herkomstOpties = (huidig) => [...new Set([...HERKOMST, ...(huidig ? [huidig] : [])])].map((x) => [x, x]);
 // Hoe een betaling gedaan is
 export const BETAALWIJZEN = { bank: 'Bank (overgemaakt)', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' };
 export const betaalwijzeKort = (w) => ({ bank: 'Bank', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' }[w] || '');

@@ -1,5 +1,5 @@
 // Rapportage: inkomsten en uitgaven per periode, vergeleken met dezelfde periode een jaar eerder.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, toast, confirmBox, refresh } from '../ui.js?v=20261205110440';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, toast, confirmBox, refresh } from '../ui.js?v=20261205120836';
 
 const MAAND = ['jan', 'feb', 'mrt', 'apr', 'mei', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'dec'];
 export const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -97,7 +97,7 @@ export async function render(c) {
 
   // ---- alles één keer ophalen, daarna rekenen in de browser ----
   const [orders, soTot, soBet, pos, poTot, poBet, kosten, reinig] = await Promise.all([
-    alles(() => sb.from('verkooporders').select('id, orderdatum, status, bron, orderbev_nummer, factuurnummer, klanten(naam)').not('status', 'in', '(offerte,geannuleerd)').order('id')),
+    alles(() => sb.from('verkooporders').select('id, orderdatum, status, bron, herkomst, orderbev_nummer, factuurnummer, klanten(naam)').not('status', 'in', '(offerte,geannuleerd)').order('id')),
     alles(() => sb.from('v_verkooporder_totalen').select('verkooporder_id, netto, totaal, betaald').order('verkooporder_id')),
     alles(() => sb.from('verkoop_betalingen').select('verkooporder_id, datum, bedrag').order('id')),
     alles(() => sb.from('inkooporders').select('id, ordernummer, orderdatum, status, bron, valuta, leverancier_id, leveranciers(naam)').neq('status', 'geannuleerd').order('id')),
@@ -229,6 +229,16 @@ export async function render(c) {
         <p class="small muted" style="margin-top:8px">De lijn telt per ${perDag ? 'dag' : 'maand'} het resultaat op. Ligt de donkere lijn boven de grijze, dan sta je er beter voor dan een jaar geleden.</p>
       </div>
       <div class="card"><h2>Waar het geld heen gaat<span class="spacer"></span><span class="muted small" style="font-weight:400">klik op een leverancier voor alles wat je daar besteld hebt</span></h2>${tabel(groepeer(uNu, uGroep), groepeer(uToen, uGroep), 'uit', alleUit ? 9999 : 10, (n) => levLink.get(n))}</div>
+      ${(() => { // waar komen de klanten vandaan: verkooporders in deze periode per herkomst
+        const g = new Map();
+        orders.filter((o) => o.orderdatum >= van && o.orderdatum <= tm).forEach((o) => { const k = o.herkomst || 'Niet ingevuld'; const x = g.get(k) || { n: 0, b: 0 }; x.n++; x.b += Number(soT.get(o.id)?.netto || 0); g.set(k, x); });
+        const rij = [...g.entries()].sort((a, b) => (a[0] === 'Niet ingevuld') - (b[0] === 'Niet ingevuld') || b[1].b - a[1].b);
+        const tot = rij.reduce((t, [, x]) => t + x.b, 0);
+        return rij.length ? `<div class="card"><h2>Waar komen de klanten vandaan <span class="muted small" style="font-weight:400">· verkooporders in deze periode, excl. btw</span></h2>
+          <div class="table-wrap"><table class="list"><thead><tr><th>Hoe bij ons gekomen</th><th class="num">Orders</th><th class="num">Omzet</th><th class="num">Aandeel</th></tr></thead><tbody>
+          ${rij.map(([k, x]) => `<tr${k === 'Niet ingevuld' ? ' class="muted"' : ''}><td>${esc(k)}</td><td class="num">${x.n}</td><td class="num">${money(x.b)}</td><td class="num">${tot ? Math.round(x.b / tot * 100) : 0}%</td></tr>`).join('')}
+          </tbody></table></div><p class="small muted" style="margin-top:8px">Vul bij een verkooporder onder Ordergegevens in hoe de klant bij jullie is gekomen.</p></div>` : '';
+      })()}
       <div class="card"><h2>Nog openstaand <span class="muted small" style="font-weight:400">· stand van vandaag</span></h2>
         <div class="rap-open drie">
           <div><span class="rap-lbl">Open facturen</span><b class="rap-num">${money(somO(facturen) + rnOpen.reduce((t, v) => t + v, 0))}</b><span class="small muted">${facturen.length} factu${facturen.length === 1 ? 'ur' : 'ren'}${rnOpen.length ? ` en ${rnOpen.length} reiniging${rnOpen.length === 1 ? '' : 'en'}` : ''} · gefactureerd, nog niet (helemaal) betaald</span><a class="small" href="#/verkoop?status=gefactureerd">Bekijken</a></div>

@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205110440';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205110440';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205120836';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205120836';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -94,6 +94,7 @@ export async function renderList(c, _p, query) {
       title: 'Nieuwe verkooporder',
       body: klantKiezerHtml(klanten, query.klant) + formFields([
         { name: 'klant_referentie', label: 'Referentie klant (optioneel)', placeholder: 'bv. LVM-06032026-KEEMAN', full: true },
+        { name: 'herkomst', label: 'Hoe is de klant bij ons gekomen?', type: 'select', options: herkomstOpties(), empty: 'Weet ik niet / later invullen', full: true, hint: 'Alleen voor intern gebruik, komt niet op de documenten' },
       ]),
       submitLabel: 'Aanmaken',
       onOpen: klantKiezerInit,
@@ -101,7 +102,7 @@ export async function renderList(c, _p, query) {
         const k = await klantKiezerWaarde(v, form, klanten);
         const pct = k.soort === 'particulier' ? 100 : 50;
         return check(await sb.from('verkooporders').insert({
-          klant_id: k.id, klant_referentie: v.klant_referentie, taal: k.taal, btw_regeling: k.btw_regeling, aanbetaling_pct: pct,
+          klant_id: k.id, klant_referentie: v.klant_referentie, herkomst: v.herkomst || null, taal: k.taal, btw_regeling: k.btw_regeling, aanbetaling_pct: pct,
         }).select('id').single()).id;
       },
     });
@@ -347,6 +348,7 @@ export async function renderDetail(c, [id]) {
     <form class="card" id="kop"><h2>Ordergegevens</h2>
       ${formFields([
         { name: 'klant_referentie', label: 'Referentie klant' },
+        { name: 'herkomst', label: 'Hoe is de klant bij ons gekomen?', type: 'select', options: herkomstOpties(so.herkomst), empty: 'Nog niet ingevuld', hint: 'Alleen intern, niet op de documenten' },
         { name: 'orderdatum', label: 'Orderdatum', type: 'date' },
         { name: 'taal', label: 'Taal documenten', type: 'select', options: { nl: 'Nederlands', en: 'Engels' } },
         { name: 'btw_regeling', label: 'Btw', type: 'select', options: BTW },
@@ -537,6 +539,7 @@ export async function renderDetail(c, [id]) {
     e.preventDefault();
     const v = readForm(e.target);
     v.aanbetaling_pct = v.aanbetaling_pct ?? 0;
+    v.herkomst = v.herkomst || null;
     check(await sb.from('verkooporders').update(v).eq('id', so.id));
     toast('Opgeslagen', 'ok'); reload();
   };

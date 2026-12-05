@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205113231';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205113231';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205113602';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205113602';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -285,8 +285,8 @@ export async function renderDetail(c, [id]) {
           <label class="line-lbl">Aantal<input type="number" step="any" data-f="aantal" value="${r.aantal}"></label>
           <label class="line-lbl">Prijs ${incl ? 'incl.' : 'excl.'} btw<input type="number" step="0.01" data-f="prijs" value="${r.prijs}"></label>
           ${metBtw ? `<label class="line-lbl">Prijs incl. btw<input type="number" step="0.01" data-prijsincl value="${r2(Number(r.prijs) * 1.21).toFixed(2)}"></label>` : ''}
-          <div class="line-lbl">Korting${metBtw ? ' <span class="line-hint">€ is incl. btw</span>' : ''}<span class="line-korting"><input type="number" step="0.01" min="0" data-korting value="${Number(r.korting_bedrag) ? (metBtw ? r2(Number(r.korting_bedrag) * 1.21) : r.korting_bedrag) : r.korting_pct}" aria-label="Korting">
-            <select data-kortingsoort aria-label="Korting in procenten of euro's"><option value="pct">%</option><option value="eur" ${Number(r.korting_bedrag) ? 'selected' : ''}>€</option></select></span></div>
+          <div class="line-lbl">Korting<span class="line-korting"><input type="number" step="0.01" min="0" data-korting value="${Number(r.korting_bedrag) ? (metBtw ? r2(Number(r.korting_bedrag) * 1.21) : r.korting_bedrag) : r.korting_pct}" aria-label="Korting">
+            <select data-kortingsoort aria-label="Korting in procenten of euro's"><option value="pct">%</option><option value="eur" ${Number(r.korting_bedrag) ? 'selected' : ''}>€</option></select></span>${metBtw ? '<span class="line-hint">€ is incl. btw</span>' : ''}</div>
           <div class="line-lbl">Totaal<b class="line-tot">${money(soRegelTotaal(r))}</b>${metBtw ? `<span class="line-hint">${money(r2(soRegelTotaal(r) * 1.21))} incl. btw</span>` : ''}</div>
         </div>
         <div class="line-side">

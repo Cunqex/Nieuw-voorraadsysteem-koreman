@@ -1,5 +1,5 @@
-import { sb, check, esc, num, datum, $, on, toast, setTitle, vandaag, SOORT_ARTIKEL } from '../ui.js?v=20261205151130';
-import { uitleenModal } from './artikelen.js?v=20261205151130';
+import { sb, check, esc, num, datum, $, on, toast, setTitle, vandaag, SOORT_ARTIKEL } from '../ui.js?v=20261205151705';
+import { uitleenModal } from './artikelen.js?v=20261205151705';
 
 export async function render(c) {
   setTitle('Uitgeleend / op zicht');

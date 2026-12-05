@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205121024';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205123436';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -374,7 +374,7 @@ export async function renderZoekwoorden(c) {
   c.innerHTML = `${kop('Marketing · Zoekwoorden')}<p class="muted">Zoekwoorden laden…</p>`;
   const [conc, rows] = await Promise.all([
     concurrenten(),
-    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein, regio, soort, zoekwoord, positie, zoekvolume').order('id')),
+    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein, regio, soort, zoekwoord, positie, zoekvolume, cpc, url, bron').order('id')),
   ]);
   const top = topTien(conc);
   const vind = domeinZoeker(top);
@@ -408,31 +408,33 @@ export async function renderZoekwoorden(c) {
       if (q && !r.zoekwoord.toLowerCase().includes(q)) return;
       const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`;
       let o = g.get(k);
-      if (!o) { o = { zoekwoord: r.zoekwoord, regio: r.regio, vol: null, kor: null, pos: {}, eigen: false }; g.set(k, o); }
+      if (!o) { o = { zoekwoord: r.zoekwoord, regio: r.regio, vol: null, kor: null, korAds: null, pos: {}, eigen: false }; g.set(k, o); }
       if (r.zoekvolume !== null && (o.vol === null || r.zoekvolume > o.vol)) o.vol = r.zoekvolume;
       if (r.domein === '(markt)') return;
       o.eigen = true;
       const p = r.positie === null ? null : Number(r.positie);
-      if (isKoreman(r.domein)) { if (p !== null && (o.kor === null || p < o.kor)) o.kor = p; return; }
+      if (isKoreman(r.domein)) { if (r.bron === 'google_ads') { o.korAds = r; return; } if (p !== null && (o.kor === null || p < o.kor)) o.kor = p; return; }
       const cc = vind(r.domein); if (!cc) return;
       if (p !== null && (o.pos[cc.id] === undefined || p < o.pos[cc.id])) o.pos[cc.id] = p;
     });
     let lijst = [...g.values()].filter((o) => (f.soort === 'organisch' || o.eigen) && Number(o.vol || 0) >= minVol);
-    if (f.koreman) lijst = lijst.filter((o) => o.kor !== null);
-    if (f.kansen) lijst = lijst.filter((o) => o.kor === null || o.kor > 20);
-    const korAantal = [...g.values()].filter((o) => o.kor !== null).length;
+    if (f.koreman) lijst = lijst.filter((o) => o.kor !== null || o.korAds);
+    if (f.kansen) lijst = lijst.filter((o) => !o.korAds && (o.kor === null || o.kor > 20));
+    const korAantal = [...g.values()].filter((o) => o.kor !== null || o.korAds).length;
     const korTop10 = [...g.values()].filter((o) => o.kor !== null && o.kor <= 10).length;
     lijst.sort((a, b) => Number(b.vol || 0) - Number(a.vol || 0) || a.zoekwoord.localeCompare(b.zoekwoord));
     const toon = lijst.slice(0, meer);
     $('#matrix', c).innerHTML = lijst.length ? `
-      <p class="muted small">Koreman wordt (binnen deze filters) gevonden op <b>${num(korAantal)}</b> zoekwoorden, waarvan <b>${num(korTop10)}</b> in de top 10. Vink "Alleen waar Koreman gevonden wordt" aan om ze te zien.</p>
+      <p class="muted small">${f.soort === 'betaald'
+        ? `Koreman adverteert (binnen deze filters) op <b>${num(korAantal)}</b> zoekwoorden. Bij Koreman staan de echte cijfers uit Google Ads (laatste 90 dagen, gemiddelde klikprijs; ga met de muis op het bedrag staan voor klikken en kosten). Bij concurrenten zijn het ${SCHAT}.`
+        : `Koreman wordt (binnen deze filters) gevonden op <b>${num(korAantal)}</b> zoekwoorden, waarvan <b>${num(korTop10)}</b> in de top 10.`} Vink "Alleen waar Koreman gevonden wordt" aan om alleen die te zien.</p>
       <p class="muted small">${num(lijst.length)} zoekwoorden${lijst.length > toon.length ? `, de ${num(toon.length)} met het meeste zoekvolume getoond` : ''}. Schuif de tabel opzij voor alle concurrenten.</p>
       <div class="card flush"><div class="table-wrap mk-matrix-wrap"><table class="list mk-matrix"><thead><tr>
         <th>Zoekwoord</th><th class="num">Volume</th><th class="num mk-kor">Koreman</th>
         ${top.map((t) => `<th class="num" title="${esc(t.naam)}"><a href="#/marketing/concurrent/${t.id}">${esc(t.naam.length <= 14 ? t.naam : t.naam.split(' ')[0])}</a></th>`).join('')}
       </tr></thead><tbody>
         ${toon.map((o) => `<tr><td title="${esc(o.zoekwoord)}">${esc(o.zoekwoord)}${!zwFilter.regio ? ` <span class="mk-regio">${esc(String(o.regio || '').toUpperCase())}</span>` : ''}</td>
-          <td class="num">${num(o.vol)}</td><td class="num mk-kor">${posCel(o.kor)}</td>
+          <td class="num">${num(o.vol)}</td><td class="num mk-kor">${o.korAds ? `<span class="mk-pos mk-p2" title="${esc(o.korAds.url || '')}">${o.korAds.cpc !== null && o.korAds.cpc !== undefined ? money(o.korAds.cpc) : 'ja'}</span>` : posCel(o.kor)}</td>
           ${top.map((t) => `<td class="num">${posCel(o.pos[t.id])}</td>`).join('')}</tr>`).join('')}
       </tbody></table></div></div>
       ${lijst.length > toon.length ? '<p class="mk-meer"><button class="btn" id="meer">Meer tonen</button></p>' : ''}`

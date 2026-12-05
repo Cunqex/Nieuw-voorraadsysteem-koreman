@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205164656';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205155254';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -722,6 +722,105 @@ const bronRegel = (bron, periode) => (bron || periode ? `<p class="muted small m
 const SEMRUSH_RE = /(semrush|schatting)/i;
 const metSchat = (t) => esc(t || '–') + (SEMRUSH_RE.test(t || '') ? ` ${SCHAT}` : '');
 
+// ---------- Logboek Google Ads-wijzigingen (marketing_ads_wijzigingen) + export ----------
+const W_STATUS = [
+  [/^uitgevoerd \(test\)/, 'Uitgevoerd (test)', 'green'],
+  [/^uitgevoerd/, 'Uitgevoerd', 'green'],
+  [/^goedgekeurd/, 'Goedgekeurd, nog uitvoeren', 'blue'],
+  [/^mislukt/, 'Handmatig doen', 'orange'],
+  [/warketeer/i, 'Via Warketeer', 'blue'],
+  [/^afgewezen/, 'Afgewezen', 'red'],
+  [/^voorgesteld/, 'Voorstel', 'orange'],
+];
+const wStatus = (s) => { const t = String(s || ''); const r = W_STATUS.find(([re]) => re.test(t)); return r ? [r[1], r[2]] : [t || '–', '']; };
+const wBadge = (s) => { const [t, k] = wStatus(s); return `<span class="badge ${k}">${esc(t)}</span>`; };
+const tijdNL = (t) => (t ? new Date(t).toLocaleString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+const dagNL = (t) => (t ? new Date(t).toLocaleDateString('nl-NL', { timeZone: 'Europe/Amsterdam', day: 'numeric', month: 'long', year: 'numeric' }) : '');
+const lijst = (d) => (Array.isArray(d) ? d : []);
+
+function wijzigingenBlok(log) {
+  const tel = {};
+  log.forEach((w) => { const [t, k] = wStatus(w.status); tel[t] = { n: (tel[t]?.n || 0) + 1, k }; });
+  const laatst = log.map((w) => w.uitgevoerd_op || w.besluit_op).filter(Boolean).sort().pop();
+  return `<div class="card" id="wijzigingen"><h2>Wijzigingen in Google Ads <span class="spacer"></span>
+      <button type="button" class="btn small" id="wz-excel"><i data-lucide="file-spreadsheet"></i> Excel</button>
+      <button type="button" class="btn small" id="wz-print"><i data-lucide="printer"></i> Afdrukken / PDF</button></h2>
+    <p class="muted small">Alle voorgestelde wijzigingen met wat er veranderd is, waar, waarom, de status, de datum en hoe u het terugdraait.
+      Niets wordt uitgevoerd zonder uw goedkeuring per wijziging.${laatst ? ` Laatst bijgewerkt: ${esc(tijdNL(laatst))}.` : ''}</p>
+    <p class="mk-wz-tel">${Object.entries(tel).map(([t, x]) => `<span class="badge ${x.k}">${esc(t)}</span> <b>${num(x.n)}</b>`).join(' &nbsp; ')}</p>
+    <div class="table-wrap"><table class="list mk-md-tabel"><thead><tr><th>Nr</th><th>Wijziging</th><th>Status</th><th>Waar</th><th>Waarom</th><th>Datum</th><th>Terugdraaien</th></tr></thead><tbody>
+    ${log.map((w) => `<tr>
+      <td><b>${esc(w.nr)}</b></td>
+      <td><b>${esc(w.onderwerp)}</b><div class="small">${esc(w.wat || '')}</div>${lijst(w.details).length ? `<details class="small"><summary>${num(lijst(w.details).length)} onderdelen</summary>${lijst(w.details).map((d) => esc(d)).join('<br>')}</details>` : ''}${w.opmerking ? `<div class="mk-ads-let small"><i data-lucide="info"></i><span>${esc(w.opmerking)}</span></div>` : ''}</td>
+      <td>${wBadge(w.status)}${w.verwacht_effect ? `<div class="muted small">${esc(w.verwacht_effect)}</div>` : ''}</td>
+      <td class="small">${esc(w.waar || '–')}</td>
+      <td class="small">${esc(w.waarom || '–')}</td>
+      <td class="small">${w.uitgevoerd_op ? `Uitgevoerd ${esc(tijdNL(w.uitgevoerd_op))}` : w.besluit_op ? `Besluit ${esc(dagNL(w.besluit_op))}` : `Voorgesteld ${esc(dagNL(w.voorgesteld_op))}`}</td>
+      <td class="small">${esc(w.terugdraaien || '–')}</td></tr>`).join('')}
+    </tbody></table></div>
+    <p class="muted small mk-bronregel">Bron: Google Ads-account 7395496174 (via Supermetrics), uitgelezen na elke wijziging. Het account wordt beheerd door Warketeer.</p></div>`;
+}
+
+const wRij = (w) => [w.nr, w.onderwerp, wStatus(w.status)[0], w.wat || '', w.waar || '', w.waarom || '', w.verwacht_effect || '',
+  dagNL(w.voorgesteld_op), dagNL(w.besluit_op), tijdNL(w.uitgevoerd_op), w.uitgevoerd_door || '', w.terugdraaien || '', w.opmerking || '', w.warketeer ? 'ja' : 'nee'];
+const W_KOP = ['Nr', 'Onderwerp', 'Status', 'Wat er verandert', 'Waar (campagne/groep)', 'Waarom (bron en cijfer)', 'Verwacht effect',
+  'Voorgesteld op', 'Besluit op', 'Uitgevoerd op', 'Uitgevoerd door', 'Terugdraaien', 'Opmerking', 'Raakt werk Warketeer'];
+
+async function wijzigingenExcel(log, zw) {
+  const vandaag = new Date().toISOString().slice(0, 10);
+  const naam = `google-ads-wijzigingen-koreman-${vandaag}`;
+  const details = [['Nr', 'Onderwerp', 'Status', 'Onderdeel']];
+  log.forEach((w) => lijst(w.details).forEach((d) => details.push([w.nr, w.onderwerp, wStatus(w.status)[0], d])));
+  const ovz = [['Google Ads-wijzigingen Koreman Exclusive Carpets'], [`Geëxporteerd op ${tijdNL(new Date().toISOString())}`], ['Account 7395496174, beheerd door Warketeer. Elke wijziging is eerst per stuk goedgekeurd door de eigenaar.'], [], W_KOP, ...log.map(wRij)];
+  const oord = [['Zoekwoord', 'Match', 'Campagne', 'Status', 'Kosten 90d (€)', 'Klikken 90d', 'QS', 'Oordeel', 'Waarom', 'Beter alternatief', 'Juiste pagina'],
+    ...zw.map((z) => [z.zoekwoord, z.match || '', z.campagne || '', z.status || '', Number(z.kosten_90d || 0), Number(z.klikken_90d || 0), z.qs || '', z.oordeel || '', z.onderbouwing || '', z.alternatief || '', z.pagina || ''])];
+  try {
+    const X = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+    const wb = X.utils.book_new();
+    const s1 = X.utils.aoa_to_sheet(ovz); s1['!cols'] = [6, 30, 18, 50, 40, 60, 34, 16, 16, 22, 26, 45, 40, 10].map((wch) => ({ wch }));
+    const s2 = X.utils.aoa_to_sheet(details); s2['!cols'] = [6, 34, 18, 70].map((wch) => ({ wch }));
+    const s3 = X.utils.aoa_to_sheet(oord); s3['!cols'] = [30, 8, 26, 18, 12, 10, 6, 22, 60, 50, 34].map((wch) => ({ wch }));
+    X.utils.book_append_sheet(wb, s1, 'Wijzigingen'); X.utils.book_append_sheet(wb, s2, 'Details per woord');
+    if (zw.length) X.utils.book_append_sheet(wb, s3, 'Oordeel per zoekwoord');
+    X.writeFile(wb, `${naam}.xlsx`);
+  } catch {
+    const cel = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+    const blob = new Blob(['﻿' + [W_KOP, ...log.map(wRij)].map((r) => r.map(cel).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${naam}.csv`; a.click();
+    toast('Excel kon niet geladen worden; er is een CSV-bestand gemaakt dat Excel ook opent.');
+  }
+}
+
+function wijzigingenPrint(log) {
+  const w = window.open('', '_blank');
+  if (!w) { toast('Sta pop-ups toe om af te drukken.'); return; }
+  const tel = {}; log.forEach((x) => { const [t] = wStatus(x.status); tel[t] = (tel[t] || 0) + 1; });
+  const kleur = { green: '#e6f4ea', blue: '#e8f0fe', orange: '#fff4e0', red: '#fde8e8', '': '#eee' };
+  w.document.write(`<!doctype html><html lang="nl"><head><meta charset="utf-8"><title>Google Ads-wijzigingen Koreman</title><style>
+    @page { size: A4 landscape; margin: 12mm; }
+    body { font: 10.5px/1.4 -apple-system, "Segoe UI", Arial, sans-serif; color: #1c2a3a; margin: 0; }
+    h1 { font-size: 18px; margin: 0 0 4px; } .sub { color: #5b6b7c; margin: 0 0 10px; }
+    .tel span { display: inline-block; margin-right: 12px; }
+    table { width: 100%; border-collapse: collapse; } th, td { border: 1px solid #d6dde5; padding: 5px 6px; text-align: left; vertical-align: top; }
+    th { background: #f1f4f7; font-size: 10px; } tr { page-break-inside: avoid; }
+    .st { display: inline-block; padding: 1px 6px; border-radius: 8px; font-weight: 600; white-space: nowrap; }
+    .det { color: #5b6b7c; font-size: 9.5px; margin-top: 3px; } .knop { margin: 10px 0; } @media screen { body { padding: 16px; } } @media print { .knop { display: none; } }
+  </style></head><body>
+    <h1>Google Ads-wijzigingen · Koreman Exclusive Carpets</h1>
+    <p class="sub">Afgedrukt op ${esc(tijdNL(new Date().toISOString()))} · account 7395496174, beheerd door Warketeer · elke wijziging is eerst per stuk goedgekeurd door de eigenaar.</p>
+    <p class="tel">${Object.entries(tel).map(([t, n]) => `<span><b>${n}</b> ${esc(t)}</span>`).join('')}</p>
+    <div class="knop"><button onclick="window.print()">Afdrukken of opslaan als PDF</button></div>
+    <table><thead><tr><th>Nr</th><th style="width:22%">Wijziging</th><th>Status en datum</th><th>Waar</th><th style="width:22%">Waarom</th><th>Verwacht effect</th><th>Terugdraaien</th></tr></thead><tbody>
+    ${log.map((x) => { const [t, k] = wStatus(x.status); return `<tr><td><b>${esc(x.nr)}</b></td>
+      <td><b>${esc(x.onderwerp)}</b><br>${esc(x.wat || '')}${lijst(x.details).length ? `<div class="det">${lijst(x.details).map((d) => esc(d)).join(' · ')}</div>` : ''}${x.opmerking ? `<div class="det"><b>Let op:</b> ${esc(x.opmerking)}</div>` : ''}</td>
+      <td><span class="st" style="background:${kleur[k]}">${esc(t)}</span><br>${x.uitgevoerd_op ? `Uitgevoerd ${esc(tijdNL(x.uitgevoerd_op))}` : x.besluit_op ? `Besluit ${esc(dagNL(x.besluit_op))}` : `Voorgesteld ${esc(dagNL(x.voorgesteld_op))}`}</td>
+      <td>${esc(x.waar || '–')}</td><td>${esc(x.waarom || '–')}</td><td>${esc(x.verwacht_effect || '–')}</td><td>${esc(x.terugdraaien || '–')}</td></tr>`; }).join('')}
+    </tbody></table>
+    <p class="sub" style="margin-top:8px">Bron: Google Ads (via Supermetrics), uitgelezen na elke wijziging. Volumes: Google Keyword Planner; Semrush-cijfers zijn schattingen.</p>
+    <script>setTimeout(() => window.print(), 400);<\/script></body></html>`);
+  w.document.close();
+}
+
 const oFilter = { oordeel: '', campagne: '' };
 export async function renderOordeel(c) {
   setTitle('Marketing - Oordeel zoekwoorden');
@@ -730,6 +829,7 @@ export async function renderOordeel(c) {
     allesVeilig(() => sb.from('marketing_zoekwoord_oordeel').select('*').order('volgorde', { nullsFirst: false }).order('id')),
     allesVeilig(() => sb.from('marketing_ads_bevindingen').select('*').order('soort').order('volgorde', { nullsFirst: false }).order('id')),
   ]);
+  const log = await allesVeilig(() => sb.from('marketing_ads_wijzigingen').select('*').order('volgorde', { nullsFirst: false }).order('id'));
   const soort = (s) => bev.filter((b) => b.soort === s);
   const kernRij = soort('kern')[0];
   const kern = kernRij?.data || {};
@@ -794,7 +894,8 @@ export async function renderOordeel(c) {
       </div>`).join('')}</div>
       ${bronRegel(bronVan('advertentie'), perVan('advertentie'))}</div>` : '';
 
-  const blokWijz = wijz.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
+  const blokLog = log.length ? wijzigingenBlok(log) : '';
+  const blokWijz = wijz.length && !log.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
       <p class="muted small">Niets hiervan is uitgevoerd. Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
       ${tabel(['Nr', 'Voorgestelde wijziging', 'Status'], wijz.map((w) => `<tr><td><b>${esc(w.id)}</b></td><td>${esc(w.wijziging)}</td><td><span class="badge orange">${esc(w.status || 'voorstel - eerst goedkeuren')}</span></td></tr>`))}
       ${bronRegel(bronVan('wijziging'), perVan('wijziging'))}</div>` : '';
@@ -807,11 +908,12 @@ export async function renderOordeel(c) {
     ${kop('Marketing · Oordeel zoekwoorden & advertenties', terug)}
     <div class="help">Per zoekwoord waarop Koreman in Google Ads adverteert: wat het kostte, wat het opleverde en of het goed is, beter kan, vervangen of gestopt moet worden.
       Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn ${SCHAT}.
-      <b>Er is niets veranderd in Google Ads.</b> Elke wijziging op deze pagina is een voorstel dat u eerst per wijziging goedkeurt.${kern.account ? `<br><span class="muted small">Account: ${esc(kern.account)}${kern.opgesteld ? ` · opgesteld ${datum(kern.opgesteld)}` : ''}</span>` : ''}</div>
+      ${log.some((w) => w.uitgevoerd_op) ? `<b>Een deel van de voorstellen is na uw goedkeuring uitgevoerd:</b> zie "Wijzigingen in Google Ads" hieronder (met export naar Excel en PDF). Alles met het label "voorstel" is niet vanzelf uitgevoerd.` : '<b>Er is niets veranderd in Google Ads.</b> Elke wijziging op deze pagina is een voorstel dat u eerst per wijziging goedkeurt.'}${kern.account ? `<br><span class="muted small">Account: ${esc(kern.account)}${kern.opgesteld ? ` · opgesteld ${datum(kern.opgesteld)}` : ''}</span>` : ''}</div>
     <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Belangrijk bij "afspraken":</b> sinds de overstap naar Shopify (juli 2026) worden formulieren en afspraken vrijwel niet meer gemeten.
       Staat er bij een zoekwoord "0 afspraken", dan betekent dat: <b>niet gemeten</b>, niet per se slecht. Wat Google "conversies" noemt is meestal "iemand bleef 3 minuten op de site", geen klant.
       Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</span></div>
     ${kernpunten}
+    ${blokLog}
     ${zw.length ? `
     <h2 class="mk-sectie">Oordeel per zoekwoord <span class="muted small">${num(zw.length)} zoekwoorden · ${money(totKosten)} in 90 dagen</span></h2>
     <div class="stats mk-stats mk-oordeel-tellers">${telling.map((t) => `<button type="button" class="stat mk-teller mk-o-${t.cls}${oFilter.oordeel === t.n ? ' actief' : ''}" data-o="${esc(t.n)}"><div class="num">${num(t.aantal)}</div><div class="lbl"><b>${esc(t.n)}</b><br>${money(t.kosten)} in 90 dagen</div></button>`).join('')}</div>
@@ -828,6 +930,10 @@ export async function renderOordeel(c) {
     ${blokWijz}
     ${blokNv}`;
 
+  if (log.length) {
+    const ex = $('#wz-excel', c); if (ex) ex.onclick = () => wijzigingenExcel(log, zw);
+    const pr = $('#wz-print', c); if (pr) pr.onclick = () => wijzigingenPrint(log);
+  }
   if (!zw.length) return;
   const teken = () => {
     $$('#f-oordeel .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === oFilter.oordeel));

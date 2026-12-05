@@ -1184,3 +1184,4 @@ table.list td.cel-oms .small { overflow: hidden; text-overflow: ellipsis; white-
   table.bank-tabel td.kb-acties { grid-column: 2 / -1; width: auto; }
   table.bank-tabel .acties-rij { max-width: none; min-width: 0; justify-content: flex-start; }
 }
+.mk-wz-tel { margin: 0 0 12px; font-size: 13px; }

@@ -1,4 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261205142643';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261205151130';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261205151130';
 
 const T = {
   nl: {
@@ -153,9 +154,8 @@ export async function render(el, type, id, soort, query) {
     const l = po.leveranciers;
     bestandsnaam = `Purchase order ${po.ordernummer}.pdf`;
     { const lv = po.leveranciers || {}; // naar de leverancier: Engels, zonder de naam van de klant
-      mail = { document: `Purchase order ${po.ordernummer}`, inkooporder_id: po.id, aan: lv.email || '', wie: lv.naam || 'de leverancier', po,
-        onderwerp: `Purchase order ${po.ordernummer} - ${inst.bedrijfsnaam || 'Koreman'}`,
-        tekst: `Dear ${lv.contactpersoon || 'Sir / Madam'},\n\nPlease find attached our purchase order ${po.ordernummer}${po.referentie ? ` (our reference: ${po.referentie})` : ''}.\n\nCould you please confirm the order and let us know the expected production time?\n\nKind regards,\n${inst.bedrijfsnaam || 'Koreman'}` }; }
+      mail = { document: `Purchase order ${po.ordernummer}`, inkooporder_id: po.id, aan: lv.email || '', wie: lv.naam || 'de leverancier', po, soort: 'po', taal: 'en',
+        v: { aanhef: lv.contactpersoon || 'Sir / Madam', nummer: po.ordernummer, referentie: po.referentie || '' } }; }
     document.title = `Purchase order ${po.ordernummer}`;
     // LET OP: klantnaam staat bewust NIET op de inkooporder, alleen de referentie.
     const metFoto = regels.some((r) => r.foto);
@@ -320,19 +320,13 @@ export async function render(el, type, id, soort, query) {
   }
 
   if (type === 'so' && el._so) {
-    const { so, soort, nummer, fact, fOpen } = el._so; const kl = so.klanten || {}; const en = taal === 'en'; const bn = inst.bedrijfsnaam || 'Koreman';
-    const ref = so.klant_referentie ? (en ? ` (your reference: ${so.klant_referentie})` : ` (uw referentie: ${so.klant_referentie})`) : '';
-    const naam = kl.contactpersoon || kl.naam || (en ? 'Sir / Madam' : 'heer/mevrouw');
-    const titel = `${T[taal][soort]} ${nummer}`;
-    const kern = soort === 'offerte'
-      ? (en ? `Please find attached our quotation ${nummer}${ref}.\n\nWe look forward to hearing from you.` : `In de bijlage vindt u onze offerte ${nummer}${ref}.\n\nWij horen graag van u.`)
-      : soort === 'orderbevestiging'
-        ? (en ? `Please find attached the order confirmation ${nummer}${ref}.\n\nCould you check it and let us know by email that you agree? After your approval you will receive the invoice.`
-          : `In de bijlage vindt u de orderbevestiging ${nummer}${ref}.\n\nWilt u deze controleren en ons per mail laten weten of u akkoord bent? Na uw akkoord ontvangt u de factuur.`)
-        : (en ? `Please find attached invoice ${nummer}${so.orderbev_nummer ? ` for order ${so.orderbev_nummer}` : ''}${ref}.${fOpen > 0.005 ? `\n\nPlease transfer the amount of EUR ${fOpen.toFixed(2)} to ${inst.iban || ''}, stating invoice ${nummer}.` : ''}`
-          : `In de bijlage vindt u factuur ${nummer}${so.orderbev_nummer ? ` bij order ${so.orderbev_nummer}` : ''}${ref}.${fOpen > 0.005 ? `\n\nWilt u het bedrag van € ${fOpen.toFixed(2).replace('.', ',')} overmaken op ${inst.iban || ''} onder vermelding van factuur ${nummer}?` : ''}`);
-    mail = { document: soort === 'factuur' && fact?.soort === 'deel' ? `Factuur ${nummer} (aanbetaling)` : `${T.nl[soort]} ${nummer}`, verkooporder_id: so.id, aan: kl.email || '', wie: kl.naam || 'de klant',
-      onderwerp: `${titel} - ${bn}`, tekst: `${en ? 'Dear' : 'Geachte'} ${naam},\n\n${kern}\n\n${en ? 'Kind regards' : 'Met vriendelijke groet'},\n${bn}` };
+    const { so, soort, nummer, fact, fOpen } = el._so; const kl = so.klanten || {}; const en = taal === 'en';
+    const deel = soort === 'factuur' && fact?.soort === 'deel';
+    mail = { document: deel ? `Factuur ${nummer} (aanbetaling)` : soort === 'factuur' && fact?.soort === 'eind' ? `Factuur ${nummer} (eindfactuur)` : `${T.nl[soort]} ${nummer}`,
+      verkooporder_id: so.id, aan: kl.email || '', wie: kl.naam || 'de klant', taal, voorwaarden: true,
+      soort: soort !== 'factuur' ? soort : deel ? 'factuur_deel' : fact?.soort === 'eind' ? 'factuur_eind' : 'factuur',
+      v: { aanhef: kl.contactpersoon || kl.naam || (en ? 'Sir / Madam' : 'heer/mevrouw'), nummer, ordernummer: so.orderbev_nummer || '', referentie: so.klant_referentie || '',
+        bedrag: en ? `EUR ${fOpen.toFixed(2)}` : `€ ${fOpen.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` } };
   }
 
   const taalKnoppen = type === 'so'
@@ -369,7 +363,7 @@ export async function render(el, type, id, soort, query) {
         const uri = await h2p().set({ margin: 0, filename: bestandsnaam, image: { type: 'jpeg', quality: kw }, pagebreak: { mode: ['css'] },
           html2canvas: { scale: schaal, useCORS: true }, jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' } }).from(set).outputPdf('datauristring');
         const data = uri.slice(uri.indexOf('base64,') + 7);
-        if (data.length < 3_600_000) return data;
+        if (data.length < 3_400_000) return data;
       }
       throw new Error('De pdf is te groot om te mailen. Download hem en verstuur hem zelf.');
     } finally { set.classList.remove('pdf-bezig'); }
@@ -379,6 +373,10 @@ export async function render(el, type, id, soort, query) {
     if (!st) { toast('De mailfunctie is niet bereikbaar', 'error'); return; }
     if (!st.klaar) { toast('Mailen is nog niet ingesteld. Kijk bij Instellingen onder E-mail versturen wat er nog moet gebeuren.', 'error'); return; }
     const concept = mail.po?.status === 'concept';
+    if (mail.soort) { // tekst uit het sjabloon (eigen tekst uit Instellingen gaat voor)
+      const sj = await sjabloon(mail.soort, mail.taal); const v = { ...mail.v, iban: inst.iban || '', bedrijf: inst.bedrijfsnaam || 'Koreman' };
+      mail.onderwerp = vul(sj.onderwerp, v); mail.tekst = vul(sj.tekst, v);
+    }
     const uit = await modal({
       title: `${mail.document} mailen`, submitLabel: 'Verzenden', wide: true,
       body: `<p class="small muted" style="margin-bottom:12px">De mail gaat weg vanaf <b>${esc(st.afzender)}</b> met het document als pdf in de bijlage (${esc(bestandsnaam)}). Hij staat daarna in Outlook bij Verzonden items.</p>
@@ -387,14 +385,17 @@ export async function render(el, type, id, soort, query) {
           { name: 'cc', label: 'Kopie aan (cc)', full: true, placeholder: 'optioneel; meerdere adressen met een komma ertussen' },
           { name: 'onderwerp', label: 'Onderwerp', required: true, full: true },
           { name: 'tekst', label: 'Bericht', type: 'textarea', required: true },
+          ...(mail.voorwaarden ? [{ name: 'metav', label: 'Algemene voorwaarden meesturen (pdf)', type: 'checkbox', full: true }] : []),
           ...(concept ? [{ name: 'opverstuurd', label: 'Zet de inkooporder daarna op Verstuurd', type: 'checkbox', full: true }] : []),
-        ], { aan: mail.aan, onderwerp: mail.onderwerp, tekst: mail.tekst, opverstuurd: true })}`,
+        ], { aan: mail.aan, onderwerp: mail.onderwerp, tekst: mail.tekst, opverstuurd: true, metav: true })}`,
       onOpen: (form) => { const ta = form.elements.tekst; if (ta) ta.style.minHeight = '230px'; },
       onSubmit: async (v, form) => {
         const knop = form.querySelector('button[type=submit]'); const oud = knop?.innerHTML; if (knop) { knop.disabled = true; knop.textContent = 'Bezig met verzenden…'; }
         const terug = () => { if (knop) { knop.disabled = false; knop.innerHTML = oud; } return false; };
         let data; try { data = await pdfVoorMail(); } catch (e) { toast(e.message || 'PDF maken mislukt', 'error'); return terug(); }
-        const { data: r, error } = await sb.functions.invoke('mail-versturen', { body: { aan: v.aan, cc: v.cc || '', onderwerp: v.onderwerp, tekst: v.tekst, bijlage: { naam: bestandsnaam, data } } });
+        const bijlagen = [{ naam: bestandsnaam, data }];
+        if (mail.voorwaarden && v.metav) { try { bijlagen.push(await avBijlage()); } catch (e) { toast(e.message, 'error'); return terug(); } }
+        const { data: r, error } = await sb.functions.invoke('mail-versturen', { body: { aan: v.aan, cc: v.cc || '', onderwerp: v.onderwerp, tekst: v.tekst, bijlagen } });
         if (error || !r?.ok) { toast(r?.fout || 'Het verzenden is mislukt', 'error'); return terug(); }
         await sb.from('mail_log').insert({ document: mail.document, verkooporder_id: mail.verkooporder_id || null, inkooporder_id: mail.inkooporder_id || null, reiniging_id: mail.reiniging_id || null,
           aan: v.aan, cc: v.cc || null, onderwerp: v.onderwerp, door: r.door || null });

@@ -1,23 +1,24 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261205142643';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261205142643';
-import * as dashboard from './pages/dashboard.js?v=20261205142643';
-import * as artikelen from './pages/artikelen.js?v=20261205142643';
-import * as designs from './pages/designs.js?v=20261205142643';
-import * as relaties from './pages/relaties.js?v=20261205142643';
-import * as inkoop from './pages/inkoop.js?v=20261205142643';
-import * as verkoop from './pages/verkoop.js?v=20261205142643';
-import * as stalen from './pages/stalen.js?v=20261205142643';
-import * as instellingen from './pages/instellingen.js?v=20261205142643';
-import * as importeren from './pages/importeren.js?v=20261205142643';
-import * as rapportage from './pages/rapportage.js?v=20261205142643';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261205142643';
-import * as reiniging from './pages/reiniging.js?v=20261205142643';
-import * as telling from './pages/telling.js?v=20261205142643';
-import * as kasboek from './pages/kasboek.js?v=20261205142643';
-import * as boekhouding from './pages/boekhouding.js?v=20261205142643';
-import * as marketing from './pages/marketing.js?v=20261205142643';
-import * as docs from './docs.js?v=20261205142643';
-import { prodMeldingen } from './orderkaart.js?v=20261205142643';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261205151130';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261205151130';
+import * as dashboard from './pages/dashboard.js?v=20261205151130';
+import * as artikelen from './pages/artikelen.js?v=20261205151130';
+import * as designs from './pages/designs.js?v=20261205151130';
+import * as relaties from './pages/relaties.js?v=20261205151130';
+import * as inkoop from './pages/inkoop.js?v=20261205151130';
+import * as verkoop from './pages/verkoop.js?v=20261205151130';
+import * as stalen from './pages/stalen.js?v=20261205151130';
+import * as instellingen from './pages/instellingen.js?v=20261205151130';
+import * as importeren from './pages/importeren.js?v=20261205151130';
+import * as rapportage from './pages/rapportage.js?v=20261205151130';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261205151130';
+import * as reiniging from './pages/reiniging.js?v=20261205151130';
+import * as reviews from './pages/reviews.js?v=20261205151130';
+import * as telling from './pages/telling.js?v=20261205151130';
+import * as kasboek from './pages/kasboek.js?v=20261205151130';
+import * as boekhouding from './pages/boekhouding.js?v=20261205151130';
+import * as marketing from './pages/marketing.js?v=20261205151130';
+import * as docs from './docs.js?v=20261205151130';
+import { prodMeldingen } from './orderkaart.js?v=20261205151130';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -40,6 +41,7 @@ const routes = [
   [/^\/rapportage$/, rapportage.render],
   [/^\/rapportage\/voorraad$/, voorraadwaarde.render],
   [/^\/voorraadwaarde$/, voorraadwaarde.render],
+  [/^\/reviews$/, reviews.render],
   [/^\/reiniging$/, reiniging.renderList],
   [/^\/reiniging\/(\d+)$/, reiniging.renderDetail],
   [/^\/telling$/, telling.render],
@@ -66,12 +68,17 @@ let meldTijd = 0;
 async function menuMelding() {
   if (Date.now() - meldTijd < 60000) return;
   meldTijd = Date.now();
-  const link = document.querySelector('#sidebar a[href="#/inkoop"]'); if (!link) return;
-  const n = (await prodMeldingen().catch(() => [])).length;
-  let b = link.querySelector('.nav-teller');
-  if (!n) { b?.remove(); return; }
-  if (!b) { b = document.createElement('b'); b.className = 'nav-teller'; link.appendChild(b); }
-  b.textContent = n; b.title = n === 1 ? '1 bestelling is bijna klaar uit de productie' : `${n} bestellingen zijn bijna klaar uit de productie`;
+  const link = document.querySelector('#sidebar a[href="#/inkoop"]');
+  const n = link ? (await prodMeldingen().catch(() => [])).length : 0;
+  let b = link?.querySelector('.nav-teller');
+  if (!n) b?.remove();
+  else { if (!b) { b = document.createElement('b'); b.className = 'nav-teller'; link.appendChild(b); }
+  b.textContent = n; b.title = n === 1 ? '1 bestelling is bijna klaar uit de productie' : `${n} bestellingen zijn bijna klaar uit de productie`; }
+  // Reviews: hoeveel klanten staan klaar voor een reviewverzoek
+  const rl = document.querySelector('#sidebar a[href="#/reviews"]'); if (rl) {
+    const k = await reviews.aantalKlaar(); let t = rl.querySelector('.nav-teller');
+    if (!k) t?.remove(); else { if (!t) { t = document.createElement('b'); t.className = 'nav-teller'; rl.appendChild(t); } t.textContent = k; t.title = `${k} klant${k === 1 ? '' : 'en'} klaar voor een reviewverzoek`; }
+  }
 }
 
 async function route(opts = {}) {

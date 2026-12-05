@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const tenant = Deno.env.get('MS_TENANT_ID'); const client = Deno.env.get('MS_CLIENT_ID');
   const geheim = Deno.env.get('MS_CLIENT_SECRET'); const afzender = Deno.env.get('MAIL_AFZENDER');
   const klaar = !!(tenant && client && geheim && afzender);
-  let body: { actie?: string; aan?: string; cc?: string; onderwerp?: string; tekst?: string; bijlage?: { naam?: string; data?: string } };
+  let body: { actie?: string; aan?: string; cc?: string; onderwerp?: string; tekst?: string; bijlage?: { naam?: string; data?: string }; bijlagen?: { naam?: string; data?: string }[] };
   try { body = await req.json(); } catch { return json(400, { fout: 'Geen geldige aanvraag' }); }
   if (body.actie === 'status') return json(200, { klaar, afzender: klaar ? afzender : null });
   if (!klaar) return json(200, { fout: 'niet_ingesteld' });
@@ -33,8 +33,8 @@ Deno.serve(async (req) => {
   if (!aan.length || ![...aan, ...cc].every(adres)) return json(200, { fout: 'Het e-mailadres van de ontvanger klopt niet' });
   if (aan.length + cc.length > 10) return json(200, { fout: 'Te veel ontvangers' });
   if (!body.onderwerp?.trim() || !body.tekst?.trim()) return json(200, { fout: 'Onderwerp en bericht mogen niet leeg zijn' });
-  const b = body.bijlage;
-  if (b?.data && b.data.length > 3_900_000) return json(200, { fout: 'De pdf is te groot om te mailen' });
+  const bijlagen = [...(body.bijlagen ?? []), ...(body.bijlage ? [body.bijlage] : [])].filter((x) => x?.data).slice(0, 5);
+  if (bijlagen.reduce((t, x) => t + (x.data?.length ?? 0), 0) > 3_900_000) return json(200, { fout: 'De bijlagen zijn samen te groot om te mailen' });
 
   const tok = await fetch(`https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, {
     method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
@@ -51,7 +51,7 @@ Deno.serve(async (req) => {
         body: { contentType: 'Text', content: body.tekst },
         toRecipients: aan.map((a) => ({ emailAddress: { address: a } })),
         ccRecipients: cc.map((a) => ({ emailAddress: { address: a } })),
-        attachments: b?.data ? [{ '@odata.type': '#microsoft.graph.fileAttachment', name: (b.naam || 'document.pdf').slice(0, 120), contentType: 'application/pdf', contentBytes: b.data }] : [],
+        attachments: bijlagen.map((b) => ({ '@odata.type': '#microsoft.graph.fileAttachment', name: (b.naam || 'document.pdf').slice(0, 120), contentType: 'application/pdf', contentBytes: b.data })),
       },
       saveToSentItems: true,
     }),

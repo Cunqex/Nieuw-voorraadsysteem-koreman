@@ -1,4 +1,5 @@
-import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261205142643';
+import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261205151130';
+import { SOORTEN, VELDEN, sjabloon, wisSjablonen } from '../mailsjablonen.js?v=20261205151130';
 
 export async function render(c) {
   setTitle('Instellingen');
@@ -12,6 +13,7 @@ export async function render(c) {
         { name: 'telefoon', label: 'Telefoon' }, { name: 'email', label: 'E-mail' }, { name: 'website', label: 'Website' },
         { name: 'btw_nummer', label: 'Btw-nummer' }, { name: 'kvk_nummer', label: 'KvK-nummer' },
         { name: 'iban', label: 'IBAN' }, { name: 'bic', label: 'BIC' }, { name: 'verkoper', label: 'Verkoper (standaard)' },
+        { name: 'review_link', label: 'Link naar Google-reviews', placeholder: 'https://g.page/r/…/review', hint: 'Deze link komt in het reviewverzoek. Je vindt hem in je Google-bedrijfsprofiel bij Reviews vragen.' },
       ], s)}</div>
       <div class="card"><h2>Inkoop</h2>${formFields([
         { name: 'afleveradres_inkoop', label: 'Standaard afleveradres op inkooporders (Engels)', type: 'textarea' },
@@ -28,6 +30,13 @@ export async function render(c) {
     <div class="card" id="mail-kaart"><h2>E-mail versturen</h2>
       <p class="small" style="margin-bottom:12px">Op elk document (inkooporder, offerte, orderbevestiging, factuur) staat de knop <b>Versturen per mail</b>. De mail gaat weg vanaf jullie eigen Outlook-adres, met het document als pdf in de bijlage.</p>
       <div id="mail-status" class="small muted">Controleren…</div></div>
+    <div class="card" id="sj-kaart"><h2>E-mailsjablonen</h2>
+      <p class="small" style="margin-bottom:12px">De standaardtekst van elke mail. Bij het versturen zie je de tekst altijd eerst en kun je hem voor die ene mail nog aanpassen.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px"><select id="sj-soort" aria-label="Soort mail"></select><select id="sj-taal" aria-label="Taal"></select><span id="sj-eigen" class="small muted" style="align-self:center"></span></div>
+      <label class="full" style="display:block;margin-bottom:10px">Onderwerp<input id="sj-onderwerp" style="width:100%"></label>
+      <label class="full" style="display:block">Bericht<textarea id="sj-tekst" style="width:100%;min-height:240px"></textarea></label>
+      <p class="small muted" style="margin-top:8px">Deze velden worden vanzelf ingevuld: <span id="sj-velden"></span></p>
+      <div class="btn-row" style="margin-top:12px"><button type="button" class="btn primary" id="sj-opslaan">Sjabloon opslaan</button><button type="button" class="btn" id="sj-standaard">Terug naar de standaardtekst</button></div></div>
     <div class="card" id="web-kaart"><h2>Website (Shopify)</h2>
       <p class="small" style="margin-bottom:12px">Een bestelling op koremanmaastricht.nl komt vanzelf als verkooporder in deze app. Wat niet op voorraad is, krijgt meteen een concept-inkooporder voor de leverancier.</p>
       <div id="web-status" class="small muted" style="margin-bottom:12px">Koppeling controleren…</div>
@@ -98,6 +107,24 @@ export async function render(c) {
       toast(stop ? 'Gestopt' : "Foto's verkleind", 'ok');
     };
     $('#opslag-stop', c).onclick = () => { stop = true; };
+  }
+
+  // ---- E-mailsjablonen ----
+  {
+    const so = $('#sj-soort', c); const ta = $('#sj-taal', c); const TAAL = { nl: 'Nederlands', en: 'Engels' };
+    so.innerHTML = Object.entries(SOORTEN).map(([k, [l]]) => `<option value="${k}">${esc(l)}</option>`).join('');
+    $('#sj-velden', c).innerHTML = VELDEN.map(([v, u]) => `<code title="${esc(u)}">${v}</code>`).join(' ');
+    const toon = async () => { const sj = await sjabloon(so.value, ta.value); $('#sj-onderwerp', c).value = sj.onderwerp; $('#sj-tekst', c).value = sj.tekst;
+      $('#sj-eigen', c).textContent = sj.eigen ? 'Eigen tekst' : 'Standaardtekst'; $('#sj-standaard', c).style.display = sj.eigen ? '' : 'none'; };
+    const talen = () => { const l = SOORTEN[so.value][1]; ta.innerHTML = l.map((t) => `<option value="${t}">${TAAL[t]}</option>`).join(''); };
+    so.onchange = () => { talen(); toon(); }; ta.onchange = toon;
+    $('#sj-opslaan', c).onclick = async () => {
+      const onderwerp = $('#sj-onderwerp', c).value.trim(); const tekst = $('#sj-tekst', c).value.trim();
+      if (!onderwerp || !tekst) { toast('Onderwerp en bericht mogen niet leeg zijn', 'error'); return; }
+      check(await sb.from('mail_sjablonen').upsert({ soort: so.value, taal: ta.value, onderwerp, tekst })); wisSjablonen(); toast('Sjabloon opgeslagen', 'ok'); toon();
+    };
+    $('#sj-standaard', c).onclick = async () => { check(await sb.from('mail_sjablonen').delete().eq('soort', so.value).eq('taal', ta.value)); wisSjablonen(); toast('Standaardtekst teruggezet', 'ok'); toon(); };
+    talen(); toon();
   }
 
   // ---- E-mail versturen ----

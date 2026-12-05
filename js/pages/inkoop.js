@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205162608';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205162608';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205163626';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205163626';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -11,7 +11,7 @@ export async function renderList(c, _p, query) {
     <div class="page-head"><h1>Inkooporders</h1><span class="spacer"></span>
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe inkooporder</button></div>
     <div class="toolbar">
-      <input type="search" id="q" placeholder="Zoek op nummer of referentie…">
+      <input type="search" id="q" placeholder="Zoek op PO-nummer, artikel, leverancier of referentie…">
       <select id="status"><option value="open">Alle open</option><option value="">Alles</option>
         ${Object.entries(PO_STATUS).map(([k, [l]]) => `<option value="${k}" ${query.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${comboHtml({ name: 'lev', id: 'lev', options: levs.map(levOpt), empty: 'Alle leveranciers' })}
@@ -33,12 +33,27 @@ export async function renderList(c, _p, query) {
   };
   const load = async () => {
     const st = $('#status', c).value;
-    const s = $('#q', c).value.trim().replace(/[%,()]/g, '');
+    const s = $('#q', c).value.trim().replace(/[%,()"*\\]/g, '');
+    // zoeken: PO-nummer, referentie, leverancier, en ook de artikelen en omschrijvingen op de regels
+    let treffers = null;
+    if (s) {
+      const zonderNul = s.replace(/^0+(?=\d)/, '');
+      const [arts, regs, levs] = await Promise.all([
+        sb.from('artikelen').select('id').or(`artikelnummer.eq.${s},artikelnummer.eq.${zonderNul},artikelnummer.eq.0${zonderNul},naam.ilike.*${s}*`).limit(300),
+        sb.from('inkooporder_regels').select('inkooporder_id').ilike('omschrijving', `%${s}%`).limit(500),
+        sb.from('leveranciers').select('id').ilike('naam', `%${s}%`).limit(50),
+      ]);
+      const artIds = (arts.data || []).map((a) => a.id);
+      const viaArt = artIds.length ? ((await sb.from('inkooporder_regels').select('inkooporder_id').in('artikel_id', artIds.slice(0, 300)).limit(500)).data || []) : [];
+      const poIds = [...new Set([...(regs.data || []), ...viaArt].map((r) => r.inkooporder_id))].slice(0, 400);
+      treffers = [/^\d+$/.test(s) ? `ordernummer.eq.${Number(s)}` : '', `referentie.ilike.*${s}*`,
+        poIds.length ? `id.in.(${poIds.join(',')})` : '', (levs.data || []).length ? `leverancier_id.in.(${levs.data.map((l) => l.id).join(',')})` : ''].filter(Boolean).join(',');
+    }
     const rows = await alles(() => {
       let q = sb.from('inkooporders').select('id, ordernummer, status, orderdatum, leverdatum, productie_verwacht_op, productie_klaar_op, voor_wie, referentie, valuta, leveranciers(naam), klanten(naam), verkooporders(id, orderbev_nummer, offertenummer, klanten(naam))').order('orderdatum', { ascending: false }).order('ordernummer', { ascending: false });
       if (st === 'open') q = q.not('status', 'in', '(ontvangen,geannuleerd)'); else if (st) q = q.eq('status', st);
       if ($('#lev input', c).value) q = q.eq('leverancier_id', $('#lev input', c).value);
-      if (s) q = /^\d+$/.test(s) ? q.eq('ordernummer', Number(s)) : q.ilike('referentie', `%${s}%`);
+      if (treffers) q = q.or(treffers);
       return q;
     });
     lijstRows = rows; toon = 24;

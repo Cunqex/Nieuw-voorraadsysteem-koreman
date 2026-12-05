@@ -1,6 +1,6 @@
 // Overzicht: de lopende verkoop- en inkooporders.
-import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261205120525';
-import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205120525';
+import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261205121024';
+import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205121024';
 
 // Aantal kaartjes altijd een veelvoud van het aantal kolommen, zodat rijen vol zijn
 const kolommen = () => {

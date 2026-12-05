@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205120525';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205121024';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -368,7 +368,7 @@ const advKaart = (a) => `<div class="mk-adv">
 // =====================================================================
 // Zoekwoorden: gap-matrix (#/marketing/zoekwoorden)
 // =====================================================================
-const zwFilter = { regio: '', q: '', kansen: false, soort: 'organisch', minVol: '' };
+const zwFilter = { regio: '', q: '', kansen: false, koreman: false, soort: 'organisch', minVol: '' };
 export async function renderZoekwoorden(c) {
   setTitle('Marketing - Zoekwoorden');
   c.innerHTML = `${kop('Marketing · Zoekwoorden')}<p class="muted">Zoekwoorden laden…</p>`;
@@ -392,6 +392,7 @@ export async function renderZoekwoorden(c) {
       <div class="segmented" id="f-regio"><button type="button" class="btn${!zwFilter.regio ? ' primary' : ''}" data-v="">Alle regio's</button>${regios.map((r) => `<button type="button" class="btn${zwFilter.regio === r ? ' primary' : ''}" data-v="${esc(r)}">${esc(r.toUpperCase())}</button>`).join('')}</div>
       <input type="search" id="f-q" placeholder="Zoek zoekwoord…" value="${esc(zwFilter.q)}" aria-label="Zoek zoekwoord">
       <label class="mk-minvol">Min. volume <input type="number" id="f-vol" min="0" step="10" value="${esc(zwFilter.minVol)}" inputmode="numeric"></label>
+      <label class="check"><input type="checkbox" id="f-kor"${zwFilter.koreman ? ' checked' : ''}> Alleen waar Koreman gevonden wordt</label>
       <label class="check"><input type="checkbox" id="f-kans"${zwFilter.kansen ? ' checked' : ''}> Alleen kansen</label>
     </div>
     <div class="mk-legenda"><span>${posCel(1)} top 3</span><span>${posCel(7)} top 10</span><span>${posCel(15)} top 20</span><span>${posCel(35)} lager</span><span>${posCel(null)} niet gevonden</span></div>
@@ -417,10 +418,14 @@ export async function renderZoekwoorden(c) {
       if (p !== null && (o.pos[cc.id] === undefined || p < o.pos[cc.id])) o.pos[cc.id] = p;
     });
     let lijst = [...g.values()].filter((o) => (f.soort === 'organisch' || o.eigen) && Number(o.vol || 0) >= minVol);
+    if (f.koreman) lijst = lijst.filter((o) => o.kor !== null);
     if (f.kansen) lijst = lijst.filter((o) => o.kor === null || o.kor > 20);
+    const korAantal = [...g.values()].filter((o) => o.kor !== null).length;
+    const korTop10 = [...g.values()].filter((o) => o.kor !== null && o.kor <= 10).length;
     lijst.sort((a, b) => Number(b.vol || 0) - Number(a.vol || 0) || a.zoekwoord.localeCompare(b.zoekwoord));
     const toon = lijst.slice(0, meer);
     $('#matrix', c).innerHTML = lijst.length ? `
+      <p class="muted small">Koreman wordt (binnen deze filters) gevonden op <b>${num(korAantal)}</b> zoekwoorden, waarvan <b>${num(korTop10)}</b> in de top 10. Vink "Alleen waar Koreman gevonden wordt" aan om ze te zien.</p>
       <p class="muted small">${num(lijst.length)} zoekwoorden${lijst.length > toon.length ? `, de ${num(toon.length)} met het meeste zoekvolume getoond` : ''}. Schuif de tabel opzij voor alle concurrenten.</p>
       <div class="card flush"><div class="table-wrap mk-matrix-wrap"><table class="list mk-matrix"><thead><tr>
         <th>Zoekwoord</th><th class="num">Volume</th><th class="num mk-kor">Koreman</th>
@@ -440,6 +445,7 @@ export async function renderZoekwoorden(c) {
   $('#f-q', c).oninput = (e) => { zwFilter.q = e.target.value; clearTimeout(t); t = setTimeout(() => teken(), 200); };
   $('#f-vol', c).oninput = (e) => { zwFilter.minVol = e.target.value; clearTimeout(t); t = setTimeout(() => teken(), 250); };
   $('#f-kans', c).onchange = (e) => { zwFilter.kansen = e.target.checked; teken(); };
+  $('#f-kor', c).onchange = (e) => { zwFilter.koreman = e.target.checked; teken(); };
   teken();
 }
 

@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205123436';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261205132136';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -187,6 +187,8 @@ export async function renderOverzicht(c) {
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
     </div>
+    <a class="card mk-link-kaart" href="#/marketing/oordeel"><i data-lucide="scale"></i><span><b>Oordeel zoekwoorden & advertenties Google Ads</b>
+      <span class="muted small">Per zoekwoord: goed, verbeteren, vervangen of stoppen, met kosten (laatste 90 dagen). Plus vervangingen, nieuwe zoekwoorden, uitsluitingen en advertentiebevindingen. Alles als voorstel: eerst goedkeuren.</span></span><i data-lucide="chevron-right"></i></a>
     ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
       <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics (kanaal "Organic Search", alle landen, laatste 4 weken). Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
@@ -382,7 +384,7 @@ export async function renderZoekwoorden(c) {
   const korIn = rows.some((r) => isKoreman(r.domein));
 
   c.innerHTML = `
-    ${kop('Marketing · Zoekwoorden')}
+    ${kop('Marketing · Zoekwoorden', '<a class="btn small" href="#/marketing/oordeel"><i data-lucide="scale"></i> Oordeel per Ads-zoekwoord</a>')}
     <div class="help">Per zoekwoord: de positie van Koreman in Google naast die van elke concurrent uit de top 10. Posities en zoekvolumes zijn ${SCHAT}.
       <b>Kansen</b> zijn zoekwoorden waar Koreman niet in de top 20 staat of helemaal niet gevonden wordt.
       ${korIn ? '' : '<br><b>Let op:</b> de posities van Koreman zelf zijn nog niet ingelezen; daarom staat Koreman nu overal op "–".'}</div>
@@ -697,4 +699,154 @@ export function markdown(md) {
     if (p.length) out.push(`<p>${inline(p.join(' '))}</p>`); else i++;
   }
   return out.join('\n');
+}
+
+// =====================================================================
+// Oordeel zoekwoorden & advertenties Google Ads (#/marketing/oordeel)
+// Gegevens: marketing_zoekwoord_oordeel en marketing_ads_bevindingen (fase 5).
+// Alles is een voorstel: hier wordt niets in Google Ads gewijzigd.
+// =====================================================================
+const OORDELEN = [
+  ['Goed', 'green', 'goed'],
+  ['Houden maar verbeteren', 'blue', 'verbeter'],
+  ['Slecht: vervangen', 'orange', 'vervang'],
+  ['Slecht: stoppen', 'red', 'stop'],
+  ['Te weinig data', '', 'weinig'],
+];
+const oordeelInfo = (o) => OORDELEN.find(([n]) => n === o) || [o || '–', '', 'weinig'];
+const oordeelBadge = (o) => { const [n, k] = oordeelInfo(o); return `<span class="badge ${k}">${esc(n)}</span>`; };
+// Algemeen oordeel van een advertentiebevinding ("Slecht (voorlopig)", "Keuze voor de eigenaar")
+const bevBadge = (o) => { const t = String(o || ''); const k = /^goed/i.test(t) ? 'green' : /^slecht/i.test(t) ? 'red' : /houden|verbeter/i.test(t) ? 'blue' : 'orange'; return `<span class="badge ${k}">${esc(t || '–')}</span>`; };
+const EERST_OK = '<span class="badge orange mk-eerst-ok" title="Wordt niet vanzelf uitgevoerd"><i data-lucide="shield-alert"></i> Voorstel · eerst goedkeuren</span>';
+const bronRegel = (bron, periode) => (bron || periode ? `<p class="muted small mk-bronregel">Bron: ${esc(bron || '–')}${periode ? ` · periode: ${esc(periode)}` : ''}</p>` : '');
+const SEMRUSH_RE = /(semrush|schatting)/i;
+const metSchat = (t) => esc(t || '–') + (SEMRUSH_RE.test(t || '') ? ` ${SCHAT}` : '');
+
+const oFilter = { oordeel: '', campagne: '' };
+export async function renderOordeel(c) {
+  setTitle('Marketing - Oordeel zoekwoorden');
+  c.innerHTML = `${kop('Marketing · Oordeel zoekwoorden & advertenties')}<p class="muted">Laden…</p>`;
+  const [zw, bev] = await Promise.all([
+    allesVeilig(() => sb.from('marketing_zoekwoord_oordeel').select('*').order('volgorde', { nullsFirst: false }).order('id')),
+    allesVeilig(() => sb.from('marketing_ads_bevindingen').select('*').order('soort').order('volgorde', { nullsFirst: false }).order('id')),
+  ]);
+  const soort = (s) => bev.filter((b) => b.soort === s);
+  const kernRij = soort('kern')[0];
+  const kern = kernRij?.data || {};
+  const periode = kern.periode || zw[0]?.periode || kernRij?.periode || '';
+  const terug = '<a class="btn small" href="#/marketing/zoekwoorden"><i data-lucide="search"></i> Zoekwoorden-matrix</a>';
+
+  if (!zw.length && !bev.length) {
+    c.innerHTML = `${kop('Marketing · Oordeel zoekwoorden & advertenties', terug)}
+      <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Let op:</b> formulieren en afspraken worden sinds de overstap naar Shopify (juli 2026) vrijwel niet gemeten. "0 afspraken" betekent: <b>niet gemeten</b>, niet per se slecht.</span></div>
+      ${leeg('Het oordeel over de zoekwoorden en advertenties is nog niet ingelezen.', 'scale')}`;
+    return;
+  }
+
+  // Tellers per oordeel (aantal + kosten), berekend uit de rijen zelf
+  const telling = OORDELEN.map(([n, k, cls]) => {
+    const l = zw.filter((z) => z.oordeel === n);
+    return { n, k, cls, aantal: l.length, kosten: l.reduce((s, z) => s + Number(z.kosten_90d || 0), 0) };
+  });
+  const totKosten = telling.reduce((s, t) => s + t.kosten, 0);
+  const campagnes = [...new Set(zw.map((z) => z.campagne).filter(Boolean))];
+  const k90 = kern.kosten_90d || {};
+  const KAMP = { tapijten_afspraken: 'Tapijten Afspraken', performance_max: 'Performance Max', reinigen_reparatie: 'Reinigen & Reparatie', branding: 'Branding', shopping: 'Shopping' };
+
+  const kernpunten = Array.isArray(kern.kernpunten) && kern.kernpunten.length ? `
+    <div class="card"><h2>In het kort <span class="spacer"></span><span class="mk-echt">Google Ads, echte kosten</span></h2>
+      <ol class="mk-kern">${kern.kernpunten.map((p) => `<li><b>${esc(p.kop)}</b> ${esc(p.tekst || '')}${/semrush/i.test(`${p.kop} ${p.tekst}`) ? ` ${SCHAT}` : ''}</li>`).join('')}</ol>
+      ${k90.totaal ? `<p class="muted small">Kosten per campagne (90 dagen): ${Object.entries(KAMP).filter(([k]) => k90[k] != null).map(([k, n]) => `${esc(n)} <b>${money(k90[k])}</b>`).join(' · ')} · totaal <b>${money(k90.totaal)}</b>.</p>` : ''}
+      ${bronRegel(kernRij?.bron, periode)}</div>` : '';
+
+  const lijstVan = (s) => soort(s).map((b) => b.data || {});
+  const verv = lijstVan('vervanging');
+  const kand = lijstVan('nieuwe_kandidaat');
+  const uits = lijstVan('uitsluiting');
+  const adv = lijstVan('advertentie');
+  const nv = lijstVan('niet_vastgesteld');
+  const wijz = lijstVan('wijziging');
+  const bronVan = (s) => soort(s)[0]?.bron;
+  const perVan = (s) => soort(s)[0]?.periode || periode;
+  const tabel = (koppen, rijen) => `<div class="table-wrap"><table class="list mk-md-tabel"><thead><tr>${koppen.map((k) => `<th${k.startsWith('#') ? ' class="num"' : ''}>${esc(k.replace(/^#/, ''))}</th>`).join('')}</tr></thead><tbody>${rijen.join('')}</tbody></table></div>`;
+
+  const blokVerv = verv.length ? `<div class="card"><h2>Vervang dit door dat <span class="spacer"></span>${EERST_OK}</h2>
+      <p class="muted small">De 10 belangrijkste vervangingen. Volumes en biedingen: Google Keyword Planner (Nederland), tenzij er Semrush (schatting) staat.</p>
+      ${tabel(['#Nr', 'Vervang', 'Door', 'Bewijs', 'Pagina'], verv.map((v) => `<tr><td class="num">${esc(v.nr)}</td><td><b>${esc(v.van)}</b></td><td><span class="mk-door">${esc(v.naar)}</span></td><td>${metSchat(v.bewijs)}</td><td class="mk-pagina">${esc(v.pagina || '–')}</td></tr>`))}
+      ${bronRegel(bronVan('vervanging'), perVan('vervanging'))}</div>` : '';
+
+  const blokKand = kand.length ? `<div class="card"><h2>Nieuwe zoekwoorden die concurrenten wél hebben <span class="spacer"></span>${SCHAT}${EERST_OK}</h2>
+      <p class="muted small">Posities van concurrenten zijn organisch (gratis resultaten), tenzij er "adverteert" staat. Alle Semrush-cijfers zijn schattingen; "KP" = Google Keyword Planner.</p>
+      ${tabel(['Zoekwoord', 'Volume', 'Klikprijs', 'Concurrenten', 'Past bij Koreman?', 'Bestaande pagina'], kand.map((k) => `<tr><td><b>${esc(k.zoekwoord)}</b></td><td>${esc(k.volume || '–')}</td><td>${esc(k.cpc || '–')}</td><td>${esc(k.concurrenten || '–')}</td><td>${esc(k.past || '–')}</td><td class="mk-pagina">${esc(k.pagina || '–')}</td></tr>`))}
+      ${bronRegel(bronVan('nieuwe_kandidaat'), perVan('nieuwe_kandidaat'))}</div>` : '';
+
+  const blokUits = uits.length ? `<div class="card"><h2>Uitsluitingswoorden <span class="spacer"></span>${EERST_OK}</h2>
+      <p class="muted small">Woorden waarbij de advertentie juist níet getoond moet worden. Bedrag = wat zoektermen met dit woord in 90 dagen kostten. Per regel goedkeuren.</p>
+      ${tabel(['Uitsluiten', 'Campagne', 'Kosten 90d', 'Toelichting'], uits.map((u) => `<tr><td><b>${esc(u.woord)}</b></td><td>${esc(u.campagne || '–')}</td><td>${esc(u.bedrag || '–')}</td><td>${esc(u.toelichting || '')}${u.bron ? `<div class="muted small">Bron: ${esc(u.bron)}</div>` : ''}</td></tr>`))}
+      ${bronRegel(bronVan('uitsluiting'), perVan('uitsluiting'))}</div>` : '';
+
+  const blokAdv = adv.length ? `<div class="card"><h2>Advertenties, Performance Max en Shopping <span class="spacer"></span><span class="mk-echt">Google Ads + Google Analytics</span></h2>
+      <div class="mk-bev">${adv.map((a) => `<div class="mk-bev-kaart">
+        <div class="mk-bev-kop"><b>${esc(a.onderwerp)}</b>${bevBadge(a.oordeel)}</div>
+        <p>${esc(a.bevinding || '')}</p>
+        ${a.voorstel ? `<div class="mk-ads-let"><i data-lucide="shield-alert"></i><span><b>Voorstel, eerst goedkeuren:</b> ${esc(a.voorstel)}</span></div>` : ''}
+        ${a.bron ? `<span class="muted small">Bron ${esc(a.bron)}</span>` : ''}
+      </div>`).join('')}</div>
+      ${bronRegel(bronVan('advertentie'), perVan('advertentie'))}</div>` : '';
+
+  const blokWijz = wijz.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
+      <p class="muted small">Niets hiervan is uitgevoerd. Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
+      ${tabel(['Nr', 'Voorgestelde wijziging', 'Status'], wijz.map((w) => `<tr><td><b>${esc(w.id)}</b></td><td>${esc(w.wijziging)}</td><td><span class="badge orange">${esc(w.status || 'voorstel - eerst goedkeuren')}</span></td></tr>`))}
+      ${bronRegel(bronVan('wijziging'), perVan('wijziging'))}</div>` : '';
+
+  const blokNv = nv.length ? `<details class="card mk-groep"><summary><b>Wat we niet konden vaststellen</b> <span class="muted small">${nv.length} punten, met oplossing</span></summary>
+      ${tabel(['Niet vastgesteld', 'Waarom niet', 'Oplossing'], nv.map((n) => `<tr><td><b>${esc(n.wat)}</b></td><td>${esc(n.waarom || '')}</td><td>${esc(n.oplossing || '')}</td></tr>`))}
+      ${bronRegel(bronVan('niet_vastgesteld'), perVan('niet_vastgesteld'))}</details>` : '';
+
+  c.innerHTML = `
+    ${kop('Marketing · Oordeel zoekwoorden & advertenties', terug)}
+    <div class="help">Per zoekwoord waarop Koreman in Google Ads adverteert: wat het kostte, wat het opleverde en of het goed is, beter kan, vervangen of gestopt moet worden.
+      Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn ${SCHAT}.
+      <b>Er is niets veranderd in Google Ads.</b> Elke wijziging op deze pagina is een voorstel dat u eerst per wijziging goedkeurt.${kern.account ? `<br><span class="muted small">Account: ${esc(kern.account)}${kern.opgesteld ? ` · opgesteld ${datum(kern.opgesteld)}` : ''}</span>` : ''}</div>
+    <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Belangrijk bij "afspraken":</b> sinds de overstap naar Shopify (juli 2026) worden formulieren en afspraken vrijwel niet meer gemeten.
+      Staat er bij een zoekwoord "0 afspraken", dan betekent dat: <b>niet gemeten</b>, niet per se slecht. Wat Google "conversies" noemt is meestal "iemand bleef 3 minuten op de site", geen klant.
+      Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</span></div>
+    ${kernpunten}
+    ${zw.length ? `
+    <h2 class="mk-sectie">Oordeel per zoekwoord <span class="muted small">${num(zw.length)} zoekwoorden · ${money(totKosten)} in 90 dagen</span></h2>
+    <div class="stats mk-stats mk-oordeel-tellers">${telling.map((t) => `<button type="button" class="stat mk-teller mk-o-${t.cls}${oFilter.oordeel === t.n ? ' actief' : ''}" data-o="${esc(t.n)}"><div class="num">${num(t.aantal)}</div><div class="lbl"><b>${esc(t.n)}</b><br>${money(t.kosten)} in 90 dagen</div></button>`).join('')}</div>
+    <div class="toolbar mk-filters">
+      <div class="segmented" id="f-oordeel"><button type="button" class="btn" data-v="">Alle oordelen</button>${OORDELEN.map(([n]) => `<button type="button" class="btn" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>
+      ${campagnes.length > 1 ? `<div class="segmented" id="f-camp"><button type="button" class="btn" data-v="">Alle campagnes</button>${campagnes.map((n) => `<button type="button" class="btn" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>` : ''}
+    </div>
+    <div id="oordeel-tabel"></div>
+    ${bronRegel(zw[0]?.bron ? `${zw[0].bron}; zoekvolumes Keyword Planner, concurrentieposities Semrush (schatting)` : '', periode)}` : leeg('Het oordeel per zoekwoord is nog niet ingelezen.', 'scale')}
+    ${blokVerv}
+    ${blokKand}
+    ${blokUits}
+    ${blokAdv}
+    ${blokWijz}
+    ${blokNv}`;
+
+  if (!zw.length) return;
+  const teken = () => {
+    $$('#f-oordeel .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === oFilter.oordeel));
+    $$('#f-camp .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === oFilter.campagne));
+    $$('.mk-teller', c).forEach((b) => b.classList.toggle('actief', b.dataset.o === oFilter.oordeel));
+    const l = zw.filter((z) => (!oFilter.oordeel || z.oordeel === oFilter.oordeel) && (!oFilter.campagne || z.campagne === oFilter.campagne));
+    const som = l.reduce((s, z) => s + Number(z.kosten_90d || 0), 0);
+    $('#oordeel-tabel', c).innerHTML = l.length ? `
+      <p class="muted small">${num(l.length)} zoekwoorden · ${money(som)} in 90 dagen. Status: aan = loopt, gepauzeerd, verwijderd. Kwaliteitsscore (QS) 1–10: 3 of lager is slecht.</p>
+      <div class="card flush"><div class="table-wrap"><table class="list mk-md-tabel mk-oordeel-tabel"><thead><tr>
+        <th>Zoekwoord</th><th class="num">Kosten 90d</th><th class="num">Klikken</th><th class="num">QS</th><th>Oordeel</th><th>Waarom</th><th>Beter alternatief ${EERST_OK}</th><th>Juiste pagina</th>
+      </tr></thead><tbody>${l.map((z) => `<tr class="mk-o-${oordeelInfo(z.oordeel)[2]}">
+        <td><b>${esc(z.zoekwoord)}</b><div class="muted small">${esc([z.match, z.campagne].filter(Boolean).join(' · '))}</div><div class="muted small">${esc(String(z.status || '').replace(/enabled/g, 'aan').replace(/paused/g, 'gepauzeerd').replace(/removed/g, 'verwijderd'))}</div></td>
+        <td class="num">${money(z.kosten_90d)}</td><td class="num">${num(z.klikken_90d)}</td><td class="num">${esc(z.qs || '–')}</td>
+        <td>${oordeelBadge(z.oordeel)}</td><td>${metSchat(z.onderbouwing)}</td><td>${metSchat(z.alternatief)}</td><td class="mk-pagina">${esc(z.pagina || '–')}</td></tr>`).join('')}
+      </tbody></table></div></div>` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
+  };
+  $$('#f-oordeel .btn', c).forEach((b) => { b.onclick = () => { oFilter.oordeel = b.dataset.v; teken(); }; });
+  $$('#f-camp .btn', c).forEach((b) => { b.onclick = () => { oFilter.campagne = b.dataset.v; teken(); }; });
+  $$('.mk-teller', c).forEach((b) => { b.onclick = () => { oFilter.oordeel = oFilter.oordeel === b.dataset.o ? '' : b.dataset.o; teken(); }; });
+  teken();
 }

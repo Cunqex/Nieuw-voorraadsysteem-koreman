@@ -1116,3 +1116,36 @@ tr.bet-controle td { background: #f6f0ff; } tr.bet-controle td:first-child { box
 .bet-acties { white-space: nowrap; text-align: right; } .bet-acties .btn { margin-right: 6px; }
 .bank-meld { display: flex; gap: 10px; align-items: flex-start; border: 1px solid #cdb8f0; background: #f6f0ff; color: #3b1d80; border-radius: 14px; padding: 12px 16px; margin-bottom: 16px; font-size: 14px; }
 .bank-meld svg { width: 18px; height: 18px; flex: none; margin-top: 1px; color: #6d28d9; }
+
+/* Marketing: oordeel zoekwoorden & advertenties Google Ads */
+.mk-link-kaart { display: flex; gap: 14px; align-items: center; color: inherit; font-weight: 400; border-left: 3px solid #b08d57; }
+.mk-link-kaart > span { flex: 1; display: grid; gap: 2px; }
+.mk-link-kaart b { color: var(--navy-900); }
+.mk-meting-let { display: flex; gap: 10px; align-items: flex-start; padding: 12px 16px; margin: -8px 0 20px; border-radius: 12px; background: var(--amber-bg); color: var(--amber-fg); font-size: 13.5px; border: 1px solid #f6dcb3; }
+.mk-meting-let svg.lucide { flex-shrink: 0; margin-top: 2px; }
+.mk-kern { margin: 0; padding-left: 22px; display: grid; gap: 8px; color: var(--navy-700); max-width: 110ch; }
+.mk-kern b { color: var(--navy-900); }
+.mk-bronregel { margin: 10px 0 0; }
+.mk-eerst-ok svg.lucide { width: 13px; height: 13px; }
+.mk-oordeel-tellers { grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr)); }
+.mk-teller { font: inherit; text-align: left; cursor: pointer; border-top: 4px solid var(--grey-fg); }
+.mk-teller.actief { box-shadow: 0 0 0 2px var(--navy-900); }
+.mk-teller .lbl b { color: var(--navy-900); font-weight: 600; }
+.mk-teller.mk-o-goed { border-top-color: var(--green-fg); }
+.mk-teller.mk-o-verbeter { border-top-color: var(--blue-fg); }
+.mk-teller.mk-o-vervang { border-top-color: var(--amber-fg); }
+.mk-teller.mk-o-stop { border-top-color: var(--red-fg); }
+.mk-oordeel-tabel td:first-child { min-width: 170px; }
+.mk-oordeel-tabel td:nth-child(6), .mk-oordeel-tabel td:nth-child(7) { min-width: 260px; }
+.mk-oordeel-tabel tr.mk-o-goed td:first-child { box-shadow: inset 4px 0 0 var(--green-fg); }
+.mk-oordeel-tabel tr.mk-o-verbeter td:first-child { box-shadow: inset 4px 0 0 var(--blue-fg); }
+.mk-oordeel-tabel tr.mk-o-vervang td:first-child { box-shadow: inset 4px 0 0 var(--amber-fg); }
+.mk-oordeel-tabel tr.mk-o-stop td:first-child { box-shadow: inset 4px 0 0 var(--red-fg); }
+.mk-oordeel-tabel tr.mk-o-weinig td:first-child { box-shadow: inset 4px 0 0 var(--navy-200); }
+.mk-oordeel-tabel tr.mk-o-stop td { background: #fffafa; }
+.mk-pagina { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12.5px !important; overflow-wrap: anywhere; min-width: 160px; }
+.mk-door { font-weight: 600; color: var(--green-fg); }
+.mk-bev { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr)); }
+.mk-bev-kaart { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; display: grid; gap: 8px; align-content: start; }
+.mk-bev-kaart p { margin: 0; font-size: 13.5px; color: var(--navy-700); }
+.mk-bev-kop { display: flex; justify-content: space-between; gap: 8px; align-items: flex-start; flex-wrap: wrap; }

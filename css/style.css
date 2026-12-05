@@ -1103,3 +1103,4 @@ a.mk-balk:hover { background: var(--navy-50); text-decoration: none; }
   .mk-camp-kaarten { display: grid; gap: 10px; margin-bottom: 16px; }
 }
 .art-foto-weg { justify-content: center; width: 100%; margin-top: 6px; }
+.bw-keuze { padding: 4px 26px 4px 8px; font-size: 13px; min-width: 110px; }

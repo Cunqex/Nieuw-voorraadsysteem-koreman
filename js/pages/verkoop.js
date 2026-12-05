@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto } from '../ui.js?v=20261202171559';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261202171559';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205111259';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261205111259';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -327,8 +327,8 @@ export async function renderDetail(c, [id]) {
       </tbody></table>
       <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
     <div class="card"><h2>Betalingen van klant<span class="spacer"></span>${geannuleerd ? '' : '<button class="btn small primary" data-klik="#betaling"><i data-lucide="plus"></i> Betaling</button>'}</h2>
-      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Omschrijving</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
-      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td><button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
+      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th>Hoe betaald</th><th>Omschrijving</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
+      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag)}</td><td><button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">Nog niets ontvangen.</p>'}
       <div class="totals" style="margin-top:12px">
         <div><span>Betaald</span><span>${money(betaald)}</span></div>
@@ -480,6 +480,7 @@ export async function renderDetail(c, [id]) {
         { name: 'datum', label: 'Datum ontvangen', type: 'date', default: vandaag() },
         { name: 'soort', label: 'Soort', type: 'select', options: { aanbetaling: 'Aanbetaling', restbetaling: 'Restbetaling', overig: 'Overig' }, default: betaald ? 'restbetaling' : 'aanbetaling' },
         { name: 'bedrag', label: 'Bedrag (€)', type: 'number', step: '0.01', required: true, default: (betaald ? totaal - betaald : aanbetaling).toFixed(2) },
+        { name: 'betaalwijze', label: 'Hoe betaald', type: 'select', options: BETAALWIJZEN, default: 'bank' },
         { name: 'omschrijving', label: 'Omschrijving' },
       ]),
       onSubmit: async (v) => { check(await sb.from('verkoop_betalingen').insert({ ...v, verkooporder_id: so.id })); },
@@ -489,6 +490,7 @@ export async function renderDetail(c, [id]) {
       reload();
     }
   };
+  on(c, 'change', '[data-bw]', async (_e, el) => { check(await sb.from('verkoop_betalingen').update({ betaalwijze: el.value || null }).eq('id', el.dataset.bw)); toast('Opgeslagen', 'ok'); });
   on(c, 'click', '[data-delbet]', async (_e, b) => {
     if (!await confirmBox('Betaling verwijderen?', 'Verwijderen')) return;
     check(await sb.from('verkoop_betalingen').delete().eq('id', b.dataset.delbet)); reload();

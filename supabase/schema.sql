@@ -1420,3 +1420,6 @@ begin
   return jsonb_build_object('id', so_id, 'nieuwe_klant', nieuwe_klant, 'n', n, 'artikelen_nieuw', nieuw_art, 'artikelnrs', to_jsonb(nrs));
 end $$;
 revoke execute on function public.portaal_order_ontvangen(jsonb, bigint) from public, anon, authenticated;
+-- Bij elke betaling vastleggen hoe er betaald is: bank (overgemaakt), pin, contant of creditcard. Veilig om opnieuw te draaien.
+alter table public.verkoop_betalingen add column if not exists betaalwijze text;
+alter table public.inkoop_betalingen  add column if not exists betaalwijze text;

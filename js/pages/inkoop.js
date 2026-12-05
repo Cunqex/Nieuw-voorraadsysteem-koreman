@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto } from '../ui.js?v=20261202171559';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261202171559';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261205111259';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261205111259';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -212,8 +212,8 @@ export async function renderDetail(c, [id]) {
 
     <div class="cols-2">
     <div class="card"><h2>Betalingen aan leverancier<span class="spacer"></span><button class="btn small primary" id="betaling"><i data-lucide="plus"></i> Betaling</button></h2>
-      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Omschrijving</th><th class="num">Bedrag (${cur})</th>${cur === 'USD' ? '<th class="num">Afgeschreven (€)</th><th class="num">Koers</th>' : ''}<th></th></tr></thead><tbody>
-      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag, cur)}</td>
+      ${betalingen.length ? `<table class="list"><thead><tr><th>Datum</th><th>Hoe betaald</th><th>Omschrijving</th><th class="num">Bedrag (${cur})</th>${cur === 'USD' ? '<th class="num">Afgeschreven (€)</th><th class="num">Koers</th>' : ''}<th></th></tr></thead><tbody>
+      ${betalingen.map((b) => `<tr><td>${datum(b.datum)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td>${esc(b.omschrijving || '')}</td><td class="num">${money(b.bedrag, cur)}</td>
         ${cur === 'USD' ? `<td class="num">${money(b.bedrag_eur)}</td><td class="num">${(b.bedrag_eur / b.bedrag).toFixed(4)}</td>` : ''}
         <td><button class="btn small danger" data-delbet="${b.id}"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">Nog niets betaald.</p>'}
@@ -459,6 +459,7 @@ export async function renderDetail(c, [id]) {
         { name: 'datum', label: 'Datum', type: 'date', default: vandaag() },
         { name: 'bedrag', label: `Bedrag (${cur})`, type: 'number', step: '0.01', required: true, default: (totaal - betaald).toFixed(2) },
         ...(cur === 'USD' ? [{ name: 'bedrag_eur', label: 'Werkelijk afgeschreven in euro (€)', type: 'number', step: '0.01', required: true, hint: 'Zie je bankafschrift – dit telt voor de voorraadwaarde' }] : []),
+        { name: 'betaalwijze', label: 'Hoe betaald', type: 'select', options: BETAALWIJZEN, default: 'bank' },
         { name: 'omschrijving', label: 'Omschrijving', placeholder: 'bv. aanbetaling 50% / restbetaling' },
       ]),
       onSubmit: async (v) => {
@@ -468,6 +469,7 @@ export async function renderDetail(c, [id]) {
     });
     if (ok) { toast('Betaling vastgelegd', 'ok'); reload(); }
   };
+  on(c, 'change', '[data-bw]', async (_e, el) => { check(await sb.from('inkoop_betalingen').update({ betaalwijze: el.value || null }).eq('id', el.dataset.bw)); toast('Opgeslagen', 'ok'); });
   on(c, 'click', '[data-delbet]', async (_e, b) => {
     if (!await confirmBox('Betaling verwijderen?', 'Verwijderen')) return;
     check(await sb.from('inkoop_betalingen').delete().eq('id', b.dataset.delbet)); reload();

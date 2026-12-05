@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261202171559';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261205111259';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -24,6 +24,10 @@ export const m2 = (a) => (a?.breedte_cm && a?.lengte_cm) ? (a.breedte_cm * a.len
 // Totaal van een verkoopregel: aantal x prijs, min korting in procenten, min korting in euro's
 export const soRegelTotaal = (r) => r.aantal * r.prijs * (1 - Number(r.korting_pct || 0) / 100) - Number(r.korting_bedrag || 0);
 // Kleuren van een artikel als tekst: "ARS 1234, zandbeige"
+// Hoe een betaling gedaan is
+export const BETAALWIJZEN = { bank: 'Bank (overgemaakt)', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' };
+export const betaalwijzeKort = (w) => ({ bank: 'Bank', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' }[w] || '');
+export const betaalwijzeKeuze = (id, w) => `<select class="bw-keuze" data-bw="${id}" aria-label="Hoe betaald">${w ? '' : '<option value="">Kies…</option>'}${Object.entries(BETAALWIJZEN).map(([k, l]) => `<option value="${k}" ${k === w ? 'selected' : ''}>${l.replace(' (overgemaakt)', '')}</option>`).join('')}</select>`;
 // Foto van een artikel: de eigen foto, anders die van het design. Een lege tekst ('') als eigen foto betekent: bewust geen foto tonen.
 export const artFoto = (a) => (!a ? '' : a.foto_pad === '' ? '' : a.foto_pad || a.designs?.hoofdfoto_pad || '');
 export const kleurNaam = (k) => (k?.soort === 'ars' ? `ARS ${k.naam}` : String(k?.naam ?? ''));

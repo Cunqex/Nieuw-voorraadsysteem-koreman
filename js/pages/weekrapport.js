@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261208160933';
+import { esc, num, money, datum } from '../ui.js?v=20261208152620';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -13,6 +13,9 @@ const pct = (nu, was) => (was ? ((nu - was) / Math.abs(was)) * 100 : null);
 const pctTxt = (p) => (p === null || !Number.isFinite(p) ? 'nieuw' : `${p > 0 ? '+' : ''}${p.toFixed(Math.abs(p) < 10 ? 1 : 0).replace('.', ',')}%`);
 const eur = (v) => money(v);
 const eur0 = (v) => '€ ' + num(Math.round(v));
+
+// Laatst getekende inzichten, voor de pop-up
+let laatste = { inz: [], ctx: null };
 
 // ---------- Cijfers per week ----------
 function bouwData(hist) {
@@ -239,19 +242,66 @@ function inzichten(D, nu, vw, extra) {
   return uit.sort((a, b) => a.prio - b.prio);
 }
 
-function actieHtml(x, ctx) {
+// Eén actie omzetten naar soort, tekst, status en link (zelfde gegevens voor kaart, lijst en pop-up)
+function actieInfo(x, ctx) {
   if (x.a) {
     const a = ctx.aanb.get(x.a);
-    if (!a) return '';
-    return `<a class="wr-actie" href="#/marketing/aanbevelingen"><span class="badge ${a.status === 'uitgevoerd' ? 'green' : a.status === 'open' ? 'orange' : 'blue'}">Aanbeveling ${x.a} · ${esc(a.status)}</span> ${esc(a.titel)}</a>`;
+    if (!a) return null;
+    return { soort: 'a', titel: a.titel, label: `Aanbeveling ${x.a}`, status: a.status, kleur: a.status === 'uitgevoerd' ? 'green' : a.status === 'open' ? 'orange' : 'blue', href: '#/marketing/aanbevelingen', linkTxt: 'Naar Aanbevelingen' };
   }
   if (x.w) {
     const w = ctx.wijz.get(String(x.w));
-    if (!w) return '';
-    return `<a class="wr-actie" href="#/marketing/oordeel"><span class="badge ${/uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue'}">Ads-wijziging ${esc(w.nr)} · ${esc(w.status)}</span> ${esc(w.onderwerp)}</a>`;
+    if (!w) return null;
+    return { soort: 'w', titel: w.onderwerp, label: `Ads-wijziging ${w.nr}`, status: w.status, kleur: /uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue', href: '#/marketing/oordeel', linkTxt: 'Naar Oordeel Google Ads' };
   }
-  if (x.link) return `<a class="wr-actie" href="${x.link}"><i data-lucide="arrow-right"></i> ${esc(x.t)}</a>`;
-  return `<span class="wr-actie"><i data-lucide="check-square"></i> ${esc(x.t)}</span>`;
+  if (x.link) return { soort: 'link', titel: x.t, href: x.link, linkTxt: 'Openen' };
+  return { soort: 't', titel: x.t };
+}
+const badgeVan = (i) => (i.label ? `<span class="badge ${i.kleur}">${esc(i.label)} · ${esc(i.status)}</span>` : '');
+
+// Actiesoorten voor de actielijst (kolommen naast elkaar)
+const SOORTEN = [
+  ['t', 'Zelf doen of laten regelen', 'check-square'],
+  ['a', 'Aanbevelingen: beslissen', 'lightbulb'],
+  ['w', 'Google Ads-wijzigingen', 'megaphone'],
+  ['link', 'Even bekijken', 'eye'],
+];
+const IC = { goed: 'trending-up', slecht: 'trending-down', let: 'alert-triangle', neutraal: 'info' };
+const LB = { goed: 'Beter', slecht: 'Slechter', let: 'Let op', neutraal: 'Verschuiving' };
+const labelHtml = (soort) => `<span class="wr-i-label"><i data-lucide="${IC[soort]}"></i> ${LB[soort]}</span>`;
+
+// Kaart in het raster: kop, korte samenvatting en de status van de gekoppelde acties
+function inzichtKaart(i, n, ctx) {
+  const info = i.acties.map((a) => actieInfo(a, ctx)).filter(Boolean);
+  const tel = new Map();
+  info.forEach((x) => {
+    const [t, k] = x.label ? [x.status, x.kleur] : x.soort === 'link' ? ['bekijken', ''] : ['te doen', ''];
+    const key = `${k}|${t}`; tel.set(key, (tel.get(key) || 0) + 1);
+  });
+  const pills = [...tel].map(([key, c]) => { const [k, t] = key.split('|'); return `<span class="badge ${k}">${c}× ${esc(t)}</span>`; }).join('');
+  return `<button type="button" class="wr-kaart wr-i-${i.soort}" data-inzicht="${n}" aria-haspopup="dialog">
+    <div class="wr-kaart-kop">${labelHtml(i.soort)}<i data-lucide="maximize-2" class="wr-kaart-open"></i></div>
+    <h4>${esc(i.titel)}</h4>
+    <p class="wr-kaart-wat">${esc(i.wat)}</p>
+    <div class="wr-kaart-voet">${info.length ? `<span class="wr-kaart-aantal"><i data-lucide="list-checks"></i> ${info.length} actie${info.length === 1 ? '' : 's'}</span>${pills}` : '<span class="wr-kaart-aantal muted">Geen actie nodig</span>'}</div>
+  </button>`;
+}
+
+// Inhoud van de pop-up: alles over één onderwerp
+function inzichtDetail(i, ctx) {
+  const info = i.acties.map((a) => actieInfo(a, ctx)).filter(Boolean);
+  const sIc = Object.fromEntries(SOORTEN.map(([k, , ic]) => [k, ic]));
+  return `<div class="wr-pop-kop wr-i-${i.soort}">${labelHtml(i.soort)}<h3>${esc(i.titel)}</h3></div>
+    <div class="wr-pop-blokken">
+      <section class="wr-pop-blok"><div class="wr-i-sub"><i data-lucide="eye"></i> Wat zie je</div><p>${esc(i.wat)}</p></section>
+      <section class="wr-pop-blok"><div class="wr-i-sub"><i data-lucide="search"></i> Waarschijnlijke oorzaak</div><p>${esc(i.waarom)}</p></section>
+    </div>
+    <div class="wr-i-sub wr-pop-actiekop"><i data-lucide="list-checks"></i> Wat kun je doen</div>
+    ${info.length ? `<div class="wr-pop-acties">${info.map((x) => `<div class="wr-pop-actie">
+        <i data-lucide="${sIc[x.soort]}"></i>
+        <div class="wr-pop-actie-tekst"><div>${esc(x.titel)}</div>${badgeVan(x)}</div>
+        ${x.href ? `<a class="btn small" href="${x.href}" data-sluit>${esc(x.linkTxt)} <i data-lucide="arrow-right"></i></a>` : ''}
+      </div>`).join('')}</div>` : '<p class="muted">Geen actie nodig; alleen ter informatie.</p>'}`;
 }
 
 // Tekstsecties uit de markdown halen (## Kop)
@@ -315,12 +365,11 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
   const inz = inzichten(D, nu, vw, []);
   const acties = [];
   const gezien = new Set();
-  inz.forEach((i) => i.acties.forEach((a) => { const k = JSON.stringify(a); if (!gezien.has(k)) { gezien.add(k); acties.push({ ...a, bij: i.titel }); } }));
+  inz.forEach((i, n) => i.acties.forEach((a) => { const k = JSON.stringify(a); const info = actieInfo(a, ctx); if (info && !gezien.has(k)) { gezien.add(k); acties.push({ ...info, n, bij: i }); } }));
+  laatste = { inz, ctx };
   const samenv = sectie(r.inhoud_md, 'Samenvatting');
   const ontbrak = sectie(r.inhoud_md, 'Wat ontbrak');
   const goed = inz.filter((i) => i.soort === 'goed').length, slecht = inz.filter((i) => i.soort === 'slecht' || i.soort === 'let').length;
-  const IC = { goed: 'trending-up', slecht: 'trending-down', let: 'alert-triangle', neutraal: 'info' };
-  const LB = { goed: 'Beter', slecht: 'Slechter', let: 'Let op', neutraal: 'Verschuiving' };
 
   return `
   <div class="wr">
@@ -372,21 +421,19 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
       </section>
     </div>
 
-    <h3 class="wr-sectie">Wat veranderde, waarom, en wat je kunt doen</h3>
-    <div class="wr-inzichten">${inz.length ? inz.map((i) => `
-      <div class="card wr-inzicht wr-i-${i.soort}">
-        <div class="wr-i-kop"><span class="wr-i-label"><i data-lucide="${IC[i.soort]}"></i> ${LB[i.soort]}</span><h4>${esc(i.titel)}</h4></div>
-        <div class="wr-i-body">
-          <div><div class="wr-i-sub">Wat zie je</div><p>${esc(i.wat)}</p></div>
-          <div><div class="wr-i-sub">Waarschijnlijke oorzaak</div><p>${esc(i.waarom)}</p></div>
-          ${i.acties.length ? `<div><div class="wr-i-sub">Wat kun je doen</div><div class="wr-acties">${i.acties.map((a) => actieHtml(a, ctx)).join('')}</div></div>` : ''}
-        </div>
-      </div>`).join('') : '<div class="card"><p class="muted">Geen grote veranderingen deze week (alles binnen een paar procent).</p></div>'}
-    </div>
+    <h3 class="wr-sectie">Wat veranderde, waarom, en wat je kunt doen <span class="small muted wr-sectie-hint">Klik op een kaart voor het hele verhaal</span></h3>
+    ${inz.length ? `<div class="wr-kaarten">${inz.map((i, n) => inzichtKaart(i, n, ctx)).join('')}</div>` : '<div class="card"><p class="muted">Geen grote veranderingen deze week (alles binnen een paar procent).</p></div>'}
 
-    <section class="card wr-actielijst"><h2><i data-lucide="list-checks"></i> Actielijst voor deze week</h2>
-      ${acties.length ? `<ol>${acties.map((a) => { const h = actieHtml(a, ctx); return h ? `<li>${h}<div class="small muted">Waarom: ${esc(a.bij)}</div></li>` : ''; }).join('')}</ol>` : '<p class="muted">Geen acties nodig.</p>'}
-      <p class="small muted">Open aanbevelingen keur je goed of af bij <a href="#/marketing/aanbevelingen">Aanbevelingen</a>; Google Ads-wijzigingen staan bij <a href="#/marketing/oordeel">Oordeel Google Ads</a>.</p>
+    <section class="card wr-actielijst"><h2><i data-lucide="list-checks"></i> Actielijst voor deze week <span class="badge">${acties.length}</span></h2>
+      ${acties.length ? `<div class="wr-banen">${SOORTEN.map(([k, naam, ic]) => { const l = acties.filter((x) => x.soort === k); return l.length ? `<div class="wr-baan">
+        <div class="wr-baan-kop"><i data-lucide="${ic}"></i> ${esc(naam)} <span class="wr-baan-tel">${l.length}</span></div>
+        ${l.map((x) => `<button type="button" class="wr-taak wr-i-${x.bij.soort}" data-inzicht="${x.n}" aria-haspopup="dialog" title="Waarom: ${esc(x.bij.titel)}">
+          <span class="wr-taak-titel">${esc(x.titel)}</span>
+          ${badgeVan(x)}
+          <span class="wr-taak-bij"><i class="wr-stip"></i>${esc(x.bij.titel)}</span>
+        </button>`).join('')}
+      </div>` : ''; }).join('')}</div>` : '<p class="muted">Geen acties nodig.</p>'}
+      <p class="small muted wr-actie-noot">De kleur van het stipje hoort bij het onderwerp hierboven. Open aanbevelingen keur je goed of af bij <a href="#/marketing/aanbevelingen">Aanbevelingen</a>; Google Ads-wijzigingen staan bij <a href="#/marketing/oordeel">Oordeel Google Ads</a>.</p>
     </section>
 
     ${ontbrak ? `<section class="card wr-ontbrak"><h2><i data-lucide="circle-help"></i> Wat ontbrak deze week</h2>${markdown(ontbrak)}</section>` : ''}
@@ -398,6 +445,11 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
 
 // Hover-tooltips en crosshair
 export function koppelWeekRapport(el) {
+  if (!el) return;
+  el.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-inzicht]');
+    if (k) openInzicht(Number(k.dataset.inzicht), k);
+  });
   const tip = el.querySelector('.wr-tip');
   if (!tip) return;
   el.addEventListener('mousemove', (e) => {
@@ -414,4 +466,44 @@ export function koppelWeekRapport(el) {
     if (g && t.dataset.x) { const l = g.querySelector('.wr-lijn'); l.hidden = false; l.style.left = (Number(t.dataset.x) * 100) + '%'; }
   });
   el.addEventListener('mouseleave', () => { tip.hidden = true; el.querySelectorAll('.wr-lijn').forEach((l) => { l.hidden = true; }); });
+}
+
+// Pop-up met het volledige overzicht van één onderwerp; met vorige/volgende om door alles heen te bladeren
+function openInzicht(start, bron) {
+  const { inz, ctx } = laatste;
+  if (!inz[start]) return;
+  const root = document.getElementById('modal-root') || document.body;
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg wr-pop-bg';
+  bg.innerHTML = `<div class="modal wr-pop" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="wr-pop-titel">
+    <div class="wr-pop-balk"><span id="wr-pop-titel" class="small muted"></span><button type="button" class="btn small wr-pop-x" data-sluit aria-label="Sluiten"><i data-lucide="x"></i></button></div>
+    <div class="modal-body wr-pop-body"></div>
+    <div class="actions wr-pop-nav">
+      <button type="button" class="btn" data-stap="-1"><i data-lucide="chevron-left"></i> Vorige</button>
+      <span class="spacer"></span>
+      <button type="button" class="btn" data-stap="1">Volgende <i data-lucide="chevron-right"></i></button>
+    </div></div>`;
+  root.appendChild(bg);
+  let n = start;
+  const toon = () => {
+    bg.querySelector('#wr-pop-titel').textContent = `Onderwerp ${n + 1} van ${inz.length}`;
+    bg.querySelector('.wr-pop-body').innerHTML = inzichtDetail(inz[n], ctx);
+    bg.querySelector('[data-stap="-1"]').disabled = n === 0;
+    bg.querySelector('[data-stap="1"]').disabled = n === inz.length - 1;
+  };
+  const sluit = () => { document.removeEventListener('keydown', onKey); bg.remove(); document.body.classList.remove('wr-pop-open'); bron?.focus?.(); };
+  const stap = (d) => { const m = n + d; if (m >= 0 && m < inz.length) { n = m; toon(); } };
+  const onKey = (e) => {
+    if (root.lastElementChild !== bg) return;
+    if (e.key === 'Escape') { e.preventDefault(); sluit(); } else if (e.key === 'ArrowRight') stap(1); else if (e.key === 'ArrowLeft') stap(-1);
+  };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) sluit(); });
+  bg.addEventListener('click', (e) => {
+    const s = e.target.closest('[data-stap]'); if (s) { stap(Number(s.dataset.stap)); return; }
+    if (e.target.closest('[data-sluit]')) sluit();
+  });
+  document.body.classList.add('wr-pop-open');
+  toon();
+  bg.querySelector('.wr-pop').focus();
 }

@@ -1353,3 +1353,4 @@ body.wr-pop-open { overflow: hidden; }
   .wr-sectie-hint { display: block; margin: 4px 0 0; }
 }
 .wr-pop:focus { outline: none; }
+.wr-taak-bij { display: block; } .wr-taak-bij .wr-stip { margin-right: 6px; vertical-align: 0; }

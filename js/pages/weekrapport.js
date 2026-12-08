@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261208151625';
+import { esc, num, money, datum } from '../ui.js?v=20261208160933';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -75,7 +75,7 @@ function kolommen(weken, reeksen, { nuWeek } = {}) {
       const x0 = L + i * slot + (slot - bw * reeksen.length - 2 * (reeksen.length - 1)) / 2;
       return `${w === nuWeek ? `<rect x="${L + i * slot + 2}" y="${T}" width="${slot - 4}" height="${H - T - B}" class="wr-nu-band"/>` : ''}
         ${reeksen.map((r, j) => { const v = r.data[i]; if (v == null) return ''; const h = Math.max(v ? 2 : 0, (H - B) - Y(v)); const x = x0 + j * (bw + 2);
-          return `<rect x="${x}" y="${(H - B) - h}" width="${bw}" height="${h}" rx="3" fill="${r.kleur}" data-tip="${esc(`<b>Week van ${kortDatum(w, true)}</b><div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${num(v)}</b></div>${r.extra?.[i] ? `<div>${esc(r.extra[i])}</div>` : ''}`)}"/>${v ? `<text x="${x + bw / 2}" y="${(H - B) - h - 4}" class="wr-as-txt" text-anchor="middle">${num(v)}</text>` : ''}`; }).join('')}
+          return `<rect x="${x}" y="${(H - B) - h}" width="${bw}" height="${h}" rx="3" fill="${r.kleur}" data-tip="${esc(`<b>Week ${kortDatum(w)} t/m ${kortDatum(dag(w, 6), true)}</b><div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${num(v)}</b></div>${r.extra?.[i] ? `<div>${esc(r.extra[i])}</div>` : ''}`)}"/>${v ? `<text x="${x + bw / 2}" y="${(H - B) - h - 4}" class="wr-as-txt" text-anchor="middle">${num(v)}</text>` : ''}`; }).join('')}
         <text x="${L + i * slot + slot / 2}" y="${H - 8}" class="wr-as-txt" text-anchor="middle">${wkLabel(w)}</text>`;
     }).join('')}
   </svg></div>
@@ -102,7 +102,7 @@ function lijnen(weken, reeksen, { fmt = num, nuWeek } = {}) {
         return `<path d="${d}" fill="none" stroke="${r.kleur}" stroke-width="2" stroke-linejoin="round"/>
           ${r.data.map((v, i) => (v == null ? '' : `<circle cx="${X(i)}" cy="${Y(v)}" r="${i === ni ? 4.5 : 3}" fill="${r.kleur}" stroke="#fff" stroke-width="2"/>`)).join('')}`;
       }).join('')}
-      ${weken.map((w, i) => `<rect x="${X(i) - (W - L - R) / Math.max(weken.length - 1, 1) / 2}" y="${T}" width="${(W - L - R) / Math.max(weken.length - 1, 1)}" height="${H - T - B}" fill="transparent" data-tip="${esc(`<b>Week van ${kortDatum(w, true)}</b>` + reeksen.map((r) => `<div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${r.data[i] == null ? '–' : fmt(r.data[i])}</b></div>`).join(''))}" data-x="${X(i) / W}"/>`).join('')}
+      ${weken.map((w, i) => `<rect x="${X(i) - (W - L - R) / Math.max(weken.length - 1, 1) / 2}" y="${T}" width="${(W - L - R) / Math.max(weken.length - 1, 1)}" height="${H - T - B}" fill="transparent" data-tip="${esc(`<b>Week ${kortDatum(w)} t/m ${kortDatum(dag(w, 6), true)}</b>` + reeksen.map((r) => `<div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${r.data[i] == null ? '–' : fmt(r.data[i])}</b></div>`).join(''))}" data-x="${X(i) / W}"/>`).join('')}
     </svg>
     <div class="wr-lijn" hidden></div>
   </div>
@@ -354,6 +354,7 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
       <section class="card"><h2>Bezoek uit NL, BE en DE per kanaal</h2>
         <p class="small muted wr-uitleg">Waar komen de bezoekers vandaan? Laatste ${tien.length} weken. Ga met de muis over de grafiek voor de cijfers.</p>
         ${kanaal}
+        <p class="small muted wr-uitleg">Onder de grafiek staat steeds de maandag waarop een week begint; de laatste week loopt dus t/m ${kortDatum(dag(nu, 6), true)}. De grafiek telt alleen bezoek uit Nederland, België en Duitsland.${D.v(nu, 'organisch_bezoek_alle_landen') ? ` Uit alle landen samen kwamen deze week ${num(D.v(nu, 'organisch_bezoek_alle_landen'))} bezoeken gratis via Google${D.v(vw, 'organisch_bezoek_alle_landen') ? ` (vorige week ${num(D.v(vw, 'organisch_bezoek_alle_landen'))})` : ''}.` : ''}</p>
       </section>
       <section class="card"><h2>Waar ging het advertentiegeld heen</h2>
         <p class="small muted wr-uitleg">Totaal deze week ${eur(totK)} · per campagne, deze week tegenover vorige week.</p>

@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261208145748';
+import { esc, num, money, datum } from '../ui.js?v=20261208151625';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -59,7 +59,7 @@ function sparkline(reeks, fmt) {
     <div class="wr-spark-as small muted"><span>${wkLabel(p[0].x)}</span><span>${p.length} weken</span></div>`;
 }
 
-const aanvrNoot = (x) => (!x ? '' : [x.d.formulier_bezoeken ? `${num(x.d.formulier_bezoeken)} keer het formulier bekeken (${Math.round((x.v / x.d.formulier_bezoeken) * 100)}% verstuurd)` : '', x.d.let_op ? `Let op: ${x.d.let_op}` : ''].filter(Boolean).join(' · '));
+const aanvrNoot = (x) => (!x ? '' : [x.d.formulier_bezoeken ? `${num(x.d.formulier_bezoeken)} bezoekers bekeken het formulier (${Math.round((x.v / x.d.formulier_bezoeken) * 100)}% verstuurde het)` : '', x.d.let_op ? `Let op: ${x.d.let_op}` : ''].filter(Boolean).join(' · '));
 
 // ---------- Kolommen per week (meerdere reeksen naast elkaar) ----------
 function kolommen(weken, reeksen, { nuWeek } = {}) {
@@ -159,7 +159,7 @@ function inzichten(D, nu, vw, extra) {
         waarom: 'Als iemand het formulier test of de bedankpagina ververst, telt dat ook mee. Het echte aantal is waarschijnlijk lager; kijk in de mailbox hoeveel aanvragen er echt binnenkwamen.',
         acties: [{ t: 'Vergelijk met het aantal aanvragen in de mailbox' }] });
     } else if (fb && fb >= 8 && x.v === 0) {
-      add({ soort: 'slecht', prio: 1, titel: `${num(fb)} keer het ${form} bekeken, 0 keer verstuurd`, wat: `Bezoekers openden het ${form}, maar niemand rondde het af.`,
+      add({ soort: 'slecht', prio: 1, titel: `${num(fb)} bezoekers bekeken het ${form}, niemand verstuurde het`, wat: `Bezoekers openden het ${form}, maar niemand rondde het af.`,
         waarom: 'Mogelijke oorzaken: het formulier is te lang of onduidelijk, werkt niet goed op de telefoon, of mensen bellen of appen liever. Eén week met 0 kan ook toeval zijn bij zulke kleine aantallen.',
         acties: [{ t: `Test het ${form} zelf op je telefoon` }, { t: 'Zet een belknop en WhatsApp-knop naast het formulier' }] });
     } else if (p !== null && Math.abs(p) >= 25 && (x.v + (was || 0)) >= 3) {
@@ -339,15 +339,15 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
 
     <h3 class="wr-sectie">Verloop in grafieken</h3>
     ${D.get(nu, 'aanvragen_showroom') ? `<section class="card wr-aanvragen"><h2>Aanvragen via de website</h2>
-      <p class="small muted wr-uitleg">Hoe vaak het showroom- en het reinigingsformulier echt is verstuurd (bezoek aan de bedankpagina). Het reinigingsformulier bestaat sinds 21 november.</p>
+      <p class="small muted wr-uitleg">Hoeveel verschillende mensen per dag het showroom- en het reinigingsformulier echt verstuurden (bezoek aan de bedankpagina). Iemand die test of twee keer verstuurt, telt één keer per dag. Het reinigingsformulier bestaat sinds 21 november.</p>
       <div class="wr-trechters">${[['aanvragen_showroom', 'Showroomafspraak', KL.ads], ['aanvragen_reiniging', 'Reiniging / reparatie', KL.org]].map(([k, n, kl]) => { const x = D.get(nu, k); if (!x) return ''; const fb = x.d.formulier_bezoeken || 0; const pr = fb ? Math.round((x.v / fb) * 100) : 0;
         return `<div class="wr-trechter"><div class="wr-tr-naam"><i style="background:${kl}"></i>${n} <span class="small muted">deze week</span></div>
-          <div class="wr-tr-rij"><span>Formulier bekeken</span><div class="wr-tr-balk"><span style="width:100%;background:${kl};opacity:.35"></span></div><b>${num(fb)}</b></div>
+          <div class="wr-tr-rij"><span>Bekeken</span><div class="wr-tr-balk"><span style="width:100%;background:${kl};opacity:.35"></span></div><b>${num(fb)}</b></div>
           <div class="wr-tr-rij"><span>Verstuurd</span><div class="wr-tr-balk"><span style="width:${fb ? Math.min(100, (x.v / fb) * 100) : 0}%;background:${kl}"></span></div><b>${num(x.v)}</b></div>
           <div class="small muted">${fb ? `${pr}% van de bezoekers aan het formulier verstuurde het` : 'Formulier niet bezocht'}${x.d.let_op ? ` · <span class="wr-let">${esc(x.d.let_op)}</span>` : ''}</div></div>`; }).join('')}</div>
       ${kolommen(tien, [
-        { naam: 'Showroomafspraken', kleur: KL.ads, data: tien.map(m('aanvragen_showroom')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_showroom'); return x?.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} keer formulier bekeken` : ''; }) },
-        { naam: 'Reiniging / reparatie', kleur: KL.org, data: tien.map(m('aanvragen_reiniging')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_reiniging'); return x ? [x.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} keer formulier bekeken` : '', x.d.let_op || ''].filter(Boolean).join(' · ') : ''; }) },
+        { naam: 'Showroomafspraken', kleur: KL.ads, data: tien.map(m('aanvragen_showroom')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_showroom'); return x?.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} bezoekers bekeken het formulier` : ''; }) },
+        { naam: 'Reiniging / reparatie', kleur: KL.org, data: tien.map(m('aanvragen_reiniging')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_reiniging'); return x ? [x.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} bezoekers bekeken het formulier` : '', x.d.let_op || ''].filter(Boolean).join(' · ') : ''; }) },
       ], { nuWeek: nu })}
     </section>` : ''}
     <div class="cols-2 wr-grafieken">

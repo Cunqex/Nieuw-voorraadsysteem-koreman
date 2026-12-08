@@ -1,9 +1,9 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261205160701';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261205160701';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261205160701';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261208132511';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261208132511';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261208132511';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -81,7 +81,11 @@ export async function renderList(c, _p, query) {
     const tc = check(await sb.from('verkoop_betalingen').select('verkooporder_id, bedrag').eq('controleren', true));
     const tcSet = new Set(tc.map((b) => b.verkooporder_id)); rows.forEach((r) => { r._controleren = tcSet.has(r.id); });
     const kop = $('#bank-meld', c); if (kop) kop.innerHTML = tc.length ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>${tc.length} betaling${tc.length === 1 ? '' : 'en'} van het bankafschrift ${tc.length === 1 ? 'is' : 'zijn'} automatisch geboekt</b> (samen ${money(tc.reduce((t, b) => t + Number(b.bedrag), 0))}). Open de paarse orders en kijk na of het klopt.</span></div>` : '';
-    rows.sort((a, b) => (b._controleren ? 1 : 0) - (a._controleren ? 1 : 0));
+    // op volgorde van ordernummer: hoogste nummer bovenaan (concepten zonder nummer eerst, nieuwste eerst)
+    const nrVan = (r) => Number(r.factuurnummer || r.orderbev_nummer || r.offertenummer || 0);
+    rows.sort((a, b) => (b._controleren ? 1 : 0) - (a._controleren ? 1 : 0)
+      || (nrVan(a) ? 0 : 1) * -1 - (nrVan(b) ? 0 : 1) * -1
+      || nrVan(b) - nrVan(a) || b.id - a.id);
     lijstRows = rows; toon = 24;
     await teken();
   };
@@ -255,7 +259,7 @@ export async function renderDetail(c, [id]) {
       <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}<span class="spacer"></span>
       ${!geannuleerd ? '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>' : ''}
       ${!geannuleerd ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
-      ${!so.offertenummer && !so.orderbev_nummer && !so.factuurnummer ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}
+      ${geannuleerd || (!so.offertenummer && !so.orderbev_nummer && !so.factuurnummer) ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}
     </div>
 
     <div class="so-kop">
@@ -491,7 +495,11 @@ export async function renderDetail(c, [id]) {
     check(await sb.from('verkooporders').update({ status: 'geannuleerd' }).eq('id', so.id)); reload();
   });
   $('#del', c)?.addEventListener('click', async () => {
-    if (!await confirmBox('Deze concept-verkooporder verwijderen?', 'Verwijderen')) return;
+    const extra = [betalingen.length ? `${betalingen.length} geboekte betaling(en)` : '', so.factuurnummer ? `factuur ${so.factuurnummer}` : ''].filter(Boolean).join(' en ');
+    const vraag = geannuleerd
+      ? `Deze geannuleerde order definitief verwijderen?${extra ? ` Ook ${extra} verdwijnt daarmee.` : ''} Dit kan niet ongedaan worden gemaakt.`
+      : 'Deze concept-verkooporder verwijderen?';
+    if (!await confirmBox(vraag, 'Verwijderen')) return;
     check(await sb.from('verkooporders').delete().eq('id', so.id)); location.hash = '#/verkoop';
   });
 

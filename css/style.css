@@ -1286,3 +1286,70 @@ a.wr-actie:hover { color: var(--blue-fg); }
 .wr-tr-balk span { display: block; height: 100%; border-radius: 0 4px 4px 0; }
 .wr-let { color: var(--amber-fg); }
 .wr-balk b, .wr-balk em { white-space: nowrap; }
+/* Weekrapport: onderwerpen als kaarten + pop-up, actielijst in kolommen */
+.wr-sectie-hint { font-weight: 400; margin-left: 8px; }
+.wr-kaarten { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 12px; }
+.wr-kaart { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; gap: 8px; background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--navy-200); border-radius: 14px; padding: 14px 16px; min-width: 0; transition: box-shadow .15s, transform .15s; }
+.wr-kaart:hover { box-shadow: var(--shadow-pop); transform: translateY(-2px); }
+.wr-kaart:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.wr-kaart.wr-i-goed { border-top-color: var(--green); }
+.wr-kaart.wr-i-slecht { border-top-color: var(--red); }
+.wr-kaart.wr-i-let { border-top-color: #F59E0B; }
+.wr-kaart-kop { display: flex; align-items: center; justify-content: space-between; }
+.wr-kaart-open { width: 16px; height: 16px; color: var(--navy-300); }
+.wr-kaart:hover .wr-kaart-open { color: var(--blue-fg); }
+.wr-kaart h4 { margin: 0; font-size: 15px; line-height: 1.35; color: var(--navy-900); }
+.wr-kaart-wat { margin: 0; font-size: 13px; color: var(--navy-500); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.wr-kaart-voet { margin-top: auto; padding-top: 8px; border-top: 1px dashed var(--line); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.wr-kaart-aantal { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 600; color: var(--navy-700); margin-right: 2px; }
+.wr-kaart-aantal svg { width: 14px; height: 14px; }
+.wr-kaart-voet .badge { font-size: 11.5px; }
+.wr-actielijst h2 .badge { margin-left: 6px; vertical-align: 2px; }
+.wr-banen { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin-bottom: 12px; }
+.wr-baan { background: var(--grey-bg); border-radius: 12px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.wr-baan-kop { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--navy-800); padding: 2px 4px; }
+.wr-baan-kop svg { width: 16px; height: 16px; color: var(--navy-500); }
+.wr-baan-tel { margin-left: auto; background: #fff; border-radius: 999px; padding: 0 8px; font-size: 12px; color: var(--navy-600); }
+.wr-taak { all: unset; box-sizing: border-box; cursor: pointer; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font-size: 13px; min-width: 0; }
+.wr-taak:hover { border-color: var(--navy-300); box-shadow: var(--shadow-card); }
+.wr-taak:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+.wr-taak-titel { font-weight: 500; color: var(--navy-900); line-height: 1.35; overflow-wrap: anywhere; }
+.wr-taak .badge { font-size: 11.5px; }
+.wr-taak-bij { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--navy-400); max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wr-stip { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--navy-300); display: inline-block; }
+.wr-i-goed .wr-stip { background: var(--green); }
+.wr-i-slecht .wr-stip { background: var(--red); }
+.wr-i-let .wr-stip { background: #F59E0B; }
+.wr-actie-noot { margin: 0; }
+.wr-pop { max-width: 760px; }
+.wr-pop-balk { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px 10px 20px; border-bottom: 1px solid var(--line); }
+.wr-pop-x svg { width: 16px; height: 16px; }
+.wr-pop-kop { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 16px; }
+.wr-pop-kop h3 { margin: 0; font-size: 19px; line-height: 1.3; color: var(--navy-900); }
+.wr-pop-kop.wr-i-goed .wr-i-label { background: var(--green-bg); color: var(--green-fg); }
+.wr-pop-kop.wr-i-slecht .wr-i-label { background: var(--red-bg); color: var(--red-fg); }
+.wr-pop-kop.wr-i-let .wr-i-label { background: var(--amber-bg); color: var(--amber-fg); }
+.wr-pop-blokken { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 18px; }
+.wr-pop-blok { background: var(--grey-bg); border-radius: 12px; padding: 12px 14px; }
+.wr-pop-blok p { margin: 0; line-height: 1.5; }
+.wr-pop .wr-i-sub { display: flex; align-items: center; gap: 6px; }
+.wr-pop .wr-i-sub svg { width: 14px; height: 14px; }
+.wr-pop-actiekop { margin-bottom: 8px; }
+.wr-pop-acties { display: grid; gap: 8px; }
+.wr-pop-actie { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.wr-pop-actie > svg { width: 18px; height: 18px; color: var(--navy-500); }
+.wr-pop-actie-tekst { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; font-weight: 500; color: var(--navy-900); overflow-wrap: anywhere; }
+.wr-pop-actie .btn svg { width: 14px; height: 14px; }
+.wr-pop-nav .spacer { flex: 1; }
+.wr-pop-nav .btn svg { width: 16px; height: 16px; }
+.wr-pop-nav { justify-content: space-between; }
+body.wr-pop-open { overflow: hidden; }
+@media (max-width: 640px) {
+  .wr-pop-bg { padding: 0; align-items: flex-end; }
+  .wr-pop { border-radius: 18px 18px 0 0; max-height: 92vh; display: flex; flex-direction: column; }
+  .wr-pop-body { overflow-y: auto; }
+  .wr-pop-actie { grid-template-columns: 20px minmax(0, 1fr); }
+  .wr-pop-actie .btn { grid-column: 2; justify-self: start; }
+  .wr-sectie-hint { display: block; margin: 4px 0 0; }
+}
+.wr-pop:focus { outline: none; }

@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261208143730';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261208144654';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -648,6 +648,20 @@ export async function renderRapport(c, _p, query = {}) {
   }
   const kies = lijst.find((r) => String(r.id) === String(query.id)) || lijst[0];
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
+  const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
+  if (r?.soort === 'week') {
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261208144654');
+    const [hist, aanb, wijz] = await Promise.all([
+      allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
+      veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
+      veilig(sb.from('marketing_ads_wijzigingen').select('nr, onderwerp, status')),
+    ]);
+    c.innerHTML = `${kop('Marketing · Weekrapport', keuze)}${renderWeekRapport(r, hist, aanb, wijz, markdown)}`;
+    koppelWeekRapport(c.querySelector('.wr'));
+    const s2 = $('#rap-kies', c);
+    if (s2) s2.onchange = () => { location.hash = `#/marketing/rapport?id=${s2.value}`; };
+    return;
+  }
   c.innerHTML = `
     ${kop('Marketing · Rapport', lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '')}
     <article class="card mk-rapport">

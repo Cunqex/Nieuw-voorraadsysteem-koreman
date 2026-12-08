@@ -1,0 +1,353 @@
+// Visueel weekrapport (#/marketing/rapport bij soort 'week').
+// Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
+// Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
+import { esc, num, money, datum } from '../ui.js?v=20261208144654';
+
+// Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
+const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
+
+const dag = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return x.toISOString().slice(0, 10); };
+const kortDatum = (d, jaar) => new Date(d + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', ...(jaar ? { year: 'numeric' } : {}) });
+const wkLabel = (w) => new Date(w + 'T12:00:00').toLocaleDateString('nl-NL', { day: 'numeric', month: 'short' });
+const pct = (nu, was) => (was ? ((nu - was) / Math.abs(was)) * 100 : null);
+const pctTxt = (p) => (p === null || !Number.isFinite(p) ? 'nieuw' : `${p > 0 ? '+' : ''}${p.toFixed(Math.abs(p) < 10 ? 1 : 0).replace('.', ',')}%`);
+const eur = (v) => money(v);
+const eur0 = (v) => '€ ' + num(Math.round(v));
+
+// ---------- Cijfers per week ----------
+function bouwData(hist) {
+  const wk = new Map();
+  hist.forEach((h) => {
+    const w = String(h.week).slice(0, 10);
+    if (!wk.has(w)) wk.set(w, {});
+    wk.get(w)[h.metriek] = { v: Number(h.waarde), d: h.detail || {} };
+  });
+  const weken = [...wk.keys()].sort();
+  const get = (w, m) => wk.get(w)?.[m];
+  const v = (w, m) => (get(w, m) ? get(w, m).v : null);
+  const betrok = (w) => { const x = get(w, 'advertentiebezoek_nl_be_de'); return x && x.v ? (x.d.betrokken_sessies / x.v) * 100 : null; };
+  const cpc = (w) => { const k = v(w, 'kosten'), c = v(w, 'klikken'); return k != null && c ? k / c : null; };
+  return { weken, get, v, betrok, cpc };
+}
+
+// ---------- KPI-tegels ----------
+// richting: 1 = hoger is beter, -1 = lager is beter, 0 = neutraal
+function tegel({ titel, icoon, nu, was, gem, fmt = num, richting = 1, reeks = [], noot = '', grijs = false }) {
+  const p = pct(nu, was);
+  let toon = 'neutraal';
+  if (!grijs && p !== null && Math.abs(p) >= 3 && richting) toon = (p > 0) === (richting > 0) ? 'goed' : 'slecht';
+  const pijl = p === null ? '' : p > 0 ? '▲' : p < 0 ? '▼' : '■';
+  const gemP = gem ? pct(nu, gem) : null;
+  return `<div class="wr-tegel wr-${grijs ? 'grijs' : toon}">
+    <div class="wr-t-kop"><i data-lucide="${icoon}"></i><span>${esc(titel)}</span></div>
+    <div class="wr-t-waarde">${nu == null ? '–' : fmt(nu)}</div>
+    ${grijs ? `<div class="wr-t-delta wr-d-grijs">${esc(noot)}</div>` : `<div class="wr-t-delta"><span class="wr-pijl">${pijl}</span> ${pctTxt(p)} <span class="muted">t.o.v. vorige week (${was == null ? '–' : fmt(was)})</span></div>`}
+    ${!grijs && gemP !== null ? `<div class="wr-t-gem small muted">${pctTxt(gemP)} t.o.v. gemiddelde van 4 weken</div>` : ''}
+    ${reeks.length > 1 ? sparkline(reeks, fmt) : ''}
+    ${!grijs && noot ? `<div class="wr-t-noot small">${esc(noot)}</div>` : ''}
+  </div>`;
+}
+function sparkline(reeks, fmt) {
+  const p = reeks.filter((x) => x.y != null);
+  if (p.length < 2) return '';
+  const W = 160, H = 34, ys = p.map((x) => x.y);
+  let lo = Math.min(...ys), hi = Math.max(...ys); if (lo === hi) { lo -= 1; hi += 1; }
+  const X = (i) => 2 + (i * (W - 4)) / (p.length - 1), Y = (y) => 3 + (1 - (y - lo) / (hi - lo)) * (H - 6);
+  const d = p.map((q, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(q.y).toFixed(1)}`).join(' ');
+  const l = p.length - 1;
+  return `<svg class="wr-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" vector-effect="non-scaling-stroke"/><circle cx="${X(l)}" cy="${Y(p[l].y)}" r="2.5"/></svg>
+    <div class="wr-spark-as small muted"><span>${wkLabel(p[0].x)}</span><span>${p.length} weken</span></div>`;
+}
+
+// ---------- Lijngrafiek met meerdere reeksen, hover per week ----------
+function lijnen(weken, reeksen, { fmt = num, nuWeek } = {}) {
+  const W = 760, H = 240, L = 46, R = 14, T = 14, B = 28;
+  const alle = reeksen.flatMap((r) => r.data).filter((v) => v != null);
+  if (!alle.length) return '<p class="muted">Nog geen cijfers.</p>';
+  const hi = Math.max(...alle) * 1.1 || 1;
+  const X = (i) => L + (weken.length === 1 ? (W - L - R) / 2 : (i * (W - L - R)) / (weken.length - 1));
+  const Y = (v) => T + (1 - v / hi) * (H - T - B);
+  const stappen = 4, ticks = [...Array(stappen + 1)].map((_, i) => (hi / stappen) * i);
+  const ni = weken.indexOf(nuWeek);
+  return `<div class="wr-grafiek" data-hover>
+    <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Verloop per week">
+      ${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" class="wr-grid"/><text x="${L - 8}" y="${Y(t) + 4}" class="wr-as-txt" text-anchor="end">${num(Math.round(t))}</text>`).join('')}
+      ${ni >= 0 ? `<rect x="${X(ni) - 14}" y="${T}" width="28" height="${H - T - B}" class="wr-nu-band"/>` : ''}
+      ${weken.map((w, i) => (i % Math.ceil(weken.length / 8) === 0 || i === weken.length - 1 ? `<text x="${X(i)}" y="${H - 8}" class="wr-as-txt" text-anchor="middle">${wkLabel(w)}</text>` : '')).join('')}
+      ${reeksen.map((r) => {
+        const d = r.data.map((v, i) => (v == null ? null : `${X(i).toFixed(1)},${Y(v).toFixed(1)}`)).filter(Boolean).map((p, i) => (i ? 'L' : 'M') + p).join(' ');
+        return `<path d="${d}" fill="none" stroke="${r.kleur}" stroke-width="2" stroke-linejoin="round"/>
+          ${r.data.map((v, i) => (v == null ? '' : `<circle cx="${X(i)}" cy="${Y(v)}" r="${i === ni ? 4.5 : 3}" fill="${r.kleur}" stroke="#fff" stroke-width="2"/>`)).join('')}`;
+      }).join('')}
+      ${weken.map((w, i) => `<rect x="${X(i) - (W - L - R) / Math.max(weken.length - 1, 1) / 2}" y="${T}" width="${(W - L - R) / Math.max(weken.length - 1, 1)}" height="${H - T - B}" fill="transparent" data-tip="${esc(`<b>Week van ${kortDatum(w, true)}</b>` + reeksen.map((r) => `<div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${r.data[i] == null ? '–' : fmt(r.data[i])}</b></div>`).join(''))}" data-x="${X(i) / W}"/>`).join('')}
+    </svg>
+    <div class="wr-lijn" hidden></div>
+  </div>
+  <div class="wr-legenda">${reeksen.map((r) => `<span><i style="background:${r.kleur}"></i>${esc(r.naam)}</span>`).join('')}<span class="muted">· lichte band = deze week</span></div>`;
+}
+
+// ---------- Horizontale balken: deze week tegenover vorige week ----------
+function balkenNuVorig(rijen, { fmt = eur0 } = {}) {
+  const max = Math.max(1, ...rijen.flatMap((r) => [r.nu || 0, r.was || 0]));
+  return `<div class="wr-balken">${rijen.map((r) => {
+    const p = pct(r.nu, r.was);
+    const cls = r.richting && p !== null && Math.abs(p) >= 5 ? ((p > 0) === (r.richting > 0) ? 'goed' : 'slecht') : 'neutraal';
+    return `<div class="wr-balk-rij">
+      <div class="wr-balk-naam">${esc(r.naam)}${r.sub ? `<div class="small muted">${esc(r.sub)}</div>` : ''}</div>
+      <div class="wr-balk-paar">
+        <div class="wr-balk" data-tip="${esc(`<b>${esc(r.naam)}</b><div>Deze week: <b>${fmt(r.nu || 0)}</b></div><div>Vorige week: <b>${fmt(r.was || 0)}</b></div>`)}"><span style="width:${((r.nu || 0) / max) * 78}%;background:${r.kleur || KL.nu}"></span><b>${fmt(r.nu || 0)}</b></div>
+        <div class="wr-balk wr-balk-vorig"><span style="width:${((r.was || 0) / max) * 78}%;background:${r.kleurVorig || KL.vorig}"></span><em>${fmt(r.was || 0)}</em></div>
+      </div>
+      <div class="wr-balk-delta wr-${cls}">${p === null ? 'nieuw' : `${p > 0 ? '▲' : p < 0 ? '▼' : '■'} ${pctTxt(p)}`}</div>
+    </div>`;
+  }).join('')}</div>
+  <div class="wr-legenda"><span><i style="background:${KL.nu}"></i>Deze week</span><span><i style="background:${KL.vorig}"></i>Vorige week</span></div>`;
+}
+
+// ---------- Inzichten: wat veranderde, waarom, wat te doen ----------
+function inzichten(D, nu, vw, extra) {
+  const uit = [];
+  const v = (m, w = nu) => D.v(w, m);
+  const det = (m, w = nu) => D.get(w, m)?.d || {};
+  const add = (o) => uit.push(o);
+
+  // Meting van afspraken
+  const afsp = D.get(nu, 'afspraken');
+  if (afsp && !afsp.v) {
+    const ov = afsp.d.overige_conversies || {};
+    const signalen = Object.entries(ov).filter(([, x]) => Number(x) > 0).map(([k, x]) => `${num(x)}× ${k}`).join(', ');
+    add({ soort: 'slecht', prio: 0, titel: 'Showroomafspraken worden niet gemeten',
+      wat: `Google Ads telde deze week 0 echte showroomafspraken${signalen ? `, terwijl er wel signalen waren: ${signalen}` : ''}.`,
+      waarom: 'Sinds de overstap naar Shopify (juli 2026) komen de formulieren niet meer als conversie binnen. 0 betekent dus "niet gemeten", niet "geen afspraken". Daardoor stuurt Google de advertenties nu blind.',
+      acties: [{ a: 1 }, { a: 31 }, { w: '16' }] });
+  }
+
+  // Klikken en betrokkenheid
+  const kl = v('klikken'), klW = v('klikken', vw), be = D.betrok(nu), beW = D.betrok(vw);
+  const pKl = pct(kl, klW), dBe = be != null && beW != null ? be - beW : null;
+  if (pKl !== null && pKl >= 15 && dBe !== null && dBe <= -5) {
+    const yt = det('klikken').pmax_youtube_klikken;
+    add({ soort: 'let', prio: 1, titel: `Meer klikken (${pctTxt(pKl)}), maar minder betrokken bezoekers (${Math.round(be)}% was ${Math.round(beW)}%)`,
+      wat: `Er kwamen ${num(kl - klW)} klikken bij, terwijl het geld bijna gelijk bleef. Van het advertentiebezoek uit NL/BE/DE bleef een kleiner deel echt op de site.`,
+      waarom: yt ? `${num(yt)} van de ${num(kl)} klikken (${Math.round((yt / kl) * 100)}%) kwamen via Performance Max op YouTube. Dat zijn goedkope klikken van mensen die vaak per ongeluk of uit nieuwsgierigheid klikken en snel weer weg zijn.` : 'Waarschijnlijk meer goedkope klikken uit brede campagnes (Performance Max/YouTube) die minder gericht zijn.',
+      acties: [{ a: 2 }, { w: '11' }] });
+  } else if (pKl !== null && Math.abs(pKl) >= 15) {
+    add({ soort: pKl > 0 ? 'goed' : 'let', prio: 3, titel: `Klikken op advertenties ${pctTxt(pKl)}`,
+      wat: `${num(kl)} klikken, vorige week ${num(klW)}.`,
+      waarom: pKl > 0 ? 'Meer mensen zagen en klikten op de advertenties.' : 'Minder vertoningen of een lager bod; controleer of een campagne is gepauzeerd of het budget op is.',
+      acties: [{ link: '#/marketing/oordeel', t: 'Bekijk Oordeel Google Ads' }] });
+  }
+
+  // Kosten per campagne
+  const pc = det('kosten').per_campagne || {}, pcW = det('kosten', vw).per_campagne || {};
+  const camp = Object.keys({ ...pc, ...pcW }).map((k) => ({ k, nu: Number(pc[k] || 0), was: Number(pcW[k] || 0) })).map((x) => ({ ...x, d: x.nu - x.was }));
+  const grootste = [...camp].sort((a, b) => Math.abs(b.d) - Math.abs(a.d))[0];
+  if (grootste && Math.abs(grootste.d) >= 10) {
+    const p = pct(grootste.nu, grootste.was);
+    add({ soort: 'neutraal', prio: 4, titel: `${grootste.k}: ${grootste.d > 0 ? 'meer' : 'minder'} uitgegeven (${pctTxt(p)})`,
+      wat: `${eur(grootste.nu)} deze week tegen ${eur(grootste.was)} vorige week (${grootste.d > 0 ? '+' : '−'}${eur(Math.abs(grootste.d))}).`,
+      waarom: grootste.d < 0 ? 'Zoekwoorden zijn gepauzeerd of uitgesloten, of er werd minder gezocht. Bij Branding betekent minder kosten vaak dat er minder op de naam Koreman is gezocht.' : 'Meer vertoningen of duurdere klikken. Kijk of de extra kosten ook extra afspraken of verkopen opleveren.',
+      acties: [{ link: '#/marketing/oordeel', t: 'Bekijk de wijzigingen in Google Ads' }] });
+  }
+
+  // Gratis Google-bezoek
+  const og = v('organisch_bezoek_nl_be_de'), ogW = v('organisch_bezoek_nl_be_de', vw), pOg = pct(og, ogW);
+  if (pOg !== null && Math.abs(pOg) >= 8) {
+    add({ soort: pOg > 0 ? 'goed' : 'slecht', prio: 2, titel: `Gratis bezoek via Google (NL/BE/DE) ${pctTxt(pOg)}`,
+      wat: `${num(og)} bezoeken, vorige week ${num(ogW)}.${det('organisch_bezoek_nl_be_de', vw).omzet ? ` Vorige week leverde dit kanaal ${eur0(det('organisch_bezoek_nl_be_de', vw).omzet)} op, deze week ${eur0(det('organisch_bezoek_nl_be_de').omzet || 0)}.` : ''}`,
+      waarom: pOg < 0 ? 'Mogelijke oorzaken: minder zoekvraag in december (feestdagen), of pagina\'s die in Google zijn gezakt. Eén week zegt weinig; let op als het twee weken achter elkaar daalt.' : 'Pagina\'s worden beter gevonden of er werd meer gezocht op tapijt- en reinigingsonderwerpen.',
+      acties: pOg < 0 ? [{ link: '#/marketing/zoekwoorden', t: 'Controleer de posities bij Zoekwoorden' }, { link: '#/marketing/aanbevelingen', t: 'Pak een SEO-aanbeveling op' }] : [{ link: '#/marketing/zoekwoorden', t: 'Bekijk welke zoekwoorden stegen' }] });
+  }
+
+  // Direct bezoek
+  const di = v('direct_bezoek_nl_be_de'), diW = v('direct_bezoek_nl_be_de', vw), pDi = pct(di, diW);
+  if (pDi !== null && Math.abs(pDi) >= 10) {
+    add({ soort: pDi > 0 ? 'goed' : 'neutraal', prio: 5, titel: `Direct bezoek (adres zelf ingetypt) ${pctTxt(pDi)}`,
+      wat: `${num(di)} bezoeken, vorige week ${num(diW)}.`,
+      waarom: pDi > 0 ? 'Meer mensen kennen de naam en gaan rechtstreeks naar de site, bijvoorbeeld na een beurs, drukwerk, een bezoek aan de showroom of een aanbeveling.' : 'Minder terugkerende bezoekers of minder naamsbekendheidsmomenten deze week.',
+      acties: [] });
+  }
+
+  // Webshop
+  const wo = v('webshop_omzet'), woW = v('webshop_omzet', vw), wa = v('webshop_aankopen'), waW = v('webshop_aankopen', vw), pWo = pct(wo, woW);
+  if (pWo !== null && Math.abs(pWo) >= 20) {
+    const gem4 = D.weken.filter((w) => w <= nu).slice(-4).map((w) => D.v(w, 'webshop_omzet') || 0);
+    add({ soort: pWo > 0 ? 'goed' : 'let', prio: 3, titel: `Webshopomzet ${pctTxt(pWo)}`,
+      wat: `${num(wa)} aankopen voor ${eur0(wo)}, vorige week ${num(waW)} voor ${eur0(woW)}. Gemiddeld de laatste 4 weken: ${eur0(gem4.reduce((s, x) => s + x, 0) / gem4.length)} per week.`,
+      waarom: 'De webshop heeft weinig aankopen per week. Eén groot tapijt meer of minder maakt al een groot verschil, dus kijk vooral naar het gemiddelde over meerdere weken.',
+      acties: [] });
+  }
+
+  // Botverkeer uit de VS
+  const vs = D.get(nu, 'actieve_gebruikers_vs');
+  if (vs && vs.v > 200 && vs.d.gem_duur_sec != null && vs.d.gem_duur_sec < 5) {
+    add({ soort: 'let', prio: 6, titel: `${num(vs.v)} "bezoekers" uit de VS blijven gemiddeld ${String(vs.d.gem_duur_sec).replace('.', ',')} seconde`,
+      wat: `Ze tellen mee in het totaal van ${num(v('actieve_gebruikers_totaal'))} gebruikers.`,
+      waarom: 'Zo kort bezoek is vrijwel zeker automatisch verkeer (bots). Daarom kijkt dit rapport alleen naar Nederland, België en Duitsland.',
+      acties: [{ t: 'Laat in Google Analytics een filter op botverkeer zetten (Warketeer)' }] });
+  }
+
+  extra.forEach((x) => add(x));
+  return uit.sort((a, b) => a.prio - b.prio);
+}
+
+function actieHtml(x, ctx) {
+  if (x.a) {
+    const a = ctx.aanb.get(x.a);
+    if (!a) return '';
+    return `<a class="wr-actie" href="#/marketing/aanbevelingen"><span class="badge ${a.status === 'uitgevoerd' ? 'green' : a.status === 'open' ? 'orange' : 'blue'}">Aanbeveling ${x.a} · ${esc(a.status)}</span> ${esc(a.titel)}</a>`;
+  }
+  if (x.w) {
+    const w = ctx.wijz.get(String(x.w));
+    if (!w) return '';
+    return `<a class="wr-actie" href="#/marketing/oordeel"><span class="badge ${/uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue'}">Ads-wijziging ${esc(w.nr)} · ${esc(w.status)}</span> ${esc(w.onderwerp)}</a>`;
+  }
+  if (x.link) return `<a class="wr-actie" href="${x.link}"><i data-lucide="arrow-right"></i> ${esc(x.t)}</a>`;
+  return `<span class="wr-actie"><i data-lucide="check-square"></i> ${esc(x.t)}</span>`;
+}
+
+// Tekstsecties uit de markdown halen (## Kop)
+function sectie(md, kop) {
+  const m = String(md || '').split(/\n(?=## )/).find((s) => s.replace(/^## /, '').toLowerCase().startsWith(kop.toLowerCase()));
+  return m ? m.replace(/^## [^\n]*\n?/, '').trim() : '';
+}
+
+// =====================================================================
+export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
+  const D = bouwData(hist);
+  const tot = String(r.aangemaakt_op).slice(0, 10);
+  const nu = [...D.weken].reverse().find((w) => dag(w, 6) < tot) || D.weken[D.weken.length - 1];
+  if (!nu) return `<article class="card mk-rapport">${markdown(r.inhoud_md)}</article>`;
+  const vw = dag(nu, -7);
+  const tot4 = D.weken.filter((w) => w < nu).slice(-4);
+  const gem4 = (f) => { const xs = tot4.map(f).filter((x) => x != null); return xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null; };
+  const reeks = (f) => D.weken.filter((w) => w <= nu).slice(-10).map((w) => ({ x: w, y: f(w) }));
+  const m = (k) => (w) => D.v(w, k);
+  const ctx = { aanb: new Map(aanbLijst.map((a) => [a.id, a])), wijz: new Map(wijzLijst.map((w) => [String(w.nr), w])) };
+
+  const afsp = D.get(nu, 'afspraken');
+  const kpis = [
+    tegel({ titel: 'Google Ads-kosten', icoon: 'wallet', nu: D.v(nu, 'kosten'), was: D.v(vw, 'kosten'), gem: gem4(m('kosten')), fmt: eur, richting: 0, reeks: reeks(m('kosten')) }),
+    tegel({ titel: 'Klikken op advertenties', icoon: 'mouse-pointer-click', nu: D.v(nu, 'klikken'), was: D.v(vw, 'klikken'), gem: gem4(m('klikken')), richting: 1, reeks: reeks(m('klikken')) }),
+    tegel({ titel: 'Kosten per klik', icoon: 'coins', nu: D.cpc(nu), was: D.cpc(vw), gem: gem4(D.cpc), fmt: eur, richting: -1, reeks: reeks(D.cpc), noot: D.betrok(nu) < D.betrok(vw) - 5 ? 'Goedkoper, maar de bezoekers zijn minder betrokken' : '' }),
+    tegel({ titel: 'Afspraken via Google Ads', icoon: 'calendar-check', nu: afsp?.v ?? null, grijs: !!(afsp && !afsp.v), noot: 'Niet gemeten: de formuliermeting is kapot' }),
+    tegel({ titel: 'Advertentiebezoek NL/BE/DE', icoon: 'megaphone', nu: D.v(nu, 'advertentiebezoek_nl_be_de'), was: D.v(vw, 'advertentiebezoek_nl_be_de'), gem: gem4(m('advertentiebezoek_nl_be_de')), richting: 1, reeks: reeks(m('advertentiebezoek_nl_be_de')) }),
+    tegel({ titel: 'Betrokken advertentiebezoek', icoon: 'eye', nu: D.betrok(nu), was: D.betrok(vw), gem: gem4(D.betrok), fmt: (x) => `${Math.round(x)}%`, richting: 1, reeks: reeks(D.betrok), noot: 'Deel van de bezoekers dat langer dan 10 seconden blijft of verder klikt' }),
+    tegel({ titel: 'Gratis Google-bezoek NL/BE/DE', icoon: 'search', nu: D.v(nu, 'organisch_bezoek_nl_be_de'), was: D.v(vw, 'organisch_bezoek_nl_be_de'), gem: gem4(m('organisch_bezoek_nl_be_de')), richting: 1, reeks: reeks(m('organisch_bezoek_nl_be_de')) }),
+    tegel({ titel: 'Webshopomzet', icoon: 'shopping-bag', nu: D.v(nu, 'webshop_omzet'), was: D.v(vw, 'webshop_omzet'), gem: gem4(m('webshop_omzet')), fmt: eur0, richting: 1, reeks: reeks(m('webshop_omzet')), noot: `${num(D.v(nu, 'webshop_aankopen') || 0)} aankopen (vorige week ${num(D.v(vw, 'webshop_aankopen') || 0)})` }),
+  ];
+
+  // Grafiek: bezoek per kanaal
+  const tien = D.weken.filter((w) => w <= nu).slice(-10);
+  const kanaal = lijnen(tien, [
+    { naam: 'Advertenties', kleur: KL.ads, data: tien.map(m('advertentiebezoek_nl_be_de')) },
+    { naam: 'Gratis via Google', kleur: KL.org, data: tien.map(m('organisch_bezoek_nl_be_de')) },
+    { naam: 'Direct (adres ingetypt)', kleur: KL.dir, data: tien.map(m('direct_bezoek_nl_be_de')) },
+  ], { nuWeek: nu });
+
+  // Kosten per campagne
+  const pc = D.get(nu, 'kosten')?.d.per_campagne || {}, pcW = D.get(vw, 'kosten')?.d.per_campagne || {};
+  const ytK = D.get(nu, 'klikken')?.d.pmax_youtube_klikken;
+  const campRijen = Object.keys({ ...pc, ...pcW }).map((k) => ({ naam: k, nu: Number(pc[k] || 0), was: Number(pcW[k] || 0), richting: 0,
+    sub: k === 'Performance Max' && ytK ? `${num(ytK)} klikken via YouTube` : '' })).sort((a, b) => b.nu - a.nu);
+  const totK = campRijen.reduce((s, x) => s + x.nu, 0);
+
+  // Landen
+  const land = [['nl', 'Nederland'], ['be', 'België'], ['de', 'Duitsland'], ['vs', 'Verenigde Staten']].map(([k, n]) => {
+    const x = D.get(nu, 'actieve_gebruikers_' + k);
+    const bot = k === 'vs';
+    return { naam: n, nu: x?.v || 0, was: D.v(vw, 'actieve_gebruikers_' + k) || 0, richting: bot ? 0 : 1,
+      sub: x?.d.gem_duur_sec != null ? `gem. ${String(Math.round(x.d.gem_duur_sec * 10) / 10).replace('.', ',')} sec per bezoek${bot ? ' · grotendeels bots' : ''}` : (bot ? 'grotendeels bots' : ''),
+      kleur: bot ? KL.vs : KL.nu, kleurVorig: bot ? '#e3e5ef' : KL.vorig };
+  });
+
+  const inz = inzichten(D, nu, vw, []);
+  const acties = [];
+  const gezien = new Set();
+  inz.forEach((i) => i.acties.forEach((a) => { const k = JSON.stringify(a); if (!gezien.has(k)) { gezien.add(k); acties.push({ ...a, bij: i.titel }); } }));
+  const samenv = sectie(r.inhoud_md, 'Samenvatting');
+  const ontbrak = sectie(r.inhoud_md, 'Wat ontbrak');
+  const goed = inz.filter((i) => i.soort === 'goed').length, slecht = inz.filter((i) => i.soort === 'slecht' || i.soort === 'let').length;
+  const IC = { goed: 'trending-up', slecht: 'trending-down', let: 'alert-triangle', neutraal: 'info' };
+  const LB = { goed: 'Beter', slecht: 'Slechter', let: 'Let op', neutraal: 'Verschuiving' };
+
+  return `
+  <div class="wr">
+    <section class="card wr-kop">
+      <div class="wr-kop-tekst">
+        <div class="small muted">Weekrapport marketing</div>
+        <h2 class="wr-titel">Week van ${kortDatum(nu)} t/m ${kortDatum(dag(nu, 6), true)}</h2>
+        <div class="small muted">Vergeleken met ${kortDatum(vw)} t/m ${kortDatum(dag(vw, 6))} · cijfers uit Google Ads en Google Analytics</div>
+      </div>
+      <div class="wr-score"><span class="wr-score-goed"><i data-lucide="trending-up"></i> ${goed} beter</span><span class="wr-score-slecht"><i data-lucide="alert-triangle"></i> ${slecht} aandachtspunt${slecht === 1 ? '' : 'en'}</span></div>
+      ${samenv ? `<div class="wr-samenvatting"><i data-lucide="sparkles"></i><div>${markdown(samenv)}</div></div>` : ''}
+    </section>
+
+    <h3 class="wr-sectie">In één oogopslag</h3>
+    <div class="wr-tegels">${kpis.join('')}</div>
+
+    <h3 class="wr-sectie">Verloop in grafieken</h3>
+    <div class="cols-2 wr-grafieken">
+      <section class="card"><h2>Bezoek uit NL, BE en DE per kanaal</h2>
+        <p class="small muted wr-uitleg">Waar komen de bezoekers vandaan? Laatste ${tien.length} weken. Ga met de muis over de grafiek voor de cijfers.</p>
+        ${kanaal}
+      </section>
+      <section class="card"><h2>Waar ging het advertentiegeld heen</h2>
+        <p class="small muted wr-uitleg">Totaal deze week ${eur(totK)} · per campagne, deze week tegenover vorige week.</p>
+        ${balkenNuVorig(campRijen, { fmt: eur })}
+      </section>
+    </div>
+    <div class="cols-2 wr-grafieken">
+      <section class="card"><h2>Bezoekers per land</h2>
+        <p class="small muted wr-uitleg">Actieve gebruikers. De VS staat grijs: dat is grotendeels automatisch verkeer en telt niet mee in de conclusies.</p>
+        ${balkenNuVorig(land, { fmt: num })}
+      </section>
+      <section class="card"><h2>Kwaliteit van het advertentiebezoek</h2>
+        <p class="small muted wr-uitleg">Welk deel van de bezoekers via advertenties blijft echt kijken. Hoger is beter.</p>
+        ${lijnen(tien, [{ naam: 'Betrokken advertentiebezoek (%)', kleur: KL.ads, data: tien.map((w) => (D.betrok(w) == null ? null : Math.round(D.betrok(w)))) }], { nuWeek: nu, fmt: (x) => `${x}%` })}
+      </section>
+    </div>
+
+    <h3 class="wr-sectie">Wat veranderde, waarom, en wat je kunt doen</h3>
+    <div class="wr-inzichten">${inz.length ? inz.map((i) => `
+      <div class="card wr-inzicht wr-i-${i.soort}">
+        <div class="wr-i-kop"><span class="wr-i-label"><i data-lucide="${IC[i.soort]}"></i> ${LB[i.soort]}</span><h4>${esc(i.titel)}</h4></div>
+        <div class="wr-i-body">
+          <div><div class="wr-i-sub">Wat zie je</div><p>${esc(i.wat)}</p></div>
+          <div><div class="wr-i-sub">Waarschijnlijke oorzaak</div><p>${esc(i.waarom)}</p></div>
+          ${i.acties.length ? `<div><div class="wr-i-sub">Wat kun je doen</div><div class="wr-acties">${i.acties.map((a) => actieHtml(a, ctx)).join('')}</div></div>` : ''}
+        </div>
+      </div>`).join('') : '<div class="card"><p class="muted">Geen grote veranderingen deze week (alles binnen een paar procent).</p></div>'}
+    </div>
+
+    <section class="card wr-actielijst"><h2><i data-lucide="list-checks"></i> Actielijst voor deze week</h2>
+      ${acties.length ? `<ol>${acties.map((a) => { const h = actieHtml(a, ctx); return h ? `<li>${h}<div class="small muted">Waarom: ${esc(a.bij)}</div></li>` : ''; }).join('')}</ol>` : '<p class="muted">Geen acties nodig.</p>'}
+      <p class="small muted">Open aanbevelingen keur je goed of af bij <a href="#/marketing/aanbevelingen">Aanbevelingen</a>; Google Ads-wijzigingen staan bij <a href="#/marketing/oordeel">Oordeel Google Ads</a>.</p>
+    </section>
+
+    ${ontbrak ? `<section class="card wr-ontbrak"><h2><i data-lucide="circle-help"></i> Wat ontbrak deze week</h2>${markdown(ontbrak)}</section>` : ''}
+
+    <details class="card wr-tekst"><summary>Volledige tekst van het rapport</summary>${markdown(r.inhoud_md)}</details>
+    <div class="wr-tip" hidden></div>
+  </div>`;
+}
+
+// Hover-tooltips en crosshair
+export function koppelWeekRapport(el) {
+  const tip = el.querySelector('.wr-tip');
+  if (!tip) return;
+  el.addEventListener('mousemove', (e) => {
+    const t = e.target.closest('[data-tip]');
+    const g = e.target.closest('[data-hover]');
+    el.querySelectorAll('.wr-lijn').forEach((l) => { if (!g || !g.contains(l)) l.hidden = true; });
+    if (!t) { tip.hidden = true; return; }
+    tip.innerHTML = t.dataset.tip; tip.hidden = false;
+    const r = tip.getBoundingClientRect();
+    let x = e.clientX + 14, y = e.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = e.clientX - r.width - 14;
+    if (y + r.height > innerHeight - 8) y = e.clientY - r.height - 14;
+    tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    if (g && t.dataset.x) { const l = g.querySelector('.wr-lijn'); l.hidden = false; l.style.left = (Number(t.dataset.x) * 100) + '%'; }
+  });
+  el.addEventListener('mouseleave', () => { tip.hidden = true; el.querySelectorAll('.wr-lijn').forEach((l) => { l.hidden = true; }); });
+}

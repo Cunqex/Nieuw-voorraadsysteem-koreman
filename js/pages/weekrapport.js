@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261208152620';
+import { esc, num, money, datum } from '../ui.js?v=20261208154323';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -205,7 +205,7 @@ function inzichten(D, nu, vw, extra) {
   const og = v('organisch_bezoek_nl_be_de'), ogW = v('organisch_bezoek_nl_be_de', vw), pOg = pct(og, ogW);
   if (pOg !== null && Math.abs(pOg) >= 8) {
     add({ soort: pOg > 0 ? 'goed' : 'slecht', prio: 2, titel: `Gratis bezoek via Google (NL/BE/DE) ${pctTxt(pOg)}`,
-      wat: `${num(og)} bezoeken, vorige week ${num(ogW)}.${det('organisch_bezoek_nl_be_de', vw).omzet ? ` Vorige week leverde dit kanaal ${eur0(det('organisch_bezoek_nl_be_de', vw).omzet)} op, deze week ${eur0(det('organisch_bezoek_nl_be_de').omzet || 0)}.` : ''}`,
+      wat: `${num(og)} bezoeken, vorige week ${num(ogW)}.`,
       waarom: pOg < 0 ? 'Mogelijke oorzaken: minder zoekvraag in december (feestdagen), of pagina\'s die in Google zijn gezakt. Eén week zegt weinig; let op als het twee weken achter elkaar daalt.' : 'Pagina\'s worden beter gevonden of er werd meer gezocht op tapijt- en reinigingsonderwerpen.',
       acties: pOg < 0 ? [{ link: '#/marketing/zoekwoorden', t: 'Controleer de posities bij Zoekwoorden' }, { link: '#/marketing/aanbevelingen', t: 'Pak een SEO-aanbeveling op' }] : [{ link: '#/marketing/zoekwoorden', t: 'Bekijk welke zoekwoorden stegen' }] });
   }
@@ -216,16 +216,6 @@ function inzichten(D, nu, vw, extra) {
     add({ soort: pDi > 0 ? 'goed' : 'neutraal', prio: 5, titel: `Direct bezoek (adres zelf ingetypt) ${pctTxt(pDi)}`,
       wat: `${num(di)} bezoeken, vorige week ${num(diW)}.`,
       waarom: pDi > 0 ? 'Meer mensen kennen de naam en gaan rechtstreeks naar de site, bijvoorbeeld na een beurs, drukwerk, een bezoek aan de showroom of een aanbeveling.' : 'Minder terugkerende bezoekers of minder naamsbekendheidsmomenten deze week.',
-      acties: [] });
-  }
-
-  // Webshop
-  const wo = v('webshop_omzet'), woW = v('webshop_omzet', vw), wa = v('webshop_aankopen'), waW = v('webshop_aankopen', vw), pWo = pct(wo, woW);
-  if (pWo !== null && Math.abs(pWo) >= 20) {
-    const gem4 = D.weken.filter((w) => w <= nu).slice(-4).map((w) => D.v(w, 'webshop_omzet') || 0);
-    add({ soort: pWo > 0 ? 'goed' : 'let', prio: 3, titel: `Webshopomzet ${pctTxt(pWo)}`,
-      wat: `${num(wa)} aankopen voor ${eur0(wo)}, vorige week ${num(waW)} voor ${eur0(woW)}. Gemiddeld de laatste 4 weken: ${eur0(gem4.reduce((s, x) => s + x, 0) / gem4.length)} per week.`,
-      waarom: 'De webshop heeft weinig aankopen per week. Eén groot tapijt meer of minder maakt al een groot verschil, dus kijk vooral naar het gemiddelde over meerdere weken.',
       acties: [] });
   }
 
@@ -335,7 +325,6 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
     tegel({ titel: 'Advertentiebezoek NL/BE/DE', icoon: 'megaphone', nu: D.v(nu, 'advertentiebezoek_nl_be_de'), was: D.v(vw, 'advertentiebezoek_nl_be_de'), gem: gem4(m('advertentiebezoek_nl_be_de')), richting: 1, reeks: reeks(m('advertentiebezoek_nl_be_de')) }),
     tegel({ titel: 'Betrokken advertentiebezoek', icoon: 'eye', nu: D.betrok(nu), was: D.betrok(vw), gem: gem4(D.betrok), fmt: (x) => `${Math.round(x)}%`, richting: 1, reeks: reeks(D.betrok), noot: 'Deel van de bezoekers dat langer dan 10 seconden blijft of verder klikt' }),
     tegel({ titel: 'Gratis Google-bezoek NL/BE/DE', icoon: 'search', nu: D.v(nu, 'organisch_bezoek_nl_be_de'), was: D.v(vw, 'organisch_bezoek_nl_be_de'), gem: gem4(m('organisch_bezoek_nl_be_de')), richting: 1, reeks: reeks(m('organisch_bezoek_nl_be_de')) }),
-    tegel({ titel: 'Webshopomzet', icoon: 'shopping-bag', nu: D.v(nu, 'webshop_omzet'), was: D.v(vw, 'webshop_omzet'), gem: gem4(m('webshop_omzet')), fmt: eur0, richting: 1, reeks: reeks(m('webshop_omzet')), noot: `${num(D.v(nu, 'webshop_aankopen') || 0)} aankopen (vorige week ${num(D.v(vw, 'webshop_aankopen') || 0)})` }),
   ];
 
   // Grafiek: bezoek per kanaal

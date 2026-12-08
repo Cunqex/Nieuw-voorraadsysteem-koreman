@@ -1,5 +1,5 @@
-import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261208132511';
-import { SOORTEN, VELDEN, sjabloon, wisSjablonen } from '../mailsjablonen.js?v=20261208132511';
+import { sb, check, $, esc, toast, formFields, readForm, setTitle, bewaakFormulier, confirmBox, verkleinFoto } from '../ui.js?v=20261208143600';
+import { SOORTEN, VELDEN, sjabloon, wisSjablonen } from '../mailsjablonen.js?v=20261208143600';
 
 export async function render(c) {
   setTitle('Instellingen');

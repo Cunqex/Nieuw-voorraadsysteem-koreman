@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto } from '../ui.js?v=20261208132511';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261208132511';
-import { kaartenModal } from '../kaarten.js?v=20261208132511';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto } from '../ui.js?v=20261208143600';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261208143600';
+import { kaartenModal } from '../kaarten.js?v=20261208143600';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261208132511');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261208143600');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208132511'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208132511'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261208132511'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208143600'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208143600'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261208143600'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -628,13 +628,37 @@ export async function renderDetail(c, [idStr], query) {
   };
   $("#print-kaarten", c).onclick = () => kaartenModal(a);
   $('#kopie', c).onclick = async () => {
-    const { id, artikelnummer, aangemaakt_op, designs: _d, leveranciers: _l, ...rest } = a;
+    const { id, artikelnummer, aangemaakt_op, designs: _d, leveranciers: _l, op_voorraad_sinds: _s, op_voorraad_sinds_bron: _sb, ...rest } = a;
     const row = check(await sb.from('artikelen').insert({ ...rest, naam: rest.naam + ' (kopie)' }).select('id, artikelnummer').single());
     toast(`Kopie ${row.artikelnummer} gemaakt – pas maat en prijs aan`, 'ok');
     location.hash = '#/artikel/' + row.id;
   };
 
   await renderExtra($('#extra', c), a, refresh);
+}
+
+const SINDS_BRON = {
+  inkooporder: 'besteldatum van de inkooporder',
+  ontvangst: 'ontvangst geboekt op de inkooporder',
+  voorraad: 'voorraad erbij geboekt',
+  handmatig: 'zelf ingevuld',
+};
+function leeftijd(d) {
+  const van = new Date(d), nu = new Date();
+  let m = (nu.getFullYear() - van.getFullYear()) * 12 + nu.getMonth() - van.getMonth();
+  if (nu.getDate() < van.getDate()) m--;
+  if (m < 1) return 'minder dan een maand';
+  const j = Math.floor(m / 12), r = m % 12;
+  return [j ? `${j} jaar` : '', r ? `${r} ${r === 1 ? 'maand' : 'maanden'}` : ''].filter(Boolean).join(' en ');
+}
+function sindsBlok(a) {
+  const d = a.op_voorraad_sinds;
+  return `<div class="sinds-rij">
+    <div class="sinds-tekst"><span class="small muted"><i data-lucide="calendar-clock"></i> Op voorraad sinds</span>
+      ${d ? `<b>${datum(d)}</b> <span class="small muted">· ${leeftijd(d)} · ${esc(SINDS_BRON[a.op_voorraad_sinds_bron] || '')}</span>`
+          : '<b>Onbekend</b> <span class="small muted">· waarschijnlijk vóór 2021 (vóór IOne); vul de datum in als je hem weet</span>'}</div>
+    <div class="sinds-edit"><input type="date" id="sinds-datum" value="${esc(d || '')}" aria-label="Op voorraad sinds"><button class="btn small" id="sinds-opslaan">Opslaan</button></div>
+  </div>`;
 }
 
 async function renderExtra(el, a, reload) {
@@ -674,8 +698,15 @@ async function renderExtra(el, a, reload) {
     </tbody></table>` : '<p class="muted">Nog niet verkocht.</p>'}</div>
     ${dienst ? '' : `<div class="card"><h2>Voorraadmutaties</h2>${muts.length ? `<table class="list"><thead><tr><th>Datum</th><th>Soort</th><th class="num">Aantal</th><th>Omschrijving</th></tr></thead><tbody>
       ${muts.map((m) => `<tr><td>${datum(m.datum)}</td><td>${esc(m.soort)}</td><td class="num">${Number(m.aantal) > 0 ? '+' : ''}${num(m.aantal)}</td><td>${esc(m.omschrijving || '')}</td></tr>`).join('')}
-    </tbody></table>` : '<p class="muted">Nog geen mutaties.</p>'}</div>`}`;
+    </tbody></table>` : '<p class="muted">Nog geen mutaties.</p>'}
+      ${sindsBlok(a)}</div>`}`;
 
+  $('#sinds-opslaan', el)?.addEventListener('click', async () => {
+    const d = $('#sinds-datum', el).value || null;
+    check(await sb.from('artikelen').update({ op_voorraad_sinds: d, op_voorraad_sinds_bron: d ? 'handmatig' : null }).eq('id', a.id));
+    a.op_voorraad_sinds = d; a.op_voorraad_sinds_bron = d ? 'handmatig' : null;
+    toast(d ? 'Datum opgeslagen' : 'Datum gewist', 'ok'); reload();
+  });
   $('#corr', el)?.addEventListener('click', async () => {
     const ok = await modal({
       title: 'Voorraad corrigeren',
@@ -714,7 +745,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261208132511');
+      const { artikelPicker } = await import('../ui.js?v=20261208143600');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

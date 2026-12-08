@@ -1185,3 +1185,10 @@ table.list td.cel-oms .small { overflow: hidden; text-overflow: ellipsis; white-
   table.bank-tabel .acties-rij { max-width: none; min-width: 0; justify-content: flex-start; }
 }
 .mk-wz-tel { margin: 0 0 12px; font-size: 13px; }
+/* Op voorraad sinds (artikel, onder de voorraadmutaties) */
+.card > .sinds-rij, .card > .sinds-rij:last-child { margin: 16px -20px -20px; }
+.sinds-rij { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; justify-content: space-between; padding: 14px 20px; border-top: 1px solid var(--line); background: var(--bg, #f6f7fb); border-radius: 0 0 14px 14px; }
+.sinds-tekst { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.sinds-tekst .muted i { width: 15px; height: 15px; vertical-align: -3px; }
+.sinds-edit { display: flex; gap: 8px; align-items: center; }
+.sinds-edit input { width: auto; }

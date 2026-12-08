@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208152620';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208170239';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -510,6 +510,7 @@ export async function klantKiezerWaarde(v, form, klanten) {
 // waarschuwt bij het verlaten van de pagina (zie app.js) zolang het niet is opgeslagen.
 let bewaker = null;
 export function zetBewaker(fn) { bewaker = fn; }
+export function huidigeBewaker() { return bewaker; }
 export function onopgeslagen() { try { return !!bewaker?.(); } catch { return false; } }
 export function bewaakFormulier(form, root, { negeer = [], extra = () => '' } = {}) {
   if (!form) return null;

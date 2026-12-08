@@ -1,9 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261208152620';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261208152620';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261208152620';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261208170239';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261208170239';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261208170239';
+import { openArtikelPopup } from './artikelen.js?v=20261208170239';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -182,6 +183,10 @@ export async function renderDetail(c, [id]) {
   const nogBestellen = regels.filter((r) => r.bestellen && !r.inkoopregel_id);
   const zonderLev = nogBestellen.filter((r) => !r.artikelen?.leverancier_id);
   const allesGeleverd = regels.length && regels.every((r) => r.geleverd);
+  const fysiekeRegels = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');
+  const nGeleverd = fysiekeRegels.filter((r) => r.geleverd).length;
+  const geannuleerdSO = so.status === 'geannuleerd';
+  const kanLeveren = !geannuleerdSO && so.status !== 'offerte' && fysiekeRegels.length > 1;
   const st = so.status;
   const taal = so.taal;
   const docLink = (soort) => `#/doc/so/${so.id}/${soort}?taal=${taal}`;
@@ -199,7 +204,7 @@ export async function renderDetail(c, [id]) {
       sub: deelFact.length ? `${deelFact.map((f) => f.factuurnummer).join(', ')} · ${datum(deelFact[0].datum)}` : eindFact || betaald > 0 ? 'Overgeslagen' : '' }] : []),
     { k: 'betaling', attr: 'id="betaling"', lbl: 'Betaling', klaar: volBetaald,
       sub: betaald ? `${money(betaald)} ontvangen` : '' },
-    { k: 'lever', attr: `id="lever" ${allesGeleverd ? 'disabled' : ''}`, lbl: 'Levering', klaar: !!allesGeleverd, sub: allesGeleverd ? 'Geleverd' : '' },
+    { k: 'lever', attr: `id="lever" ${allesGeleverd ? 'disabled' : ''}`, lbl: 'Levering', klaar: !!allesGeleverd, sub: allesGeleverd ? 'Geleverd' : nGeleverd ? `${nGeleverd} van ${fysiekeRegels.length} geleverd` : '' },
     { k: 'factuur', attr: 'data-doc="factuur"', lbl: deelFact.length || metDeel ? 'Eindfactuur' : 'Factuur', klaar: !!so.factuurnummer,
       sub: so.factuurnummer ? `${so.factuurnummer}${so.factuur_datum ? ' · ' + datum(so.factuur_datum) : ''}` : '' },
   ];
@@ -298,9 +303,9 @@ export async function renderDetail(c, [id]) {
       <div class="lines">
       ${regels.length ? regels.map((r) => { const v = vmap.get(r.artikel_id); const po = r.inkooporder_regels?.inkooporders; const a = r.artikelen; const fysiek = a && a.soort !== 'dienst';
         const foto = artFoto(a); return `<div class="line" data-regel="${r.id}">
-        <div class="line-foto">${foto ? `<img data-path="${esc(foto)}" alt="">` : '<span class="line-nofoto"><i data-lucide="image-off"></i></span>'}</div>
+        <div class="line-foto" ${a ? `data-artpop="${a.id}" title="Artikel bekijken en aanpassen"` : ''}>${foto ? `<img data-path="${esc(foto)}" alt="">` : '<span class="line-nofoto"><i data-lucide="image-off"></i></span>'}</div>
         <div class="line-main">
-          <div class="line-kop">${a ? `<a href="#/artikel/${a.id}" class="line-nr">${a.artikelnummer}</a><span class="line-naam">${esc(a.naam)}</span><span class="badge">${esc(SOORT_ARTIKEL[a.soort])}</span>` : '<span class="line-naam muted">Vrije regel</span>'}</div>
+          <div class="line-kop">${a ? `<a href="#/artikel/${a.id}" class="line-nr" data-artpop="${a.id}" title="Artikel bekijken en aanpassen">${a.artikelnummer}</a><span class="line-naam" data-artpop="${a.id}">${esc(a.naam)}</span><span class="badge">${esc(SOORT_ARTIKEL[a.soort])}</span>` : '<span class="line-naam muted">Vrije regel</span>'}</div>
           <label class="line-lbl">Omschrijving op documenten<textarea data-f="omschrijving" rows="2">${esc(r.omschrijving || '')}</textarea></label>
           ${r.notitie ? `<p class="line-notitie"><i data-lucide="sticky-note"></i> ${esc(r.notitie)}</p>` : ''}
         </div>
@@ -313,7 +318,9 @@ export async function renderDetail(c, [id]) {
           <div class="line-lbl">Totaal<b class="line-tot">${money(soRegelTotaal(r))}</b>${metBtw ? `<span class="line-hint">${money(r2(soRegelTotaal(r) * 1.21))} incl. btw</span>` : ''}</div>
         </div>
         <div class="line-side">
-          ${r.geleverd ? '<span class="badge green">Geleverd</span>' : fysiek ? `<span class="badge ${Number(v?.in_showroom ?? 0) >= r.aantal ? 'green' : ''}">${num(v?.in_showroom ?? 0)} in showroom</span>` : ''}
+          ${r.geleverd ? `<span class="badge green">Geleverd${r.geleverd_op ? ' ' + datum(r.geleverd_op) : ''}</span>` : fysiek ? `<span class="badge ${Number(v?.in_showroom ?? 0) >= r.aantal ? 'green' : ''}">${num(v?.in_showroom ?? 0)} in showroom</span>` : ''}
+          ${fysiek && !r.geleverd && kanLeveren ? `<button class="btn small ok-soft" data-leverregel="${r.id}" title="Alleen dit tapijt als geleverd aan de klant markeren"><i data-lucide="truck"></i> Leveren</button>` : ''}
+          ${fysiek && r.geleverd && r.geleverd_op && !geannuleerdSO ? `<button class="btn small" data-terugregel="${r.id}" title="Levering van dit tapijt ongedaan maken"><i data-lucide="undo-2"></i> Ongedaan</button>` : ''}
           ${po ? `<a class="badge blue" href="#/inkoop/${po.id}">Inkooporder ${po.ordernummer} · ${esc(PO_STATUS[po.status][0])}</a>`
             : fysiek && !r.geleverd ? `<label class="check small"><input type="checkbox" data-f="bestellen" ${r.bestellen ? 'checked' : ''}> Bestellen bij leverancier</label>` : ''}
           ${r.geleverd || r.inkoopregel_id ? '' : `<button class="line-del" data-delregel="${r.id}" title="Regel verwijderen" aria-label="Regel verwijderen"><i data-lucide="trash-2"></i></button>`}
@@ -480,12 +487,35 @@ export async function renderDetail(c, [id]) {
     const tekort = regels.filter((r) => !r.geleverd && r.artikelen && r.artikelen.soort !== 'dienst' && Number(vmap.get(r.artikel_id)?.voorraad_totaal || 0) < r.aantal);
     const msg = tekort.length
       ? `Let op: voor ${tekort.length} regel(s) is er niet genoeg voorraad (is de inkooporder al ontvangen?). Toch leveren? De voorraad wordt dan negatief.`
-      : 'Order als geleverd markeren? De artikelen worden van de voorraad afgeboekt.';
+      : nGeleverd ? `De overige ${fysiekeRegels.length - nGeleverd} tapijt(en) ook als geleverd markeren? Ze worden van de voorraad afgeboekt.` : 'Order als geleverd markeren? De artikelen worden van de voorraad afgeboekt.';
     if (!await confirmBox(msg, 'Leveren')) return;
     check(await sb.rpc('lever_verkooporder', { p_order: so.id }));
     check(await sb.from('verkooporders').update({ geleverd_op: vandaag() }).eq('id', so.id).is('geleverd_op', null));
     toast('Geleverd, voorraad bijgewerkt', 'ok'); reload();
   };
+  // Per tapijt leveren (deellevering) en een levering ongedaan maken
+  on(c, 'click', '[data-leverregel]', async (e, b) => {
+    const r = regels.find((x) => String(x.id) === b.dataset.leverregel); if (!r) return;
+    const vr = vmap.get(r.artikel_id); const tekort = Number(vr?.voorraad_totaal || 0) < r.aantal;
+    const naam = `${r.artikelen.artikelnummer} ${r.artikelen.naam}`;
+    if (!await confirmBox(tekort ? `${naam} staat niet (genoeg) op voorraad. Is de inkooporder al ontvangen? Toch als geleverd markeren? De voorraad wordt dan negatief.`
+      : `${naam} als geleverd aan de klant markeren? Het tapijt wordt van de voorraad afgeboekt.`, 'Leveren')) return;
+    check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
+    const rest = fysiekeRegels.filter((x) => !x.geleverd && x.id !== r.id).length;
+    toast(rest ? `Geleverd. Nog ${rest} tapijt${rest === 1 ? '' : 'en'} te leveren.` : 'Geleverd. Alle tapijten van deze order zijn nu geleverd.', 'ok'); reload();
+  });
+  on(c, 'click', '[data-terugregel]', async (e, b) => {
+    const r = regels.find((x) => String(x.id) === b.dataset.terugregel); if (!r) return;
+    if (!await confirmBox(`Levering van ${r.artikelen.artikelnummer} ${r.artikelen.naam} ongedaan maken? Het tapijt komt weer op de voorraad.`, 'Ongedaan maken')) return;
+    check(await sb.rpc('lever_verkoopregel_terug', { p_regel: r.id }));
+    toast('Levering ongedaan gemaakt', 'ok'); reload();
+  });
+  // Artikel in een zijpaneel bekijken en aanpassen
+  on(c, 'click', '[data-artpop]', (e, b) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return; // nieuw tabblad mag gewoon
+    e.preventDefault();
+    openArtikelPopup(b.dataset.artpop, { naSluiten: reload });
+  });
   $('#betaald', c)?.addEventListener('click', async () => {
     if (betaald < totaal && !await confirmBox(`Er is ${money(betaald)} van ${money(totaal)} ontvangen. Toch als betaald markeren?`, 'Markeren')) return;
     check(await sb.from('verkooporders').update({ status: 'betaald' }).eq('id', so.id)); reload();

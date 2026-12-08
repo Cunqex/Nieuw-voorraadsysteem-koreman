@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto } from '../ui.js?v=20261208152620';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261208152620';
-import { kaartenModal } from '../kaarten.js?v=20261208152620';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261208170239';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261208170239';
+import { kaartenModal } from '../kaarten.js?v=20261208170239';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261208152620');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261208170239');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208152620'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208152620'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261208152620'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208170239'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261208170239'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261208170239'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -310,8 +310,10 @@ export async function renderList(c, _p, query) {
 }
 
 // =============================== DETAIL ===============================
-export async function renderDetail(c, [idStr], query) {
+export async function renderDetail(c, [idStr], query = {}, opts = {}) {
   const isNew = idStr === 'new';
+  const popup = !!opts.popup;
+  const herlaad = opts.herlaad || refresh;
   const [levs, designs] = await Promise.all([
     sb.from('leveranciers').select('id, naam, nummer, land, valuta').order('naam'),
     sb.from('designs').select('id, naam, design_code_lev, leverancier_id').order('naam'),
@@ -324,7 +326,7 @@ export async function renderDetail(c, [idStr], query) {
     const d = designs.find((x) => String(x.id) === query.design);
     if (d) a = { ...a, design_id: d.id, leverancier_id: d.leverancier_id, naam: d.naam, soort: query.soort || 'voorraad' };
   }
-  setTitle(isNew ? 'Nieuw artikel' : `Artikel ${a.artikelnummer}`);
+  if (!popup) setTitle(isNew ? 'Nieuw artikel' : `Artikel ${a.artikelnummer}`);
   const valuta = levs.find((l) => l.id === a.leverancier_id)?.valuta || 'EUR';
 
   // Algemeen: in groepen, zodat het kaartje rustig blijft (uitleg zit in de tooltip achter het i-icoon)
@@ -370,9 +372,10 @@ export async function renderDetail(c, [idStr], query) {
   const fotoPad = artFoto(a);
   c.innerHTML = `
     <div class="page-head">
-      <a class="btn small" href="#/artikelen"><i data-lucide="arrow-left"></i> Artikelen</a>
+      ${popup ? '' : '<a class="btn small" href="#/artikelen"><i data-lucide="arrow-left"></i> Artikelen</a>'}
       <h1>${isNew ? 'Nieuw artikel' : `Artikel ${a.artikelnummer} – ${esc(a.naam)}`}</h1><span class="spacer"></span>
-      ${isNew ? '' : `<button class="btn" id="print-kaarten" title="Wandkaart of prijskaartje voor dit artikel printen"><i data-lucide="printer"></i> Kaarten printen</button><button class="btn" id="kopie">Kopiëren</button><button class="btn danger" id="del">Verwijderen</button>`}
+      ${isNew ? '' : popup ? `<a class="btn" href="#/artikel/${a.id}" title="Het artikel op een eigen pagina openen"><i data-lucide="external-link"></i> Volledig openen</a>`
+        : `<button class="btn" id="print-kaarten" title="Wandkaart of prijskaartje voor dit artikel printen"><i data-lucide="printer"></i> Kaarten printen</button><button class="btn" id="kopie">Kopiëren</button><button class="btn danger" id="del">Verwijderen</button>`}
     </div>
     ${isNew ? '<div class="help">Het artikelnummer wordt automatisch toegekend bij opslaan (nieuwe reeks vanaf 9000; artikelen uit IOne houden hun eigen nummer).</div>' : ''}
     <form id="f">
@@ -590,7 +593,7 @@ export async function renderDetail(c, [idStr], query) {
     } else {
       check(await sb.from('artikelen').update(v).eq('id', a.id));
       toast('Opgeslagen', 'ok');
-      refresh();
+      herlaad();
     }
   };
   bewaakFormulier(form, c, { negeer: ['custom_prijs_m2'], extra: () => JSON.stringify(collecties) + JSON.stringify(kleuren) });
@@ -611,30 +614,30 @@ export async function renderDetail(c, [idStr], query) {
       ]);
       if (!x.error && !y.error && !z.error && !x.count && !y.count && !z.count) await sb.storage.from('media').remove([pad]);
     } catch { /* de foto is van het artikel af; het bestand blijft dan staan */ }
-    toast('Foto verwijderd', 'ok'); refresh();
+    toast('Foto verwijderd', 'ok'); herlaad();
   });
-  $('#foto-design', c)?.addEventListener('click', async () => { check(await sb.from('artikelen').update({ foto_pad: null }).eq('id', a.id)); toast('De foto van het design wordt weer getoond', 'ok'); refresh(); });
+  $('#foto-design', c)?.addEventListener('click', async () => { check(await sb.from('artikelen').update({ foto_pad: null }).eq('id', a.id)); toast('De foto van het design wordt weer getoond', 'ok'); herlaad(); });
   $('#foto', c)?.addEventListener('change', async (e) => {
     const file = e.target.files[0]; if (!file) return;
     const path = await uploadFile(`artikelen/${a.id}`, file);
     check(await sb.from('artikelen').update({ foto_pad: path }).eq('id', a.id));
-    toast('Foto opgeslagen', 'ok'); refresh();
+    toast('Foto opgeslagen', 'ok'); herlaad();
   });
-  $('#del', c).onclick = async () => {
+  if ($('#del', c)) $('#del', c).onclick = async () => {
     if (!await confirmBox(`Artikel ${a.artikelnummer} verwijderen? Dit kan alleen als het nog niet in orders gebruikt is. Anders: zet het op inactief.`, 'Verwijderen')) return;
     const { error } = await sb.from('artikelen').delete().eq('id', a.id);
     if (error) return toast('Kan niet verwijderen (al gebruikt). Zet het artikel op inactief.', 'error');
     location.hash = '#/artikelen';
   };
-  $("#print-kaarten", c).onclick = () => kaartenModal(a);
-  $('#kopie', c).onclick = async () => {
+  if ($('#print-kaarten', c)) $('#print-kaarten', c).onclick = () => kaartenModal(a);
+  if ($('#kopie', c)) $('#kopie', c).onclick = async () => {
     const { id, artikelnummer, aangemaakt_op, designs: _d, leveranciers: _l, op_voorraad_sinds: _s, op_voorraad_sinds_bron: _sb, ...rest } = a;
     const row = check(await sb.from('artikelen').insert({ ...rest, naam: rest.naam + ' (kopie)' }).select('id, artikelnummer').single());
     toast(`Kopie ${row.artikelnummer} gemaakt – pas maat en prijs aan`, 'ok');
     location.hash = '#/artikel/' + row.id;
   };
 
-  await renderExtra($('#extra', c), a, refresh);
+  await renderExtra($('#extra', c), a, herlaad);
 }
 
 const SINDS_BRON = {
@@ -745,7 +748,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261208152620');
+      const { artikelPicker } = await import('../ui.js?v=20261208170239');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;
@@ -760,4 +763,45 @@ export async function uitleenModal(artikel) {
   });
   if (ok) toast('Uitlening vastgelegd', 'ok');
   return ok;
+}
+
+// ---------- Artikel als zijpaneel (vanuit de regels van een inkoop- of verkooporder) ----------
+// Toont dezelfde artikelpagina in een paneel over de order heen. Na een wijziging wordt naSluiten() aangeroepen,
+// zodat de order de nieuwe naam, foto of prijs laat zien.
+export function openArtikelPopup(id, { naSluiten } = {}) {
+  const vorige = huidigeBewaker();
+  const bg = document.createElement('div');
+  bg.className = 'lade-bg';
+  bg.innerHTML = `<aside class="lade" role="dialog" aria-modal="true" aria-label="Artikel">
+    <button type="button" class="btn small lade-dicht" aria-label="Sluiten"><i data-lucide="x"></i> Sluiten</button>
+    <div class="lade-inhoud"><p class="muted">Artikel laden…</p></div></aside>`;
+  document.body.appendChild(bg);
+  document.body.classList.add('lade-open');
+  const inh = $('.lade-inhoud', bg);
+  let gewijzigd = false, weg = false;
+  const iconen = () => { if (window.lucide) window.lucide.createIcons(); };
+  const teken = async () => {
+    const top = $('.lade', bg).scrollTop;
+    await renderDetail(inh, [String(id)], {}, { popup: true, herlaad: () => { gewijzigd = true; teken(); } });
+    iconen(); $('.lade', bg).scrollTop = top;
+  };
+  const opruimen = () => {
+    if (weg) return; weg = true;
+    bg.remove(); document.body.classList.remove('lade-open');
+    zetBewaker(vorige);
+    document.removeEventListener('keydown', onKey); window.removeEventListener('hashchange', onHash);
+  };
+  const sluit = async () => {
+    if (onopgeslagen() && !await confirmBox('Je hebt wijzigingen aan dit artikel nog niet opgeslagen. Toch sluiten?', 'Sluiten zonder opslaan')) return;
+    opruimen();
+    if (gewijzigd) naSluiten?.();
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && !document.querySelector('#modal-root .modal-bg')) { e.preventDefault(); sluit(); } };
+  const onHash = () => opruimen();
+  document.addEventListener('keydown', onKey);
+  window.addEventListener('hashchange', onHash);
+  $('.lade-dicht', bg).onclick = sluit;
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) sluit(); });
+  iconen();
+  teken().catch((err) => { console.error(err); inh.innerHTML = '<p class="muted">Dit artikel kon niet geladen worden.</p>'; });
 }

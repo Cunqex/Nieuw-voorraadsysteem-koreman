@@ -1,7 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261208152620';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261208152620';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261208170239';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261208170239';
+import { openArtikelPopup } from './artikelen.js?v=20261208170239';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -202,10 +203,10 @@ export async function renderDetail(c, [id]) {
     <div class="card"><h2>Regels</h2>
       <div class="lines">
       ${regels.length ? regels.map((r) => { const opts = fotoOpties(r); const rest = r.aantal - r.aantal_ontvangen; return `<div class="line" data-regel="${r.id}">
-        <div class="line-foto">${regelFoto(r) ? `<img data-path="${esc(regelFoto(r))}" alt="">` : '<span class="line-nofoto"><i data-lucide="image-off"></i></span>'}
+        <div class="line-foto">${regelFoto(r) ? `<img data-path="${esc(regelFoto(r))}" alt="" ${r.artikelen ? `data-artpop="${r.artikelen.id}" title="Artikel bekijken en aanpassen"` : ''}>` : '<span class="line-nofoto"><i data-lucide="image-off"></i></span>'}
           ${opts.length ? `<select data-f="foto_pad" title="Foto op de inkooporder"><option value="">Geen foto</option>${opts.map(([p, l]) => `<option value="${esc(p)}" ${p === regelFoto(r) ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>` : ''}</div>
         <div class="line-main">
-          <div class="line-kop">${r.artikelen ? `<a href="#/artikel/${r.artikelen.id}" class="line-nr">${r.artikelen.artikelnummer}</a><span class="line-naam">${esc(r.artikelen.naam)}</span>${r.artikelen.designs?.design_code_lev ? `<span class="badge blue">Design ${esc(r.artikelen.designs.design_code_lev)}</span>` : ''}` : '<span class="line-naam muted">Vrije regel</span>'}</div>
+          <div class="line-kop">${r.artikelen ? `<a href="#/artikel/${r.artikelen.id}" class="line-nr" data-artpop="${r.artikelen.id}" title="Artikel bekijken en aanpassen">${r.artikelen.artikelnummer}</a><span class="line-naam" data-artpop="${r.artikelen.id}">${esc(r.artikelen.naam)}</span>${r.artikelen.designs?.design_code_lev ? `<span class="badge blue">Design ${esc(r.artikelen.designs.design_code_lev)}</span>` : ''}` : '<span class="line-naam muted">Vrije regel</span>'}</div>
           <label class="line-lbl">Omschrijving op de inkooporder (Engels)<textarea data-f="omschrijving" rows="2">${esc(r.omschrijving || '')}</textarea></label>
           ${r.notitie ? `<p class="line-notitie" title="Interne notitie, staat niet op de inkooporder"><i data-lucide="sticky-note"></i> ${esc(r.notitie)}</p>` : ''}
         </div>
@@ -432,6 +433,12 @@ export async function renderDetail(c, [id]) {
     if (f === 'foto_pad' && !val) val = ''; // '' = bewust geen foto op deze regel
     check(await sb.from('inkooporder_regels').update({ [f]: val }).eq('id', rid));
     if (f !== 'omschrijving') reload(); else toast('Opgeslagen', 'ok');
+  });
+  // Artikel in een zijpaneel bekijken en aanpassen
+  on(c, 'click', '[data-artpop]', (e, b) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    openArtikelPopup(b.dataset.artpop, { naSluiten: reload });
   });
   on(c, 'click', '[data-delregel]', async (_e, b) => {
     if (!await confirmBox('Regel verwijderen?', 'Verwijderen')) return;

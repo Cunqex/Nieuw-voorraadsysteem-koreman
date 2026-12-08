@@ -1,7 +1,7 @@
 // Reviews: twee weken na levering kun je de klant een mail sturen met de vraag om een Google-review.
 // Er gaat niets vanzelf weg: per order kies je Versturen (met voorbeeld) of Overslaan.
-import { sb, check, esc, $, setTitle, alles, datum, toast, modal, formFields, on, money } from '../ui.js?v=20261208143600';
-import { sjabloon, vul } from '../mailsjablonen.js?v=20261208143600';
+import { sb, check, esc, $, setTitle, alles, datum, toast, modal, formFields, on, money } from '../ui.js?v=20261208143730';
+import { sjabloon, vul } from '../mailsjablonen.js?v=20261208143730';
 
 const DAGEN = 14;          // zo lang na levering wachten
 const TERUG = 120;         // orders die langer geleden geleverd zijn tonen we niet meer

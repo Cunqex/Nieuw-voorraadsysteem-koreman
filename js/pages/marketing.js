@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261208152620';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261208154323';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -89,7 +89,7 @@ function lijnGrafiek(punten, { hoogte = 150, label = (v) => num(v) } = {}) {
 const weekLabel = (w) => (w ? new Date(w).toLocaleDateString('nl-NL', { day: 'numeric', month: 'short', year: '2-digit' }) : '');
 function perMetriek(hist) {
   const g = new Map();
-  hist.forEach((h) => { const k = h.metriek; if (!g.has(k)) g.set(k, []); g.get(k).push(h); });
+  hist.filter((h) => !VERBORGEN.test(h.metriek)).forEach((h) => { const k = h.metriek; if (!g.has(k)) g.set(k, []); g.get(k).push(h); });
   g.forEach((l) => l.sort((a, b) => String(a.week).localeCompare(String(b.week))));
   const volg = Object.keys(METRIEK_NAMEN);
   const rang = (k) => { const i = volg.indexOf(k); return i < 0 ? 999 : i; };
@@ -106,9 +106,9 @@ const METRIEK_NAMEN = {
   advertentiebezoek_nl_be_de: 'Bezoek via advertenties, NL/BE/DE',
   direct_bezoek_nl_be_de: 'Direct bezoek, NL/BE/DE',
   bezoeken_totaal_alle_landen: 'Alle bezoeken, alle landen (incl. bots)',
-  webshop_aankopen: 'Webshopaankopen',
-  webshop_omzet: 'Webshopomzet (€)',
 };
+// Webshopomzet en -aankopen tonen we niet: het doel van de site is showroomafspraken, niet de webshop (besluit eigenaar 8 dec 2026).
+const VERBORGEN = /^webshop_/;
 const metriekNaam = (m) => METRIEK_NAMEN[m] || String(m || '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
 
 // =====================================================================
@@ -134,8 +134,6 @@ export async function renderOverzicht(c) {
   const laatste4 = (m) => { const l = ga(m).slice(-4); return l.length ? { som: l.reduce((s, h) => s + Number(h.waarde || 0), 0), van: l[0].week, tot: l[l.length - 1].week } : null; };
   const gaOrg = laatste4('organisch_bezoek_nl_be_de');
   const gaOrgAlle = laatste4('organisch_bezoek_alle_landen');
-  const gaAank = laatste4('webshop_aankopen');
-  const gaOmzet = laatste4('webshop_omzet');
   const gaTot = laatste4('bezoeken_totaal_alle_landen');
   const gaPeriode = gaOrg ? `weken van ${datum(gaOrg.van)} t/m ${datum(gaOrg.tot)}` : '';
   // Actieve gebruikers per land, zoals Google Analytics ze telt (laatste volle week, maandag t/m zondag).
@@ -175,14 +173,13 @@ export async function renderOverzicht(c) {
   c.innerHTML = `
     ${kop('Marketing · Overzicht')}
     <div class="help">Waar staat Koreman online ten opzichte van de 10 belangrijkste concurrenten, wat kost Google Ads en wat levert het echt op?
-      De eigen bezoekers en aankopen komen uit Google Analytics (echte metingen${gaPeriode ? `, ${esc(gaPeriode)}` : ''}).
+      De eigen bezoekers komen uit Google Analytics (echte metingen${gaPeriode ? `, ${esc(gaPeriode)}` : ''}).
       Actieve gebruikers tonen we per land precies zoals Google Analytics ze telt, ook de VS. Let op: een groot deel van het bezoek uit de VS blijft gemiddeld ±1 seconde en is waarschijnlijk automatisch verkeer${gaTot ? `; alle landen samen waren het ${num(gaTot.som)} bezoeken in 4 weken` : ''}.
       De vergelijking met concurrenten gebruikt voor iedereen, ook Koreman, ${SCHAT}, omdat we van concurrenten geen echte cijfers hebben.</div>
     <div class="stats mk-stats">
       <a class="stat" href="#/marketing/historie"><div class="num">${auRijen.find((r) => r.k === 'nl') ? num(auRijen.find((r) => r.k === 'nl').nu.waarde) : '–'}</div><div class="lbl">Actieve gebruikers uit Nederland, vorige week (alle kanalen) · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/historie"><div class="num">${auTot ? num(auTot.waarde) : '–'}</div><div class="lbl">Actieve gebruikers alle landen, vorige week (incl. VS) · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/historie"><div class="num">${gaOrg ? num(gaOrg.som) : '–'}</div><div class="lbl">Bezoeken via Google (gratis), NL/BE/DE, laatste 4 weken · <span class="mk-echt">echt, Google Analytics</span></div></a>
-      <a class="stat" href="#/marketing/historie"><div class="num">${gaAank ? num(gaAank.som) : '–'}</div><div class="lbl">Webshopaankopen laatste 4 weken${gaOmzet ? ` · ${money(gaOmzet.som).replace(',00', '')} omzet` : ''} · <span class="mk-echt">Google Analytics</span></div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length ? money(kosten).replace(',00', '') : '–'}</div><div class="lbl">Google Ads-kosten${laatstePeriode ? ` (${datum(periode[0].periode_start)} t/m ${datum(laatstePeriode)})` : ''}</div></a>
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
@@ -624,7 +621,7 @@ export async function renderHistorie(c) {
   const g = perMetriek(hist);
   const weken = [...new Set(hist.map((h) => h.week))].sort().reverse();
   const metr = [...g.keys()];
-  const waarde = new Map(hist.map((h) => [`${h.metriek}|${h.week}`, h.waarde]));
+  const waarde = new Map(hist.filter((h) => !VERBORGEN.test(h.metriek)).map((h) => [`${h.metriek}|${h.week}`, h.waarde]));
   c.innerHTML = `
     ${kop('Marketing · Historie')}
     <div class="help">Elke week worden de belangrijkste cijfers bewaard, zodat u ziet of het beter of slechter gaat. Cijfers uit Semrush zijn ${SCHAT}.</div>
@@ -650,7 +647,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261208152620');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261208154323');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

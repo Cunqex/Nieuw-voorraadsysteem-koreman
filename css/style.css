@@ -1275,3 +1275,14 @@ a.wr-actie:hover { color: var(--blue-fg); }
 .wr-tip { position: fixed; z-index: 90; pointer-events: none; background: var(--navy-900); color: #fff; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; line-height: 1.6; box-shadow: var(--shadow-pop); max-width: 280px; }
 .wr-tip b { color: #fff; }
 @media (max-width: 700px) { .wr-kop { grid-template-columns: 1fr; } .wr-score { justify-content: flex-start; } .wr-balk-rij { grid-template-columns: 1fr 64px; } .wr-balk-naam { grid-column: 1 / -1; } }
+.wr-aanvragen { margin-bottom: 16px; }
+.wr-trechters { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px 28px; margin-bottom: 16px; }
+.wr-trechter { display: grid; gap: 6px; }
+.wr-tr-naam { font-weight: 600; color: var(--navy-900); display: flex; align-items: center; gap: 6px; }
+.wr-tr-naam i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.wr-tr-rij { display: grid; grid-template-columns: 120px minmax(0, 1fr) 40px; gap: 10px; align-items: center; font-size: 13px; }
+.wr-tr-rij b { text-align: right; }
+.wr-tr-balk { height: 14px; background: var(--navy-50); border-radius: 4px; overflow: hidden; }
+.wr-tr-balk span { display: block; height: 100%; border-radius: 0 4px 4px 0; }
+.wr-let { color: var(--amber-fg); }
+.wr-balk b, .wr-balk em { white-space: nowrap; }

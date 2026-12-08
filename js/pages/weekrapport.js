@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261208144654';
+import { esc, num, money, datum } from '../ui.js?v=20261208145748';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -59,6 +59,29 @@ function sparkline(reeks, fmt) {
     <div class="wr-spark-as small muted"><span>${wkLabel(p[0].x)}</span><span>${p.length} weken</span></div>`;
 }
 
+const aanvrNoot = (x) => (!x ? '' : [x.d.formulier_bezoeken ? `${num(x.d.formulier_bezoeken)} keer het formulier bekeken (${Math.round((x.v / x.d.formulier_bezoeken) * 100)}% verstuurd)` : '', x.d.let_op ? `Let op: ${x.d.let_op}` : ''].filter(Boolean).join(' · '));
+
+// ---------- Kolommen per week (meerdere reeksen naast elkaar) ----------
+function kolommen(weken, reeksen, { nuWeek } = {}) {
+  const W = 1200, H = 230, L = 34, R = 10, T = 18, B = 28;
+  const hi = Math.max(1, ...reeksen.flatMap((r) => r.data.map((v) => v || 0)));
+  const top = Math.ceil(hi / 2) * 2 || 2;
+  const slot = (W - L - R) / weken.length, bw = Math.min(16, (slot - 10) / reeksen.length);
+  const Y = (v) => T + (1 - v / top) * (H - T - B);
+  const ticks = [0, top / 2, top];
+  return `<div class="wr-grafiek"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Aanvragen per week">
+    ${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${Y(t)}" y2="${Y(t)}" class="wr-grid"/><text x="${L - 8}" y="${Y(t) + 4}" class="wr-as-txt" text-anchor="end">${num(t)}</text>`).join('')}
+    ${weken.map((w, i) => {
+      const x0 = L + i * slot + (slot - bw * reeksen.length - 2 * (reeksen.length - 1)) / 2;
+      return `${w === nuWeek ? `<rect x="${L + i * slot + 2}" y="${T}" width="${slot - 4}" height="${H - T - B}" class="wr-nu-band"/>` : ''}
+        ${reeksen.map((r, j) => { const v = r.data[i]; if (v == null) return ''; const h = Math.max(v ? 2 : 0, (H - B) - Y(v)); const x = x0 + j * (bw + 2);
+          return `<rect x="${x}" y="${(H - B) - h}" width="${bw}" height="${h}" rx="3" fill="${r.kleur}" data-tip="${esc(`<b>Week van ${kortDatum(w, true)}</b><div><i style="background:${r.kleur}"></i>${esc(r.naam)}: <b>${num(v)}</b></div>${r.extra?.[i] ? `<div>${esc(r.extra[i])}</div>` : ''}`)}"/>${v ? `<text x="${x + bw / 2}" y="${(H - B) - h - 4}" class="wr-as-txt" text-anchor="middle">${num(v)}</text>` : ''}`; }).join('')}
+        <text x="${L + i * slot + slot / 2}" y="${H - 8}" class="wr-as-txt" text-anchor="middle">${wkLabel(w)}</text>`;
+    }).join('')}
+  </svg></div>
+  <div class="wr-legenda">${reeksen.map((r) => `<span><i style="background:${r.kleur}"></i>${esc(r.naam)}</span>`).join('')}<span class="muted">· lichte band = deze week</span></div>`;
+}
+
 // ---------- Lijngrafiek met meerdere reeksen, hover per week ----------
 function lijnen(weken, reeksen, { fmt = num, nuWeek } = {}) {
   const W = 760, H = 240, L = 46, R = 14, T = 14, B = 28;
@@ -95,8 +118,8 @@ function balkenNuVorig(rijen, { fmt = eur0 } = {}) {
     return `<div class="wr-balk-rij">
       <div class="wr-balk-naam">${esc(r.naam)}${r.sub ? `<div class="small muted">${esc(r.sub)}</div>` : ''}</div>
       <div class="wr-balk-paar">
-        <div class="wr-balk" data-tip="${esc(`<b>${esc(r.naam)}</b><div>Deze week: <b>${fmt(r.nu || 0)}</b></div><div>Vorige week: <b>${fmt(r.was || 0)}</b></div>`)}"><span style="width:${((r.nu || 0) / max) * 78}%;background:${r.kleur || KL.nu}"></span><b>${fmt(r.nu || 0)}</b></div>
-        <div class="wr-balk wr-balk-vorig"><span style="width:${((r.was || 0) / max) * 78}%;background:${r.kleurVorig || KL.vorig}"></span><em>${fmt(r.was || 0)}</em></div>
+        <div class="wr-balk" data-tip="${esc(`<b>${esc(r.naam)}</b><div>Deze week: <b>${fmt(r.nu || 0)}</b></div><div>Vorige week: <b>${fmt(r.was || 0)}</b></div>`)}"><span style="width:${((r.nu || 0) / max) * 68}%;background:${r.kleur || KL.nu}"></span><b>${fmt(r.nu || 0)}</b></div>
+        <div class="wr-balk wr-balk-vorig"><span style="width:${((r.was || 0) / max) * 68}%;background:${r.kleurVorig || KL.vorig}"></span><em>${fmt(r.was || 0)}</em></div>
       </div>
       <div class="wr-balk-delta wr-${cls}">${p === null ? 'nieuw' : `${p > 0 ? '▲' : p < 0 ? '▼' : '■'} ${pctTxt(p)}`}</div>
     </div>`;
@@ -118,8 +141,33 @@ function inzichten(D, nu, vw, extra) {
     const signalen = Object.entries(ov).filter(([, x]) => Number(x) > 0).map(([k, x]) => `${num(x)}× ${k}`).join(', ');
     add({ soort: 'slecht', prio: 0, titel: 'Showroomafspraken worden niet gemeten',
       wat: `Google Ads telde deze week 0 echte showroomafspraken${signalen ? `, terwijl er wel signalen waren: ${signalen}` : ''}.`,
-      waarom: 'Sinds de overstap naar Shopify (juli 2026) komen de formulieren niet meer als conversie binnen. 0 betekent dus "niet gemeten", niet "geen afspraken". Daardoor stuurt Google de advertenties nu blind.',
-      acties: [{ a: 1 }, { a: 31 }, { w: '16' }] });
+      waarom: D.get(nu, 'aanvragen_showroom')
+        ? `Op de website zelf zien we wel ${num(D.v(nu, 'aanvragen_showroom'))} showroomafspraken en ${num(D.v(nu, 'aanvragen_reiniging') || 0)} reinigingsaanvragen (bedankpagina's). Google Ads telt die nog niet mee, omdat de conversie nog niet op de bedankpagina's is ingesteld. Daardoor stuurt Google de advertenties blind.`
+        : 'Sinds de overstap naar Shopify (juli 2026) komen de formulieren niet meer als conversie binnen. 0 betekent dus "niet gemeten", niet "geen afspraken". Daardoor stuurt Google de advertenties nu blind.',
+      acties: [{ t: 'Warre: conversies in Google Ads en GA4 instellen op /pages/showroom-bedankt en /pages/reiniging-reparatie-bedankt' }, { a: 1 }, { a: 31 }, { w: '16' }] });
+  }
+
+  // Aanvragen via de website (bedankpagina's)
+  for (const [m, naam, form] of [['aanvragen_showroom', 'Showroomafspraken via de website', 'showroomformulier'], ['aanvragen_reiniging', 'Reiniging- en reparatieaanvragen', 'reinigingsformulier']]) {
+    const x = D.get(nu, m); if (!x) continue;
+    const was = D.v(vw, m), p = pct(x.v, was), fb = x.d.formulier_bezoeken;
+    const gem = D.weken.filter((w) => w < nu).slice(-4).map((w) => D.v(w, m)).filter((y) => y != null);
+    const g4 = gem.length ? gem.reduce((s2, y) => s2 + y, 0) / gem.length : null;
+    const conv = fb ? Math.round((x.v / fb) * 100) : null;
+    if (x.d.let_op) {
+      add({ soort: 'let', prio: 1, titel: `${naam}: ${num(x.v)} deze week, maar let op`, wat: `${num(x.v)} keer verstuurd (vorige week ${was == null ? '–' : num(was)}). ${x.d.let_op}.`,
+        waarom: 'Als iemand het formulier test of de bedankpagina ververst, telt dat ook mee. Het echte aantal is waarschijnlijk lager; kijk in de mailbox hoeveel aanvragen er echt binnenkwamen.',
+        acties: [{ t: 'Vergelijk met het aantal aanvragen in de mailbox' }] });
+    } else if (fb && fb >= 8 && x.v === 0) {
+      add({ soort: 'slecht', prio: 1, titel: `${num(fb)} keer het ${form} bekeken, 0 keer verstuurd`, wat: `Bezoekers openden het ${form}, maar niemand rondde het af.`,
+        waarom: 'Mogelijke oorzaken: het formulier is te lang of onduidelijk, werkt niet goed op de telefoon, of mensen bellen of appen liever. Eén week met 0 kan ook toeval zijn bij zulke kleine aantallen.',
+        acties: [{ t: `Test het ${form} zelf op je telefoon` }, { t: 'Zet een belknop en WhatsApp-knop naast het formulier' }] });
+    } else if (p !== null && Math.abs(p) >= 25 && (x.v + (was || 0)) >= 3) {
+      add({ soort: p > 0 ? 'goed' : 'slecht', prio: 2, titel: `${naam} ${pctTxt(p)}`,
+        wat: `${num(x.v)} verstuurd, vorige week ${num(was)}${g4 != null ? `, gemiddeld ${String(Math.round(g4 * 10) / 10).replace('.', ',')} per week` : ''}.${conv != null ? ` ${conv}% van de ${num(fb)} formulierbezoeken werd verstuurd.` : ''}`,
+        waarom: p > 0 ? 'Meer mensen vonden en gebruikten het formulier. Kijk welk kanaal (advertenties of gratis Google) deze week groeide.' : 'Minder bezoek aan het formulier of minder mensen die het afronden.',
+        acties: [] });
+    }
   }
 
   // Klikken en betrokkenheid
@@ -230,7 +278,10 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
     tegel({ titel: 'Google Ads-kosten', icoon: 'wallet', nu: D.v(nu, 'kosten'), was: D.v(vw, 'kosten'), gem: gem4(m('kosten')), fmt: eur, richting: 0, reeks: reeks(m('kosten')) }),
     tegel({ titel: 'Klikken op advertenties', icoon: 'mouse-pointer-click', nu: D.v(nu, 'klikken'), was: D.v(vw, 'klikken'), gem: gem4(m('klikken')), richting: 1, reeks: reeks(m('klikken')) }),
     tegel({ titel: 'Kosten per klik', icoon: 'coins', nu: D.cpc(nu), was: D.cpc(vw), gem: gem4(D.cpc), fmt: eur, richting: -1, reeks: reeks(D.cpc), noot: D.betrok(nu) < D.betrok(vw) - 5 ? 'Goedkoper, maar de bezoekers zijn minder betrokken' : '' }),
-    tegel({ titel: 'Afspraken via Google Ads', icoon: 'calendar-check', nu: afsp?.v ?? null, grijs: !!(afsp && !afsp.v), noot: 'Niet gemeten: de formuliermeting is kapot' }),
+    ...(D.get(nu, 'aanvragen_showroom') ? [
+      tegel({ titel: 'Showroomafspraken (website)', icoon: 'calendar-check', nu: D.v(nu, 'aanvragen_showroom'), was: D.v(vw, 'aanvragen_showroom'), gem: gem4(m('aanvragen_showroom')), richting: 1, reeks: reeks(m('aanvragen_showroom')), noot: aanvrNoot(D.get(nu, 'aanvragen_showroom')) }),
+      tegel({ titel: 'Reiniging- en reparatieaanvragen', icoon: 'sparkles', nu: D.v(nu, 'aanvragen_reiniging'), was: D.v(vw, 'aanvragen_reiniging'), gem: gem4(m('aanvragen_reiniging')), richting: 1, reeks: reeks(m('aanvragen_reiniging')), noot: aanvrNoot(D.get(nu, 'aanvragen_reiniging')) }),
+    ] : [tegel({ titel: 'Afspraken via Google Ads', icoon: 'calendar-check', nu: afsp?.v ?? null, grijs: !!(afsp && !afsp.v), noot: 'Niet gemeten: de formuliermeting is kapot' })]),
     tegel({ titel: 'Advertentiebezoek NL/BE/DE', icoon: 'megaphone', nu: D.v(nu, 'advertentiebezoek_nl_be_de'), was: D.v(vw, 'advertentiebezoek_nl_be_de'), gem: gem4(m('advertentiebezoek_nl_be_de')), richting: 1, reeks: reeks(m('advertentiebezoek_nl_be_de')) }),
     tegel({ titel: 'Betrokken advertentiebezoek', icoon: 'eye', nu: D.betrok(nu), was: D.betrok(vw), gem: gem4(D.betrok), fmt: (x) => `${Math.round(x)}%`, richting: 1, reeks: reeks(D.betrok), noot: 'Deel van de bezoekers dat langer dan 10 seconden blijft of verder klikt' }),
     tegel({ titel: 'Gratis Google-bezoek NL/BE/DE', icoon: 'search', nu: D.v(nu, 'organisch_bezoek_nl_be_de'), was: D.v(vw, 'organisch_bezoek_nl_be_de'), gem: gem4(m('organisch_bezoek_nl_be_de')), richting: 1, reeks: reeks(m('organisch_bezoek_nl_be_de')) }),
@@ -287,6 +338,18 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
     <div class="wr-tegels">${kpis.join('')}</div>
 
     <h3 class="wr-sectie">Verloop in grafieken</h3>
+    ${D.get(nu, 'aanvragen_showroom') ? `<section class="card wr-aanvragen"><h2>Aanvragen via de website</h2>
+      <p class="small muted wr-uitleg">Hoe vaak het showroom- en het reinigingsformulier echt is verstuurd (bezoek aan de bedankpagina). Het reinigingsformulier bestaat sinds 21 november.</p>
+      <div class="wr-trechters">${[['aanvragen_showroom', 'Showroomafspraak', KL.ads], ['aanvragen_reiniging', 'Reiniging / reparatie', KL.org]].map(([k, n, kl]) => { const x = D.get(nu, k); if (!x) return ''; const fb = x.d.formulier_bezoeken || 0; const pr = fb ? Math.round((x.v / fb) * 100) : 0;
+        return `<div class="wr-trechter"><div class="wr-tr-naam"><i style="background:${kl}"></i>${n} <span class="small muted">deze week</span></div>
+          <div class="wr-tr-rij"><span>Formulier bekeken</span><div class="wr-tr-balk"><span style="width:100%;background:${kl};opacity:.35"></span></div><b>${num(fb)}</b></div>
+          <div class="wr-tr-rij"><span>Verstuurd</span><div class="wr-tr-balk"><span style="width:${fb ? Math.min(100, (x.v / fb) * 100) : 0}%;background:${kl}"></span></div><b>${num(x.v)}</b></div>
+          <div class="small muted">${fb ? `${pr}% van de bezoekers aan het formulier verstuurde het` : 'Formulier niet bezocht'}${x.d.let_op ? ` · <span class="wr-let">${esc(x.d.let_op)}</span>` : ''}</div></div>`; }).join('')}</div>
+      ${kolommen(tien, [
+        { naam: 'Showroomafspraken', kleur: KL.ads, data: tien.map(m('aanvragen_showroom')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_showroom'); return x?.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} keer formulier bekeken` : ''; }) },
+        { naam: 'Reiniging / reparatie', kleur: KL.org, data: tien.map(m('aanvragen_reiniging')), extra: tien.map((w) => { const x = D.get(w, 'aanvragen_reiniging'); return x ? [x.d.formulier_bezoeken ? `${x.d.formulier_bezoeken} keer formulier bekeken` : '', x.d.let_op || ''].filter(Boolean).join(' · ') : ''; }) },
+      ], { nuWeek: nu })}
+    </section>` : ''}
     <div class="cols-2 wr-grafieken">
       <section class="card"><h2>Bezoek uit NL, BE en DE per kanaal</h2>
         <p class="small muted wr-uitleg">Waar komen de bezoekers vandaan? Laatste ${tien.length} weken. Ga met de muis over de grafiek voor de cijfers.</p>

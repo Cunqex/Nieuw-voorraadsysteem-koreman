@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209120704';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209120704';
-import { openArtikelPopup } from './artikelen.js?v=20261209120704';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209121826';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209121826';
+import { openArtikelPopup } from './artikelen.js?v=20261209121826';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -13,7 +13,7 @@ export async function renderList(c, _p, query) {
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe inkooporder</button></div>
     <div class="toolbar">
       <input type="hidden" id="q" data-globaal="Zoek in inkooporders: PO-nummer, artikel, leverancier of referentie…" value="${esc(zoekterm())}">
-      <select id="status"><option value="open">Alle open</option><option value="">Alles</option>
+      <select id="status"><option value="open">Alle open</option><option value="" ${query.q ? 'selected' : ''}>Alles</option>
         ${Object.entries(PO_STATUS).map(([k, [l]]) => `<option value="${k}" ${query.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${comboHtml({ name: 'lev', id: 'lev', options: levs.map(levOpt), empty: 'Alle leveranciers' })}
     </div>

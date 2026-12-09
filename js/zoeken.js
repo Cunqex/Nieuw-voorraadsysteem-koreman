@@ -1,10 +1,10 @@
 // Eén zoekbalk bovenin voor alles.
 // - Op de lijsten van inkoop- en verkooporders filtert hij die lijst (de pagina heeft een verborgen veld met data-globaal).
 // - Overal elders toont hij direct resultaten uit artikelen, verkooporders, inkooporders, klanten en leveranciers.
-import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209120704';
+import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209121826';
 
 const STANDAARD = 'Zoek overal: artikel, order, factuur, klant of leverancier…';
-let timer = null; let laatste = ''; let keuze = -1; let items = [];
+let timer = null; let laatste = ''; let keuze = -1; let items = []; let enterDoel = null; let enterTerm = '';
 
 const veilig = (s) => s.replace(/[%,()"*\\]/g, ' ').trim();
 // nummers die beginnen met wat je typt: 357 → 357, 3570–3579, 35700–35799 … (tot 7 cijfers)
@@ -64,6 +64,10 @@ async function zoek(term) {
 
 function teken(r, term) {
   const el = lijstEl(); items = [];
+  // Enter zonder iets te kiezen: de hele lijst van de eerste soort die gevonden is
+  const q = encodeURIComponent(term); enterTerm = term;
+  enterDoel = r.vk.length ? `#/verkoop?q=${q}` : r.art.length ? `#/artikelen?q=${q}` : r.ik.length ? `#/inkoop?q=${q}`
+    : r.kl.length === 1 ? `#/klant/${r.kl[0].id}` : r.lv.length === 1 ? `#/leverancier/${r.lv[0].id}` : `#/artikelen?q=${q}`;
   const groep = (titel, rijen, maak) => (rijen.length ? `<div class="zl-groep">${titel}</div>${rijen.map((x) => { const [href, html] = maak(x); items.push(href); return `<a class="zl-item" role="option" href="${href}" data-i="${items.length - 1}">${html}</a>`; }).join('')}` : '');
   const docnrs = (s) => [s.orderbev_nummer && `OB ${s.orderbev_nummer}`, s.factuurnummer && `F ${s.factuurnummer}`, s.offertenummer && !s.orderbev_nummer && `OF ${s.offertenummer}`].filter(Boolean).join(' · ');
   const html = [
@@ -74,9 +78,9 @@ function teken(r, term) {
     groep('Leveranciers', r.lv, (l) => [`#/leverancier/${l.id}`, `<span class="zl-ic"><i data-lucide="factory"></i></span><span class="zl-tekst"><b>${esc(l.naam)}</b><small>${esc(l.land || '')}</small></span>`]),
   ].join('');
   el.innerHTML = html || `<div class="zl-leeg">Niets gevonden voor "${esc(term)}".</div>`;
-  if (r.meerVk) {
+  if (r.vk.length) {
     items.push(`#/verkoop?q=${encodeURIComponent(term)}`);
-    el.insertAdjacentHTML('beforeend', `<a class="zl-item zl-alles" href="${items.at(-1)}" data-i="${items.length - 1}"><i data-lucide="file-text"></i> Alle verkooporders met "${esc(term)}"</a>`);
+    el.insertAdjacentHTML('beforeend', `<a class="zl-item zl-alles" href="${items.at(-1)}" data-i="${items.length - 1}"><i data-lucide="file-text"></i> Alle verkooporders met "${esc(term)}" naast elkaar bekijken <kbd>Enter</kbd></a>`);
   }
   items.push(`#/artikelen?q=${encodeURIComponent(term)}`);
   el.insertAdjacentHTML('beforeend', `<a class="zl-item zl-alles" href="${items.at(-1)}" data-i="${items.length - 1}"><i data-lucide="search"></i> Zoek "${esc(term)}" in alle artikelen</a>`);
@@ -109,11 +113,15 @@ export function initZoeken() {
     else if (e.key === 'Escape') { sluit(); }
   });
   inp.addEventListener('focus', () => { const l = $('#zoek-lijst'); if (l && l.innerHTML && inp.value.trim().length >= 2 && !lokaalDoel()) l.hidden = false; });
-  form.onsubmit = (e) => {
+  form.onsubmit = async (e) => {
     e.preventDefault();
     if (lokaalDoel()) return;              // lijst filtert al terwijl je typt
     const q = inp.value.trim();
-    const href = keuze >= 0 ? items[keuze] : items.length > 1 ? items[0] : `#/artikelen${q ? '?q=' + encodeURIComponent(q) : ''}`;
+    if (q.length >= 2 && keuze < 0 && enterTerm !== q) {   // nog geen resultaten voor deze tekst: eerst zoeken
+      clearTimeout(timer); laatste = q;
+      try { teken(await zoek(q), q); } catch (err) { console.error(err); }
+    }
+    const href = keuze >= 0 ? items[keuze] : enterDoel && q ? enterDoel : `#/artikelen${q ? '?q=' + encodeURIComponent(q) : ''}`;
     location.hash = href; inp.value = ''; sluit(); inp.blur();
   };
   form.addEventListener('click', (e) => { if (e.target.closest('.zl-item')) { inp.value = ''; sluit(); } });

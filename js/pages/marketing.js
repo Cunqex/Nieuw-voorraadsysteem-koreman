@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261209121826';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261209120158';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -522,6 +522,33 @@ export async function renderAdvertenties(c) {
 // Aanbevelingen (#/marketing/aanbevelingen)
 // =====================================================================
 const aFilter = { termijn: '', status: 'open' };
+const isAuto = (a) => a.uitvoering === 'automatisch' || a.uitvoering === 'deels';
+const UITVOER = {
+  wacht: ['Wacht op Claude', 'orange', 'Claude pakt dit zo snel mogelijk op, uiterlijk binnen een uur.'],
+  bezig: ['Claude is bezig', 'blue', 'Claude voert dit nu uit.'],
+  klaar: ['Uitgevoerd door Claude', 'green', ''],
+  deels: ['Deels uitgevoerd', 'orange', ''],
+  mislukt: ['Uitvoeren mislukt', 'red', ''],
+  overgeslagen: ['Niet uitgevoerd', 'red', ''],
+};
+// Vraagt de server om Claude direct te starten. Lukt dat niet, dan pakt de uurlijkse taak het op.
+async function startUitvoer(id) {
+  try { await sb.functions.invoke('marketing-uitvoeren', { body: { id } }); } catch { /* vangnet: uurlijkse taak */ }
+}
+function uitvoerBlok(a) {
+  const st = a.uitvoer_status && UITVOER[a.uitvoer_status];
+  const stand = st ? `<div class="mk-uitvoer-stand"><span class="badge ${st[1]}">${st[0]}</span>${a.uitvoer_klaar_op ? ` <span class="muted small">${esc(tijdNL(a.uitvoer_klaar_op))}</span>` : ''}${a.uitvoer_resultaat ? `<div class="mk-uitvoer-plan small">${esc(a.uitvoer_resultaat)}</div>` : st[2] ? `<div class="muted small">${st[2]}</div>` : ''}</div>` : '';
+  if (isAuto(a)) {
+    return `<div class="mk-uitvoer">
+      <div class="mk-uitvoer-kop"><span class="badge blue"><i data-lucide="zap"></i> ${a.uitvoering === 'deels' ? 'Deels automatisch' : 'Automatisch'}</span>${a.google_ads_wijziging ? '<span class="badge orange">Google Ads</span>' : ''}</div>
+      ${a.uitvoer_plan ? `<div><span class="mk-lbl">Dit gebeurt na uw klik</span><div class="mk-uitvoer-plan">${esc(a.uitvoer_plan)}</div></div>` : ''}
+      ${a.handmatig_deel ? `<div><span class="mk-lbl">Blijft handmatig</span><div class="small">${esc(a.handmatig_deel)}</div></div>` : ''}
+      ${stand}</div>`;
+  }
+  return `<div class="mk-uitvoer mk-uitvoer-hand">
+    <div class="mk-uitvoer-kop"><span class="badge"><i data-lucide="hand"></i> Niet automatisch: handmatig</span>${a.google_ads_wijziging ? '<span class="badge orange">Google Ads</span>' : ''}</div>
+    <div class="small">${esc(a.handmatig_deel || 'De knop voert dit niet uit. Iemand van Koreman, Warketeer of de websitebouwer doet dit zelf; zet de kaart daarna op Uitgevoerd.')}</div>${stand}</div>`;
+}
 async function aanbevelingen() {
   return veilig(sb.from('marketing_aanbevelingen').select('*').order('prioriteit', { nullsFirst: false }).order('id'));
 }
@@ -534,7 +561,7 @@ export async function renderAanbevelingen(c) {
   c.innerHTML = `
     ${kop('Marketing · Aanbevelingen')}
     <div class="help">Voorstellen van Claude om online meer klanten te krijgen. Keur goed wat u wilt laten doen, markeer het als uitgevoerd zodra het klaar is, of wijs het af.
-      <b>Wijzigingen in Google Ads worden nooit vanzelf doorgevoerd:</b> die gebeuren pas na uw goedkeuring.</div>
+      <b>Wijzigingen in Google Ads gebeuren alleen na uw goedkeuring, per aanbeveling.</b> Bij een kaart met <span class="badge blue">Automatisch</span> of <span class="badge blue">Deels automatisch</span> voert Claude na een klik op "Goedkeuren en uitvoeren" precies uit wat onder "Dit gebeurt na uw klik" staat, en zet op de kaart wat er gebeurd is. Kaarten met <span class="badge">Niet automatisch</span> voert iemand zelf uit (of Warketeer).</div>
     ${rows.length ? `<div class="toolbar">
       <div class="segmented" id="f-termijn"><button type="button" class="btn" data-v="">Alle termijnen</button>${Object.entries(TERMIJN).map(([k, [l]]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="segmented" id="f-status">${[['open', 'Open'], ['goedgekeurd', 'Goedgekeurd'], ['uitgevoerd', 'Uitgevoerd'], ['afgewezen', 'Afgewezen'], ['', 'Alle']].map(([k, l]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
@@ -546,7 +573,7 @@ export async function renderAanbevelingen(c) {
       <div class="mk-aanb-titel">${a.prioriteit ? `<span class="mk-prio" title="Prioriteit">${esc(a.prioriteit)}</span>` : ''}<b>${esc(a.titel)}</b></div>
       <div class="mk-badges">${bdg(A_STATUS, a.status)}<span class="badge">${esc(TERMIJN[a.termijn]?.[0] || a.termijn || '')}</span>${a.categorie ? `<span class="badge">${esc(a.categorie)}</span>` : ''}${a.impact ? `<span class="badge ${impactKleur(a.impact)}">Impact: ${esc(a.impact)}</span>` : ''}</div>
     </div>
-    ${a.google_ads_wijziging ? '<div class="mk-ads-let"><i data-lucide="shield-alert"></i> <span><b>Google Ads-wijziging:</b> wordt pas uitgevoerd na uw goedkeuring.</span></div>' : ''}
+    ${uitvoerBlok(a)}
     <p class="mk-wat">${esc(a.wat)}</p>
     ${a.waarom ? `<p><span class="mk-lbl">Waarom</span>${esc(a.waarom)}</p>` : ''}
     ${a.impact_uitleg ? `<p><span class="mk-lbl">Wat het oplevert</span>${esc(a.impact_uitleg)}</p>` : ''}
@@ -554,7 +581,8 @@ export async function renderAanbevelingen(c) {
     ${a.status !== 'open' && (a.status_door || a.status_op) ? `<p class="muted small">${esc(A_STATUS[a.status]?.[0] || a.status)}${a.status_door ? ` door ${esc(a.status_door)}` : ''}${a.status_op ? ` op ${datum(a.status_op)}` : ''}</p>` : ''}
     <label class="mk-opm-veld"><span class="mk-lbl">Opmerking</span><input type="text" data-opm value="${esc(a.opmerking || '')}" placeholder="Optioneel, bijvoorbeeld een voorwaarde of vraag"></label>
     <div class="mk-knoppen">
-      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' ? '<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="check"></i> Goedkeuren</button>' : ''}
+      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
+      ${a.status === 'goedgekeurd' && isAuto(a) && ['mislukt', 'overgeslagen'].includes(a.uitvoer_status) ? '<button class="btn small" data-opnieuw><i data-lucide="rotate-cw"></i> Opnieuw proberen</button>' : ''}
       ${a.status !== 'uitgevoerd' ? '<button class="btn small" data-st="uitgevoerd"><i data-lucide="check-check"></i> Uitgevoerd</button>' : ''}
       ${a.status !== 'afgewezen' ? '<button class="btn small" data-st="afgewezen"><i data-lucide="x"></i> Afwijzen</button>' : ''}
       ${a.status !== 'open' ? '<button class="btn small" data-st="open"><i data-lucide="undo-2"></i> Terug naar open</button>' : ''}
@@ -570,6 +598,10 @@ export async function renderAanbevelingen(c) {
       b.onclick = async () => {
         const el = b.closest('[data-id]'); const id = Number(el.dataset.id);
         const opm = $('[data-opm]', el).value.trim() || null;
+        const rij = rows.find((r) => r.id === id) || {};
+        const uitvoeren = b.dataset.st === 'goedgekeurd' && isAuto(rij);
+        if (uitvoeren && !await modal({ title: 'Goedkeuren en uitvoeren?', submitLabel: 'Goedkeuren en uitvoeren', onSubmit: () => true,
+          body: `<p>Claude voert dit kort na uw klik uit${rij.google_ads_wijziging ? ' in Google Ads' : ''}, en doet niets anders:</p><div class="mk-uitvoer-plan">${esc(rij.uitvoer_plan || rij.titel)}</div>${rij.handmatig_deel ? `<p class="muted small">Blijft handmatig: ${esc(rij.handmatig_deel)}</p>` : ''}` })) return;
         const velden = { opmerking: opm };
         if (b.dataset.st) Object.assign(velden, { status: b.dataset.st, status_door: email, status_op: new Date().toISOString() });
         $$('button', el).forEach((x) => { x.disabled = true; });
@@ -579,11 +611,25 @@ export async function renderAanbevelingen(c) {
           $$('button', el).forEach((x) => { x.disabled = false; });
           return;
         }
-        toast(b.dataset.st ? `Aanbeveling: ${A_STATUS[b.dataset.st][0].toLowerCase()}.` : 'Opmerking opgeslagen.', 'ok');
+        if (uitvoeren) { await startUitvoer(id); toast('Goedgekeurd. Claude gaat het uitvoeren; de stand ziet u op de kaart.', 'ok'); } else toast(b.dataset.st ? `Aanbeveling: ${A_STATUS[b.dataset.st][0].toLowerCase()}.` : 'Opmerking opgeslagen.', 'ok');
         rows = await aanbevelingen();
         teken();
       };
     });
+    $$('#lijst [data-opnieuw]', c).forEach((b) => {
+      b.onclick = async () => {
+        const id = Number(b.closest('[data-id]').dataset.id); b.disabled = true;
+        const res = await sb.from('marketing_aanbevelingen').update({ uitvoer_status: 'wacht', uitvoer_resultaat: null, uitvoer_gevraagd_op: new Date().toISOString(), uitvoer_klaar_op: null }).eq('id', id).select('id');
+        if (res.error || !res.data?.length) { toast(`Opslaan lukte niet${res.error ? `: ${res.error.message}` : ''}.`, 'error'); b.disabled = false; return; }
+        await startUitvoer(id); toast('Claude probeert het opnieuw.', 'ok');
+        rows = await aanbevelingen(); teken();
+      };
+    });
+    // Zolang er iets wacht of bezig is: elke 20 seconden de stand verversen.
+    clearTimeout(c._mkPoll);
+    if (rows.some((r) => ['wacht', 'bezig'].includes(r.uitvoer_status))) {
+      c._mkPoll = setTimeout(async () => { if (!document.body.contains(c) || !location.hash.startsWith('#/marketing/aanbevelingen')) return; rows = await aanbevelingen(); teken(); }, 20000);
+    }
   };
   $$('#f-termijn .btn', c).forEach((b) => { b.onclick = () => { aFilter.termijn = b.dataset.v; teken(); }; });
   $$('#f-status .btn', c).forEach((b) => { b.onclick = () => { aFilter.status = b.dataset.v; teken(); }; });
@@ -603,7 +649,7 @@ export async function renderPlan(c) {
       <div class="mk-fase-kop"><span class="mk-fase-stip"></span><div><b>${TERMIJN[k][0] === 'Quick win' ? 'Quick wins' : TERMIJN[k][0]}</b><span class="muted small">${TERMIJN[k][1]}${l.length ? ` · ${klaar} van ${l.length} uitgevoerd` : ''}</span></div></div>
       ${l.length ? `<div class="mk-fase-voortgang"><span style="width:${((klaar / l.length) * 100).toFixed(0)}%"></span></div>` : ''}
       ${l.length ? l.map((a) => `<a class="mk-taak${a.status === 'uitgevoerd' ? ' mk-klaar' : ''}" href="#/marketing/aanbevelingen">
-        <div class="mk-taak-kop">${bdg(A_STATUS, a.status)}${a.google_ads_wijziging ? '<span class="badge orange" title="Wordt pas uitgevoerd na uw goedkeuring">Google Ads</span>' : ''}</div>
+        <div class="mk-taak-kop">${bdg(A_STATUS, a.status)}${a.google_ads_wijziging ? '<span class="badge orange" title="Wordt pas uitgevoerd na uw goedkeuring">Google Ads</span>' : ''}${isAuto(a) ? '<span class="badge blue" title="Claude voert dit uit na Goedkeuren">Automatisch</span>' : ''}${a.uitvoer_status && UITVOER[a.uitvoer_status] ? `<span class="badge ${UITVOER[a.uitvoer_status][1]}">${UITVOER[a.uitvoer_status][0]}</span>` : ''}</div>
         <b>${esc(a.titel)}</b>
         <span class="muted small">${[a.wie, a.inspanning && `inspanning: ${a.inspanning}`].filter(Boolean).map(esc).join(' · ')}</span>
       </a>`).join('') : '<p class="muted small mk-pad">Niets gepland.</p>'}
@@ -650,7 +696,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209121826');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209120158');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

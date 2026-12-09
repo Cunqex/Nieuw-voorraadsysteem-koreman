@@ -1,12 +1,18 @@
 // Eén zoekbalk bovenin voor alles.
 // - Op de lijsten van inkoop- en verkooporders filtert hij die lijst (de pagina heeft een verborgen veld met data-globaal).
 // - Overal elders toont hij direct resultaten uit artikelen, verkooporders, inkooporders, klanten en leveranciers.
-import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209120119';
+import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209120704';
 
 const STANDAARD = 'Zoek overal: artikel, order, factuur, klant of leverancier…';
 let timer = null; let laatste = ''; let keuze = -1; let items = [];
 
 const veilig = (s) => s.replace(/[%,()"*\\]/g, ' ').trim();
+// nummers die beginnen met wat je typt: 357 → 357, 3570–3579, 35700–35799 … (tot 7 cijfers)
+const begintMet = (kol, t) => {
+  const uit = [`${kol}.eq.${t}`];
+  for (let extra = 1; t.length + extra <= 7; extra++) { const f = 10 ** extra; uit.push(`and(${kol}.gte.${Number(t) * f},${kol}.lte.${Number(t) * f + f - 1})`); }
+  return uit;
+};
 const lokaalDoel = () => document.querySelector('#main [data-globaal]');
 
 // na elke paginawissel: placeholder aanpassen aan de pagina
@@ -34,23 +40,26 @@ async function zoek(term) {
     sb.from('leveranciers').select('id').ilike('naam', like).limit(30).then((r) => (r.data || []).map((x) => x.id)),
   ]);
   const vkOr = [`klant_referentie.ilike.${like}`];
-  if (n !== null) vkOr.push(`verkoopnummer.eq.${n}`, `orderbev_nummer.eq.${n}`, `factuurnummer.eq.${n}`, `offertenummer.eq.${n}`);
+  if (n !== null) ['verkoopnummer', 'orderbev_nummer', 'factuurnummer', 'offertenummer'].forEach((k) => vkOr.push(...begintMet(k, t)));
   if (klantIds.length) vkOr.push(`klant_id.in.(${klantIds.join(',')})`);
   // deelfacturen hebben een eigen factuurnummer
-  const deelIds = n !== null ? ((await sb.from('verkoop_facturen').select('verkooporder_id').eq('factuurnummer', n)).data || []).map((x) => x.verkooporder_id) : [];
+  const deelIds = n !== null ? ((await sb.from('verkoop_facturen').select('verkooporder_id').or(begintMet('factuurnummer', t).join(',')).limit(30)).data || []).map((x) => x.verkooporder_id) : [];
   if (deelIds.length) vkOr.push(`id.in.(${deelIds.join(',')})`);
   const ikOr = [`referentie.ilike.${like}`];
-  if (n !== null) ikOr.push(`ordernummer.eq.${n}`);
+  if (n !== null) ikOr.push(...begintMet('ordernummer', t));
   if (levIds.length) ikOr.push(`leverancier_id.in.(${levIds.join(',')})`);
   const artOr = [`artikelnummer.ilike.${t}%`, `naam.ilike.${like}`];
   const [art, vk, ik, kl, lv] = await Promise.all([
     sb.from('artikelen').select('id, artikelnummer, naam, foto_pad, designs(hoofdfoto_pad)').or(artOr.join(',')).order('artikelnummer', { ascending: false }).limit(6),
-    sb.from('verkooporders').select('id, verkoopnummer, orderbev_nummer, factuurnummer, offertenummer, status, klant_referentie, klanten(naam)').or(vkOr.join(',')).order('verkoopnummer', { ascending: false }).limit(6),
+    sb.from('verkooporders').select('id, verkoopnummer, orderbev_nummer, factuurnummer, offertenummer, status, klant_referentie, klanten(naam)').or(vkOr.join(',')).order('verkoopnummer', { ascending: false }).limit(9),
     sb.from('inkooporders').select('id, ordernummer, status, referentie, leveranciers(naam)').or(ikOr.join(',')).order('ordernummer', { ascending: false }).limit(5),
-    sb.from('klanten').select('id, naam, nummer, postcode_plaats').or([`naam.ilike.${like}`, n !== null ? `nummer.eq.${n}` : null].filter(Boolean).join(',')).order('naam').limit(5),
+    sb.from('klanten').select('id, naam, nummer, postcode_plaats').or([`naam.ilike.${like}`, ...(n !== null ? begintMet('nummer', t) : [])].filter(Boolean).join(',')).order('naam').limit(5),
     sb.from('leveranciers').select('id, naam, land').ilike('naam', like).order('naam').limit(3),
   ]);
-  return { art: art.data || [], vk: vk.data || [], ik: ik.data || [], kl: kl.data || [], lv: lv.data || [] };
+  // precies dezelfde nummers eerst
+  const exact = (s) => [s.verkoopnummer, s.orderbev_nummer, s.factuurnummer, s.offertenummer].some((x) => String(x) === t);
+  const vkL = (vk.data || []).sort((a, b) => Number(exact(b)) - Number(exact(a)));
+  return { meerVk: vkL.length > 8, art: art.data || [], vk: vkL.slice(0, 8), ik: ik.data || [], kl: kl.data || [], lv: lv.data || [] };
 }
 
 function teken(r, term) {
@@ -65,6 +74,10 @@ function teken(r, term) {
     groep('Leveranciers', r.lv, (l) => [`#/leverancier/${l.id}`, `<span class="zl-ic"><i data-lucide="factory"></i></span><span class="zl-tekst"><b>${esc(l.naam)}</b><small>${esc(l.land || '')}</small></span>`]),
   ].join('');
   el.innerHTML = html || `<div class="zl-leeg">Niets gevonden voor "${esc(term)}".</div>`;
+  if (r.meerVk) {
+    items.push(`#/verkoop?q=${encodeURIComponent(term)}`);
+    el.insertAdjacentHTML('beforeend', `<a class="zl-item zl-alles" href="${items.at(-1)}" data-i="${items.length - 1}"><i data-lucide="file-text"></i> Alle verkooporders met "${esc(term)}"</a>`);
+  }
   items.push(`#/artikelen?q=${encodeURIComponent(term)}`);
   el.insertAdjacentHTML('beforeend', `<a class="zl-item zl-alles" href="${items.at(-1)}" data-i="${items.length - 1}"><i data-lucide="search"></i> Zoek "${esc(term)}" in alle artikelen</a>`);
   el.hidden = false; keuze = -1;

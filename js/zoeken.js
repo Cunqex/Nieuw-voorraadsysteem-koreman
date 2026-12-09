@@ -1,7 +1,7 @@
 // Eén zoekbalk bovenin voor alles.
 // - Op de lijsten van inkoop- en verkooporders filtert hij die lijst (de pagina heeft een verborgen veld met data-globaal).
 // - Overal elders toont hij direct resultaten uit artikelen, verkooporders, inkooporders, klanten en leveranciers.
-import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209122453';
+import { sb, $, esc, loadImages, artFoto, badge, SO_STATUS, PO_STATUS } from './ui.js?v=20261209131834';
 
 const STANDAARD = 'Zoek overal: artikel, order, factuur, klant of leverancier…';
 let timer = null; let laatste = ''; let keuze = -1; let items = []; let enterDoel = null; let enterTerm = '';

@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261209122453';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261209131834';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -189,6 +189,8 @@ export async function renderOverzicht(c) {
     </div>
     <a class="card mk-link-kaart" href="#/marketing/oordeel"><i data-lucide="scale"></i><span><b>Oordeel zoekwoorden & advertenties Google Ads</b>
       <span class="muted small">Per zoekwoord: goed, verbeteren, vervangen of stoppen, met kosten (laatste 90 dagen). Plus vervangingen, nieuwe zoekwoorden, uitsluitingen en advertentiebevindingen. Alles als voorstel: eerst goedkeuren.</span></span><i data-lucide="chevron-right"></i></a>
+    <a class="card mk-link-kaart" href="#/marketing/zoekresultaten"><i data-lucide="search"></i><span><b>Google-zoekresultaten (Search Console)</b>
+      <span class="muted small">Echte klikken, vertoningen en posities in Google per zoekwoord en pagina, uit uw eigen Search Console-export.</span></span><i data-lucide="chevron-right"></i></a>
     ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
       <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics (kanaal "Organic Search", alle landen, laatste 4 weken). Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
@@ -549,12 +551,58 @@ function uitvoerBlok(a) {
     <div class="mk-uitvoer-kop"><span class="badge"><i data-lucide="hand"></i> Niet automatisch: handmatig</span>${a.google_ads_wijziging ? '<span class="badge orange">Google Ads</span>' : ''}</div>
     <div class="small">${esc(a.handmatig_deel || 'De knop voert dit niet uit. Iemand van Koreman, Warketeer of de websitebouwer doet dit zelf; zet de kaart daarna op Uitgevoerd.')}</div>${stand}</div>`;
 }
+async function invoerLijst() {
+  return veilig(sb.from('marketing_invoer').select('id, aanbeveling_id, soort, bestandsnaam, tekst, door, op, verwerkt_op').order('op', { ascending: false }));
+}
+// Leest een Excel-, CSV- of ZIP-bestand (Search Console-export) in de browser uit, bewaart het origineel en zet de bladen in marketing_invoer.
+async function uploadInvoer(id, file, email) {
+  if (file.size > 20 * 1024 * 1024) throw new Error(`${file.name} is te groot (max 20 MB).`);
+  const X = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
+  const bladen = {};
+  const leesBoek = (wb, voorvoegsel = '') => { wb.SheetNames.forEach((n) => { bladen[(voorvoegsel + n).slice(0, 80)] = X.utils.sheet_to_json(wb.Sheets[n], { defval: null }).slice(0, 5000); }); };
+  const naam = file.name.toLowerCase();
+  if (naam.endsWith('.zip')) {
+    const JSZip = (await import('https://esm.sh/jszip@3.10.1')).default;
+    const zip = await JSZip.loadAsync(file);
+    for (const [pad, entry] of Object.entries(zip.files)) {
+      if (entry.dir || !/\.(csv|xlsx|xls)$/i.test(pad)) continue;
+      const data = pad.toLowerCase().endsWith('.csv') ? await entry.async('string') : await entry.async('arraybuffer');
+      const wb = X.read(data, { type: typeof data === 'string' ? 'string' : 'array' });
+      const kort = pad.split('/').pop().replace(/\.(csv|xlsx|xls)$/i, '');
+      if (wb.SheetNames.length === 1) bladen[kort.slice(0, 80)] = X.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: null }).slice(0, 5000);
+      else leesBoek(wb, `${kort} - `);
+    }
+  } else if (/\.(xlsx|xls|csv)$/.test(naam)) {
+    const buf = await file.arrayBuffer();
+    leesBoek(X.read(buf, { type: 'array' }));
+  } else throw new Error(`${file.name}: kies een Excel-, CSV- of ZIP-bestand.`);
+  if (!Object.keys(bladen).length) throw new Error(`${file.name}: geen tabellen gevonden.`);
+  const pad = `marketing/uploads/${Date.now()}-${file.name.replace(/[^A-Za-z0-9._-]+/g, '_').slice(-80)}`;
+  check(await sb.storage.from('media').upload(pad, file, { upsert: false, contentType: file.type || 'application/octet-stream' }));
+  check(await sb.from('marketing_invoer').insert({ aanbeveling_id: id, soort: 'bestand', bestandsnaam: file.name, opslag_pad: pad, bladen, door: email }));
+}
+function invoerBlok(a, eerder) {
+  if (!a.invoer) return '';
+  const lijst = eerder.length ? `<div class="mk-invoer-eerder"><span class="mk-lbl">Al ${a.invoer === 'bestand' ? 'geüpload' : 'ingevuld'}</span>${eerder.map((v) => `<div class="small">${v.soort === 'bestand' ? `<i data-lucide="file-spreadsheet"></i> ${esc(v.bestandsnaam || '')}` : `“${esc((v.tekst || '').slice(0, 300))}”`} <span class="muted">· ${esc(tijdNL(v.op))}${v.verwerkt_op ? ' · verwerkt' : ''}</span></div>`).join('')}</div>` : '';
+  if (a.status === 'uitgevoerd' || a.status === 'afgewezen') return lijst ? `<div class="mk-invoer">${lijst}</div>` : '';
+  const bezig = ['wacht', 'bezig'].includes(a.uitvoer_status);
+  const veld = a.invoer === 'bestand'
+    ? `<input type="file" data-bestand multiple accept=".xlsx,.xls,.csv,.zip">`
+    : `<textarea data-antw rows="3" placeholder="Uw antwoord"></textarea>`;
+  return `<div class="mk-invoer">
+    <span class="mk-lbl">${a.invoer === 'bestand' ? 'Wat u moet doen' : 'Uw antwoord nodig'}</span>
+    <div class="mk-uitvoer-plan small">${esc(a.invoer_uitleg || '')}</div>
+    ${lijst}
+    ${bezig ? '' : `${veld}<div><button class="btn small ok" data-verstuur><i data-lucide="${a.invoer === 'bestand' ? 'upload' : 'send'}"></i> ${a.invoer === 'bestand' ? 'Uploaden en laten verwerken' : 'Versturen naar Claude'}</button></div>`}
+  </div>`;
+}
 async function aanbevelingen() {
   return veilig(sb.from('marketing_aanbevelingen').select('*').order('prioriteit', { nullsFirst: false }).order('id'));
 }
 export async function renderAanbevelingen(c) {
   setTitle('Marketing - Aanbevelingen');
   let rows = await aanbevelingen();
+  let invoer = await invoerLijst();
   const { data: sess } = await sb.auth.getSession();
   const email = sess?.session?.user?.email || null;
 
@@ -574,6 +622,7 @@ export async function renderAanbevelingen(c) {
       <div class="mk-badges">${bdg(A_STATUS, a.status)}<span class="badge">${esc(TERMIJN[a.termijn]?.[0] || a.termijn || '')}</span>${a.categorie ? `<span class="badge">${esc(a.categorie)}</span>` : ''}${a.impact ? `<span class="badge ${impactKleur(a.impact)}">Impact: ${esc(a.impact)}</span>` : ''}</div>
     </div>
     ${uitvoerBlok(a)}
+    ${invoerBlok(a, invoer.filter((v) => v.aanbeveling_id === a.id))}
     <p class="mk-wat">${esc(a.wat)}</p>
     ${a.waarom ? `<p><span class="mk-lbl">Waarom</span>${esc(a.waarom)}</p>` : ''}
     ${a.impact_uitleg ? `<p><span class="mk-lbl">Wat het oplevert</span>${esc(a.impact_uitleg)}</p>` : ''}
@@ -581,7 +630,7 @@ export async function renderAanbevelingen(c) {
     ${a.status !== 'open' && (a.status_door || a.status_op) ? `<p class="muted small">${esc(A_STATUS[a.status]?.[0] || a.status)}${a.status_door ? ` door ${esc(a.status_door)}` : ''}${a.status_op ? ` op ${datum(a.status_op)}` : ''}</p>` : ''}
     <label class="mk-opm-veld"><span class="mk-lbl">Opmerking</span><input type="text" data-opm value="${esc(a.opmerking || '')}" placeholder="${isAuto(a) ? 'Optioneel. Iets uit het plan weglaten? Bijv.: hondenurine niet uitsluiten' : 'Optioneel, bijvoorbeeld een voorwaarde of vraag'}"></label>
     <div class="mk-knoppen">
-      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
+      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' && !a.invoer ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
       ${a.status === 'goedgekeurd' && isAuto(a) && ['mislukt', 'overgeslagen'].includes(a.uitvoer_status) ? '<button class="btn small" data-opnieuw><i data-lucide="rotate-cw"></i> Opnieuw proberen</button>' : ''}
       ${a.status !== 'uitgevoerd' ? '<button class="btn small" data-st="uitgevoerd"><i data-lucide="check-check"></i> Uitgevoerd</button>' : ''}
       ${a.status !== 'afgewezen' ? '<button class="btn small" data-st="afgewezen"><i data-lucide="x"></i> Afwijzen</button>' : ''}
@@ -625,6 +674,32 @@ export async function renderAanbevelingen(c) {
         rows = await aanbevelingen(); teken();
       };
     });
+    $$('#lijst [data-verstuur]', c).forEach((b) => {
+      b.onclick = async () => {
+        const el = b.closest('[data-id]'); const id = Number(el.dataset.id);
+        const rij = rows.find((r) => r.id === id) || {};
+        b.disabled = true; const oud = b.innerHTML; b.textContent = 'Bezig met versturen…';
+        try {
+          if (rij.invoer === 'bestand') {
+            const files = [...($('[data-bestand]', el).files || [])];
+            if (!files.length) throw new Error('Kies eerst een bestand.');
+            for (const f of files) await uploadInvoer(id, f, email);
+          } else {
+            const tekst = $('[data-antw]', el).value.trim();
+            if (!tekst) throw new Error('Vul eerst uw antwoord in.');
+            check(await sb.from('marketing_invoer').insert({ aanbeveling_id: id, soort: 'antwoord', tekst, door: email }));
+          }
+          const nu = new Date().toISOString();
+          const res = await sb.from('marketing_aanbevelingen').update({ status: 'goedgekeurd', status_door: email, status_op: nu, uitvoer_status: 'wacht', uitvoer_gevraagd_op: nu, uitvoer_resultaat: null, uitvoer_klaar_op: null }).eq('id', id).select('id');
+          if (res.error || !res.data?.length) throw new Error(res.error?.message || 'Opslaan lukte niet');
+          await startUitvoer(id);
+          toast('Verstuurd. Claude gaat ermee aan de slag; de stand ziet u op de kaart.', 'ok');
+        } catch (e) {
+          toast(e.message || 'Versturen lukte niet.', 'error'); b.disabled = false; b.innerHTML = oud; return;
+        }
+        rows = await aanbevelingen(); invoer = await invoerLijst(); teken();
+      };
+    });
     // Zolang er iets wacht of bezig is: elke 20 seconden de stand verversen.
     clearTimeout(c._mkPoll);
     if (rows.some((r) => ['wacht', 'bezig'].includes(r.uitvoer_status))) {
@@ -633,6 +708,35 @@ export async function renderAanbevelingen(c) {
   };
   $$('#f-termijn .btn', c).forEach((b) => { b.onclick = () => { aFilter.termijn = b.dataset.v; teken(); }; });
   $$('#f-status .btn', c).forEach((b) => { b.onclick = () => { aFilter.status = b.dataset.v; teken(); }; });
+  teken();
+}
+
+// =====================================================================
+// Google-zoekresultaten uit Search Console (#/marketing/zoekresultaten)
+// =====================================================================
+export async function renderZoekresultaten(c) {
+  setTitle('Marketing - Google-zoekresultaten');
+  const rijen = await allesVeilig(() => sb.from('marketing_search_console').select('periode, periode_van, periode_tot, soort, sleutel, klikken, vertoningen, ctr, positie').order('klikken', { ascending: false, nullsFirst: false }).order('id'));
+  const perioden = [...new Set(rijen.map((r) => r.periode))];
+  const st = { periode: perioden[0] || '' };
+  const SOORT = [['zoekwoord', 'Zoekwoorden'], ['pagina', "Pagina's"], ['land', 'Landen'], ['apparaat', 'Apparaten']];
+  c.innerHTML = `
+    ${kop('Marketing · Google-zoekresultaten', '<a class="btn" href="#/marketing/aanbevelingen"><i data-lucide="list-checks"></i> Aanbevelingen</a>')}
+    <div class="help">Echte cijfers uit Google Search Console: hoe vaak Koreman gratis in Google verscheen (vertoningen), hoe vaak erop geklikt werd en op welke gemiddelde positie. <span class="mk-echt">echt, Google Search Console</span>. Nieuwe cijfers voegt u toe door op de aanbeveling "Search Console-gegevens exporteren" een export te uploaden.</div>
+    ${rijen.length ? `<div class="toolbar"><div class="segmented" id="f-per">${perioden.map((p) => `<button type="button" class="btn" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div><div id="sc"></div>` : leeg('Nog geen Search Console-cijfers. Upload een export op de aanbeveling "Search Console-gegevens exporteren"; Claude zet de cijfers dan hier.', 'search')}`;
+  if (!rijen.length) return;
+  const teken = () => {
+    $$('#f-per .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === st.periode));
+    const r = rijen.filter((x) => x.periode === st.periode);
+    const voorbeeld = r.find((x) => x.periode_van);
+    const blok = ([k, l]) => {
+      const l2 = r.filter((x) => x.soort === k).slice(0, 50);
+      if (!l2.length) return '';
+      return `<div class="card"><h2>${l}</h2><div class="table-wrap"><table class="list"><thead><tr><th>${l.replace(/en$|'s$/, '')}</th><th class="num">Klikken</th><th class="num">Vertoningen</th><th class="num">CTR</th><th class="num">Positie</th></tr></thead><tbody>${l2.map((x) => `<tr><td>${esc(x.sleutel)}</td><td class="num">${x.klikken == null ? '–' : num(x.klikken)}</td><td class="num">${x.vertoningen == null ? '–' : num(x.vertoningen)}</td><td class="num">${x.ctr == null ? '–' : `${num(Number(x.ctr) * (Number(x.ctr) <= 1 ? 100 : 1), 1)}%`}</td><td class="num">${x.positie == null ? '–' : num(x.positie, 1)}</td></tr>`).join('')}</tbody></table></div></div>`;
+    };
+    $('#sc', c).innerHTML = `${voorbeeld ? `<p class="muted small">Periode: ${datum(voorbeeld.periode_van)} t/m ${datum(voorbeeld.periode_tot)}</p>` : ''}${SOORT.map(blok).join('')}`;
+  };
+  $$('#f-per .btn', c).forEach((b) => { b.onclick = () => { st.periode = b.dataset.v; teken(); }; });
   teken();
 }
 
@@ -696,7 +800,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209122453');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209131834');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209122453';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209122453';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209122453';
-import { openArtikelPopup } from './artikelen.js?v=20261209122453';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209131834';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209131834';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209131834';
+import { openArtikelPopup } from './artikelen.js?v=20261209131834';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];

@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209112404';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209112404';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209113157';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209113157';
 
 const T = {
   nl: {
@@ -275,7 +275,7 @@ export async function render(el, type, id, soort, query) {
         tekst: taal === 'en'
           ? `Dear ${kl.contactpersoon || kl.naam || 'Sir / Madam'},\n\nPlease find attached the delivery note ${nummer} for your order ${ordernr}.\n\nKind regards,\n${inst.bedrijfsnaam || 'Koreman'}`
           : `Geachte ${kl.contactpersoon || kl.naam || 'heer/mevrouw'},\n\nIn de bijlage vindt u pakbon ${nummer} van uw order ${ordernr}.\n\nMet vriendelijke groet,\n${inst.bedrijfsnaam || 'Koreman'}` }; }
-    html = `<div class="a4">${kop(inst, taal)}
+    html = `<div class="a4 d-pakbon">${kop(inst, taal)}
       <h1 class="d-title">${P.titel}</h1>
       <div class="d-meta">
         ${meta([
@@ -299,10 +299,11 @@ export async function render(el, type, id, soort, query) {
       ${deelTekst ? `<div class="d-note">${esc(deelTekst)}</div>` : ''}
       ${pb.opmerking ? `<div class="d-note">${esc(pb.opmerking)}</div>` : ''}
       ${pb.met_prijzen ? `<table class="d-totals d-pb-tot">${totRij(P.totaal + (btwPct ? (taal === 'en' ? ' (incl. VAT)' : ' (incl. btw)') : ''), totaalLev, 'EUR', true)}</table>` : ''}
+      <div class="d-teken-ruimte"></div>
       <div class="d-teken">
         <div class="d-verklaring">${P.verklaring}</div>
         <div class="d-teken-rij">${vak(P.ontv, [P.naam, P.dat, P.handt])}${vak(P.afg, [P.naam, P.handt])}</div>
-        <div class="d-teken-vak d-teken-opm"><b>${P.opm}</b><div class="d-teken-lijn"></div><div class="d-teken-lijn"></div></div>
+        <div class="d-teken-vak d-teken-opm"><b>${P.opm}</b><div class="d-teken-lijn"></div></div>
       </div>
       <div class="d-foot">${P.pagina}</div></div>`;
   } else {

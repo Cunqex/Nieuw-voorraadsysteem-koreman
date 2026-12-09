@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261209112404';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox } from '../ui.js?v=20261209113157';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -650,7 +650,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209112404');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209113157');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

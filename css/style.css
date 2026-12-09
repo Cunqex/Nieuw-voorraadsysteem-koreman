@@ -1370,7 +1370,8 @@ body.lade-open { overflow: hidden; }
 .a4 table.d-lines .d-check { width: 9mm; text-align: center; padding-left: 0; padding-right: 0; }
 .a4 .d-vinkvak { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1px solid #000; }
 .a4 .d-pb-tot { margin: 2mm 0 0 auto; }
-.a4 .d-teken { margin-top: auto; border-top: 1.5px solid #000; padding-top: 3mm; font-size: 9.5pt; }
+.a4 .d-teken-ruimte { flex: 1 0 6mm; }
+.a4 .d-teken { border-top: 1.5px solid #000; padding-top: 3mm; font-size: 9.5pt; }
 .a4 .d-verklaring { margin-bottom: 4mm; }
 .a4 .d-teken-rij { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
 .a4 .d-teken-vak > b { display: block; margin-bottom: 1mm; }
@@ -1397,3 +1398,18 @@ body.lade-open { overflow: hidden; }
 .pb-vink { position: absolute; top: 10px; right: 10px; width: 22px; height: 22px; border-radius: 6px; border: 1.5px solid var(--navy-300); background: #fff; display: flex; align-items: center; justify-content: center; color: transparent; }
 .pb-vink svg { width: 15px; height: 15px; }
 .pb-keuze:has(input:checked) .pb-vink { background: var(--navy-900); border-color: var(--navy-900); color: #fff; }
+/* pakbon compacter: zo passen ±6 tapijten met de handtekeningen op één pagina */
+.a4.d-pakbon .d-head { margin-bottom: 8mm; }
+.a4.d-pakbon .d-meta { margin-bottom: 6mm; }
+.a4.d-pakbon table.d-lines td { padding-bottom: 2mm; }
+.a4.d-pakbon table.d-lines .d-fotokol { width: 22mm; padding-bottom: 2mm; }
+.a4.d-pakbon .d-img { max-width: 20mm; max-height: 20mm; }
+.a4.d-pakbon .d-teken { padding-top: 2mm; }
+.a4.d-pakbon .d-verklaring { margin-bottom: 2mm; }
+.a4.d-pakbon .d-teken-lijn { height: 7mm; }
+.a4.d-pakbon .d-teken-rij .d-teken-vak .d-teken-lijn:last-child { height: 12mm; }
+.a4.d-pakbon .d-teken-opm { margin-top: 3mm; }
+.a4.d-pakbon .d-teken-ruimte { flex-basis: 4mm; }
+.a4.d-pakbon .d-img { max-width: 16mm; max-height: 16mm; }
+.a4.d-pakbon table.d-lines .d-fotokol { width: 18mm; }
+.a4.d-pakbon table.d-lines td { padding-top: 1mm; padding-bottom: 1.5mm; }

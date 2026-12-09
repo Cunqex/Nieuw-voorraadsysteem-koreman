@@ -1443,3 +1443,6 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 /* iconen in de zoekresultaten niet als het vergrootglas van de zoekbalk plaatsen */
 #global-search .zoek-lijst svg { position: static; transform: none; color: currentColor; }
 .zl-alles kbd { margin-left: auto; font: 11px/1 inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--navy-400); background: var(--navy-50); }
+.fact-afwijk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--amber-bg); color: var(--amber-fg); }
+.fact-afwijk > svg { width: 18px; height: 18px; flex: none; }
+.fact-afwijk span { flex: 1 1 320px; color: var(--navy-800); }

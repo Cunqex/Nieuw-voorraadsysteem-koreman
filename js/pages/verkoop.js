@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209122453';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209122453';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209122453';
-import { openArtikelPopup } from './artikelen.js?v=20261209122453';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209144928';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209144928';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209144928';
+import { openArtikelPopup } from './artikelen.js?v=20261209144928';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -365,6 +365,9 @@ export async function renderDetail(c, [id]) {
 
     ${betalingen.some((b) => b.controleren) ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>Automatisch geboekt vanaf het bankafschrift.</b> Kijk bij Betalingen van klant na of het bedrag bij deze order hoort en klik op Klopt. Hoort het er niet bij, verwijder de betaling dan.</span></div>` : ''}
     ${facturen.length ? `<div class="card"><h2>Facturen</h2>
+      ${facturen.filter((f) => f.soort === 'deel' && f.voldaan < 0.005 && Math.abs(Number(f.bedrag) - r2((Number(f.pct) / 100) * totaal)) > 0.009).map((f) => `<div class="fact-afwijk"><i data-lucide="alert-triangle"></i>
+        <span>Het orderbedrag is veranderd. Aanbetalingsfactuur <b>${f.factuurnummer}</b> staat nog op ${money(f.bedrag)}, maar ${num(f.pct)}% van het huidige orderbedrag (${money(totaal)}) is <b>${money(r2((Number(f.pct) / 100) * totaal))}</b>.</span>
+        <button class="btn small primary" data-factbij="${f.id}" data-bedrag="${r2((Number(f.pct) / 100) * totaal)}">Bijwerken naar ${money(r2((Number(f.pct) / 100) * totaal))}</button></div>`).join('')}
       <div class="table-wrap"><table class="list smal"><thead><tr><th>Factuur</th><th>Soort</th><th class="num">Bedrag</th><th class="num">Betaald</th><th class="num">Open</th><th></th></tr></thead><tbody>
       ${facturen.map((f) => `<tr><td class="cel-datum"><b>${f.factuurnummer}</b><div class="small muted">${datum(f.datum)}</div></td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : deelFact.length ? 'Eindfactuur (rest)' : 'Factuur'}</td>
         <td class="num">${money(f.te)}</td><td class="num">${money(f.voldaan)}</td><td class="num">${f.te - f.voldaan > 0.005 ? `<b class="open-bedrag">${money(f.te - f.voldaan)}</b>` : '<span class="badge green">Betaald</span>'}</td>
@@ -460,6 +463,13 @@ export async function renderDetail(c, [id]) {
     reload();
   };
   // ---- knop Inkooporder: kies welke regels je bij de leverancier bestelt en maak de inkooporder ----
+  // aanbetalingsfactuur bijwerken nadat het orderbedrag veranderde (alleen zolang er niets op betaald is)
+  on(c, 'click', '[data-factbij]', async (e, b) => {
+    const f = facturen.find((x) => String(x.id) === b.dataset.factbij); if (!f) return;
+    if (!await confirmBox(`Het bedrag van factuur ${f.factuurnummer} aanpassen naar ${money(b.dataset.bedrag)}? Is de factuur al naar de klant gestuurd, stuur hem dan opnieuw.`, 'Bijwerken')) return;
+    check(await sb.from('verkoop_facturen').update({ bedrag: Number(b.dataset.bedrag) }).eq('id', f.id));
+    toast(`Factuur ${f.factuurnummer} bijgewerkt`, 'ok'); reload();
+  });
   // ---- Pakbon: tapijten kiezen, eventueel meteen leveren, en de pakbon openen ----
   $('#pakbon-knop', c)?.addEventListener('click', async () => {
     const kies = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');

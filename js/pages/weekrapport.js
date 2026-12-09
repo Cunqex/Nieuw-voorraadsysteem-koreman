@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261209111907';
+import { esc, num, money, datum } from '../ui.js?v=20261209112404';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };

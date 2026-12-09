@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209111907';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209111907';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209111907';
-import { openArtikelPopup } from './artikelen.js?v=20261209111907';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209112404';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209112404';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209112404';
+import { openArtikelPopup } from './artikelen.js?v=20261209112404';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -152,7 +152,7 @@ export async function renderDetail(c, [id]) {
   setTitle(nrLabel(so));
   const [klanten, regels, betalingen, pos, facturen, pakbonnen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
-    sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
+    sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, lengte_cm, breedte_cm, kleurcode, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
     sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'),
     sb.from('inkooporders').select('id, ordernummer, status, aangemaakt_op, verstuurd_op, ontvangen_op, leveranciers(naam)').eq('verkooporder_id', id),
     sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
@@ -468,22 +468,42 @@ export async function renderDetail(c, [id]) {
     const vandaagGeleverd = kies.filter((r) => r.geleverd_op === vandaag() && !opPakbon.has(String(r.id)));
     const voor = new Set((vandaagGeleverd.length ? vandaagGeleverd : kies.filter((r) => !r.geleverd)).map((r) => r.id));
     const regelHtml = (r) => {
+      const a = r.artikelen; const foto = artFoto(a);
       const st = r.geleverd ? `<span class="badge green">Geleverd${r.geleverd_op ? ' ' + datum(r.geleverd_op) : ''}</span>` : '<span class="badge">Nog niet geleverd</span>';
       const al = pakbonnen.filter((pb) => pb.regel_ids.map(String).includes(String(r.id))).map((pb) => `pakbon ${pbNr(pb)}`).join(', ');
-      return `<label class="check po-keuze"><input type="checkbox" name="r${r.id}" ${voor.has(r.id) ? 'checked' : ''}>
-        <span><b>${esc(r.artikelen.artikelnummer)}</b> ${esc(r.artikelen.naam)} · ${num(r.aantal)} st. ${st}${al ? `<span class="small muted">Staat al op ${esc(al)}</span>` : ''}</span></label>`;
+      const maatTxt = a.lengte_cm && a.breedte_cm ? `${Number(a.lengte_cm)} × ${Number(a.breedte_cm)} cm` : '';
+      const oms = (r.omschrijving || '').trim();
+      return `<label class="pb-keuze">
+        <input type="checkbox" name="r${r.id}" ${voor.has(r.id) ? 'checked' : ''}>
+        <span class="pb-foto">${foto ? `<img data-path="${esc(foto)}" alt="">` : '<i data-lucide="image-off"></i>'}</span>
+        <span class="pb-tekst">
+          <span class="pb-kop"><b>${esc(a.artikelnummer)}</b> ${esc(a.naam)}</span>
+          ${oms && oms !== a.naam ? `<span class="pb-oms">${esc(oms)}</span>` : ''}
+          <span class="pb-info">${[maatTxt, a.kleurcode && `kleur ${esc(a.kleurcode)}`, `${num(r.aantal)} st.`].filter(Boolean).join(' · ')}</span>
+          <span class="pb-status">${st}${al ? `<span class="small muted">Staat al op ${esc(al)}</span>` : ''}</span>
+        </span>
+        <span class="pb-vink" aria-hidden="true"><i data-lucide="check"></i></span>
+      </label>`;
     };
     const uit = await modal({
       title: 'Pakbon maken', submitLabel: 'Pakbon maken', wide: true,
       body: `<p class="small muted" style="margin-bottom:12px">Kies welke tapijten op de pakbon komen. De klant tekent de pakbon bij afgifte; zo is vastgelegd wat er is meegegeven.</p>
-        ${kies.map(regelHtml).join('')}
-        <div style="margin-top:14px">${formFields([
+        <div class="pb-balk"><span class="small muted" id="pb-telling"></span><span class="spacer"></span><button type="button" class="btn small" id="pb-alles">Alles</button><button type="button" class="btn small" id="pb-niets">Niets</button></div>
+        <div class="pb-lijst">${kies.map(regelHtml).join('')}</div>
+        <div style="margin-top:18px">${formFields([
           { name: 'datum', label: 'Leverdatum', type: 'date', required: true },
           { name: 'levermethode', label: 'Levermethode', placeholder: 'bv. Afhalen / Bezorgen / Verzenden' },
           { name: 'opmerking', label: 'Opmerking op de pakbon', type: 'textarea', full: true, placeholder: 'optioneel, bv. "Tapijt 2 volgt in week 52"' },
           { name: 'met_prijzen', label: 'Prijzen op de pakbon zetten', type: 'checkbox', full: true },
           { name: 'leveren', label: 'Gekozen tapijten die nog niet geleverd zijn meteen als geleverd markeren (gaan van de voorraad af)', type: 'checkbox', full: true },
         ], { datum: vandaag(), levermethode: so.levermethode || '', met_prijzen: false, leveren: true })}</div>`,
+      onOpen: (form) => {
+        loadImages(form); if (window.lucide) window.lucide.createIcons();
+        const tel = () => { const n = kies.filter((r) => form.elements[`r${r.id}`]?.checked).length; form.querySelector('#pb-telling').textContent = `${n} van ${kies.length} gekozen`; };
+        form.addEventListener('change', tel); tel();
+        const zet = (aan) => { kies.forEach((r) => { form.elements[`r${r.id}`].checked = aan; }); tel(); };
+        form.querySelector('#pb-alles').onclick = () => zet(true); form.querySelector('#pb-niets').onclick = () => zet(false);
+      },
       onSubmit: (v, form) => {
         const ids = kies.filter((r) => form.elements[`r${r.id}`]?.checked).map((r) => r.id);
         if (!ids.length) { toast('Kies minstens één tapijt', 'error'); return false; }

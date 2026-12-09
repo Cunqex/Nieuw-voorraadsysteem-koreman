@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261209120158';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261209122453';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -579,7 +579,7 @@ export async function renderAanbevelingen(c) {
     ${a.impact_uitleg ? `<p><span class="mk-lbl">Wat het oplevert</span>${esc(a.impact_uitleg)}</p>` : ''}
     <div class="mk-kv">${[['Inspanning', a.inspanning], ['Kosten', a.kosten], ['Wie', a.wie]].filter(([, v]) => v).map(([k, v]) => `<div><span>${k}</span><b>${esc(v)}</b></div>`).join('')}</div>
     ${a.status !== 'open' && (a.status_door || a.status_op) ? `<p class="muted small">${esc(A_STATUS[a.status]?.[0] || a.status)}${a.status_door ? ` door ${esc(a.status_door)}` : ''}${a.status_op ? ` op ${datum(a.status_op)}` : ''}</p>` : ''}
-    <label class="mk-opm-veld"><span class="mk-lbl">Opmerking</span><input type="text" data-opm value="${esc(a.opmerking || '')}" placeholder="Optioneel, bijvoorbeeld een voorwaarde of vraag"></label>
+    <label class="mk-opm-veld"><span class="mk-lbl">Opmerking</span><input type="text" data-opm value="${esc(a.opmerking || '')}" placeholder="${isAuto(a) ? 'Optioneel. Iets uit het plan weglaten? Bijv.: hondenurine niet uitsluiten' : 'Optioneel, bijvoorbeeld een voorwaarde of vraag'}"></label>
     <div class="mk-knoppen">
       ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
       ${a.status === 'goedgekeurd' && isAuto(a) && ['mislukt', 'overgeslagen'].includes(a.uitvoer_status) ? '<button class="btn small" data-opnieuw><i data-lucide="rotate-cw"></i> Opnieuw proberen</button>' : ''}
@@ -601,7 +601,7 @@ export async function renderAanbevelingen(c) {
         const rij = rows.find((r) => r.id === id) || {};
         const uitvoeren = b.dataset.st === 'goedgekeurd' && isAuto(rij);
         if (uitvoeren && !await modal({ title: 'Goedkeuren en uitvoeren?', submitLabel: 'Goedkeuren en uitvoeren', onSubmit: () => true,
-          body: `<p>Claude voert dit kort na uw klik uit${rij.google_ads_wijziging ? ' in Google Ads' : ''}, en doet niets anders:</p><div class="mk-uitvoer-plan">${esc(rij.uitvoer_plan || rij.titel)}</div>${rij.handmatig_deel ? `<p class="muted small">Blijft handmatig: ${esc(rij.handmatig_deel)}</p>` : ''}` })) return;
+          body: `<p>Claude voert dit kort na uw klik uit${rij.google_ads_wijziging ? ' in Google Ads' : ''}, en doet niets anders:</p><div class="mk-uitvoer-plan">${esc(rij.uitvoer_plan || rij.titel)}</div>${opm ? `<p><b>Uw opmerking:</b> ${esc(opm)}<br><span class="muted small">Claude laat weg wat u hierin uitsluit. Iets toevoegen of veranderen via een opmerking kan niet.</span></p>` : ''}${rij.handmatig_deel ? `<p class="muted small">Blijft handmatig: ${esc(rij.handmatig_deel)}</p>` : ''}` })) return;
         const velden = { opmerking: opm };
         if (b.dataset.st) Object.assign(velden, { status: b.dataset.st, status_door: email, status_op: new Date().toISOString() });
         $$('button', el).forEach((x) => { x.disabled = true; });
@@ -696,7 +696,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209120158');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261209122453');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

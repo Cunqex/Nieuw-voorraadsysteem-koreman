@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209114253';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209114253';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209114253';
-import { openArtikelPopup } from './artikelen.js?v=20261209114253';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209120119';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209120119';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209120119';
+import { openArtikelPopup } from './artikelen.js?v=20261209120119';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -33,7 +33,7 @@ export async function renderList(c, _p, query) {
       Artikelen die besteld moeten worden, krijgen bij het bevestigen automatisch een concept-inkooporder voor de leverancier.</div>
     <div class="toolbar">
       <div class="seg" style="display:flex;gap:4px"><button class="btn small" data-modus="orders">Orders</button><button class="btn small" data-modus="klanten"><i data-lucide="wallet"></i> Openstaand per klant</button></div>
-      <input type="search" id="q" placeholder="Zoek op nummer, klant of referentie…">
+      <input type="hidden" id="q" data-globaal="Zoek in verkooporders: ordernummer, OB- of factuurnummer, klant, referentie…" value="${esc(zoekterm())}">
       <select id="status"><option value="open">Alle open</option><option value="">Alles</option>
         ${Object.entries(SO_STATUS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
     </div>

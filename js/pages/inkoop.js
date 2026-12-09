@@ -1,8 +1,8 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze } from '../ui.js?v=20261209114253';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209114253';
-import { openArtikelPopup } from './artikelen.js?v=20261209114253';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209120119';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209120119';
+import { openArtikelPopup } from './artikelen.js?v=20261209120119';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -12,7 +12,7 @@ export async function renderList(c, _p, query) {
     <div class="page-head"><h1>Inkooporders</h1><span class="spacer"></span>
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe inkooporder</button></div>
     <div class="toolbar">
-      <input type="search" id="q" placeholder="Zoek op PO-nummer, artikel, leverancier of referentie…">
+      <input type="hidden" id="q" data-globaal="Zoek in inkooporders: PO-nummer, artikel, leverancier of referentie…" value="${esc(zoekterm())}">
       <select id="status"><option value="open">Alle open</option><option value="">Alles</option>
         ${Object.entries(PO_STATUS).map(([k, [l]]) => `<option value="${k}" ${query.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${comboHtml({ name: 'lev', id: 'lev', options: levs.map(levOpt), empty: 'Alle leveranciers' })}

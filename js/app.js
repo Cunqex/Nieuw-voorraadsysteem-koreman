@@ -1,24 +1,25 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261209114253';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209114253';
-import * as dashboard from './pages/dashboard.js?v=20261209114253';
-import * as artikelen from './pages/artikelen.js?v=20261209114253';
-import * as designs from './pages/designs.js?v=20261209114253';
-import * as relaties from './pages/relaties.js?v=20261209114253';
-import * as inkoop from './pages/inkoop.js?v=20261209114253';
-import * as verkoop from './pages/verkoop.js?v=20261209114253';
-import * as stalen from './pages/stalen.js?v=20261209114253';
-import * as instellingen from './pages/instellingen.js?v=20261209114253';
-import * as importeren from './pages/importeren.js?v=20261209114253';
-import * as rapportage from './pages/rapportage.js?v=20261209114253';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261209114253';
-import * as reiniging from './pages/reiniging.js?v=20261209114253';
-import * as reviews from './pages/reviews.js?v=20261209114253';
-import * as telling from './pages/telling.js?v=20261209114253';
-import * as kasboek from './pages/kasboek.js?v=20261209114253';
-import * as boekhouding from './pages/boekhouding.js?v=20261209114253';
-import * as marketing from './pages/marketing.js?v=20261209114253';
-import * as docs from './docs.js?v=20261209114253';
-import { prodMeldingen } from './orderkaart.js?v=20261209114253';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261209120119';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209120119';
+import * as dashboard from './pages/dashboard.js?v=20261209120119';
+import * as artikelen from './pages/artikelen.js?v=20261209120119';
+import * as designs from './pages/designs.js?v=20261209120119';
+import * as relaties from './pages/relaties.js?v=20261209120119';
+import * as inkoop from './pages/inkoop.js?v=20261209120119';
+import * as verkoop from './pages/verkoop.js?v=20261209120119';
+import * as stalen from './pages/stalen.js?v=20261209120119';
+import * as instellingen from './pages/instellingen.js?v=20261209120119';
+import * as importeren from './pages/importeren.js?v=20261209120119';
+import * as rapportage from './pages/rapportage.js?v=20261209120119';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261209120119';
+import * as reiniging from './pages/reiniging.js?v=20261209120119';
+import * as reviews from './pages/reviews.js?v=20261209120119';
+import * as telling from './pages/telling.js?v=20261209120119';
+import * as kasboek from './pages/kasboek.js?v=20261209120119';
+import * as boekhouding from './pages/boekhouding.js?v=20261209120119';
+import * as marketing from './pages/marketing.js?v=20261209120119';
+import * as docs from './docs.js?v=20261209120119';
+import { prodMeldingen } from './orderkaart.js?v=20261209120119';
+import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261209120119';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -62,6 +63,7 @@ const routes = [
   [/^\/marketing\/rapport$/, marketing.renderRapport],
 ];
 
+let laatstePad = null;
 let routeToken = 0;
 // Bolletje in het menu bij Inkooporders: hoeveel bestellingen horen binnen een week klaar te zijn (hooguit eens per minuut opnieuw geteld)
 let meldTijd = 0;
@@ -95,6 +97,8 @@ async function route(opts = {}) {
     return;
   }
   document.body.classList.remove('doc-mode');
+  if (path !== laatstePad) wisZoeken();   // andere pagina: zoekbalk leeg
+  laatstePad = path;
   $('#doc').classList.add('hidden');
   $('#doc').innerHTML = '';
 
@@ -138,6 +142,7 @@ async function route(opts = {}) {
   const y = window.scrollY;
   main.replaceChildren(view);
   main.classList.remove('loading');
+  zoekContext(view);
   if (keep) { restoreState(view, keep); window.scrollTo(0, y); } else window.scrollTo(0, 0);
 }
 
@@ -216,12 +221,7 @@ if (SUPABASE_URL.includes('JOUW-PROJECT') || SUPABASE_ANON_KEY.includes('JOUW-')
   $('#logout').onclick = async () => { await sb.auth.signOut(); };
   $('#menu-toggle').onclick = () => { $('#sidebar').classList.add('open'); $('#backdrop').classList.add('open'); };
   $('#backdrop').onclick = closeMenu;
-  $('#global-search').onsubmit = (e) => {
-    e.preventDefault();
-    const q = $('#global-q').value.trim();
-    location.hash = '#/artikelen' + (q ? '?q=' + encodeURIComponent(q) : '');
-    $('#global-q').value = '';
-  };
+  initZoeken();
 
   let current = null;
   sb.auth.onAuthStateChange((_ev, session) => {

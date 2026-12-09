@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209114253';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209120119';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -17,6 +17,8 @@ export function datum(v) {
   return d.toLocaleDateString('nl-NL', { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 export const vandaag = () => new Date().toISOString().slice(0, 10);
+// zoekterm uit de zoekbalk bovenin (lijsten van inkoop- en verkooporders filteren daarmee)
+export const zoekterm = () => document.getElementById('global-q')?.value.trim() || '';
 export const maat = (a) => (a?.breedte_cm && a?.lengte_cm) ? `${num(a.lengte_cm)} x ${num(a.breedte_cm)} cm` : '';
 export const m2 = (a) => (a?.breedte_cm && a?.lengte_cm) ? (a.breedte_cm * a.lengte_cm) / 10000 : null;
 

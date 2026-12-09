@@ -1,8 +1,9 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209142131';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209142131';
-import { openArtikelPopup } from './artikelen.js?v=20261209142131';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209154351';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209154351';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261209154351';
+import { openArtikelPopup } from './artikelen.js?v=20261209154351';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -12,7 +13,7 @@ export async function renderList(c, _p, query) {
     <div class="page-head"><h1>Inkooporders</h1><span class="spacer"></span>
       <button class="btn primary" id="nieuw"><i data-lucide="plus"></i> Nieuwe inkooporder</button></div>
     <div class="toolbar">
-      <input type="hidden" id="q" data-globaal="Zoek in inkooporders: PO-nummer, artikel, leverancier of referentie…" value="${esc(zoekterm())}">
+      <input type="hidden" id="q" data-globaal="Zoek in inkooporders: PO-nummer, artikel, maat (bv. 240x170), leverancier of referentie…" value="${esc(zoekterm())}">
       <select id="status"><option value="open">Alle open</option><option value="" ${query.q ? 'selected' : ''}>Alles</option>
         ${Object.entries(PO_STATUS).map(([k, [l]]) => `<option value="${k}" ${query.status === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
       ${comboHtml({ name: 'lev', id: 'lev', options: levs.map(levOpt), empty: 'Alle leveranciers' })}
@@ -46,7 +47,8 @@ export async function renderList(c, _p, query) {
       ]);
       const artIds = (arts.data || []).map((a) => a.id);
       const viaArt = artIds.length ? ((await sb.from('inkooporder_regels').select('inkooporder_id').in('artikel_id', artIds.slice(0, 300)).limit(500)).data || []) : [];
-      const poIds = [...new Set([...(regs.data || []), ...viaArt].map((r) => r.inkooporder_id))].slice(0, 400);
+      const viaMaat = leesMaat(s) ? [...(await orderIdsViaRegels(s)).ik].map((id) => ({ inkooporder_id: id })) : [];   // maat, bv. 240x170
+      const poIds = [...new Set([...(regs.data || []), ...viaArt, ...viaMaat].map((r) => r.inkooporder_id))].slice(0, 400);
       treffers = [/^\d+$/.test(s) ? `ordernummer.eq.${Number(s)}` : '', `referentie.ilike.*${s}*`,
         poIds.length ? `id.in.(${poIds.join(',')})` : '', (levs.data || []).length ? `leverancier_id.in.(${levs.data.map((l) => l.id).join(',')})` : ''].filter(Boolean).join(',');
     }

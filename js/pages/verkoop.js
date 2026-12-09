@@ -1,10 +1,11 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209142131';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209142131';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209142131';
-import { openArtikelPopup } from './artikelen.js?v=20261209142131';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209154351';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209154351';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209154351';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261209154351';
+import { openArtikelPopup } from './artikelen.js?v=20261209154351';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -33,7 +34,7 @@ export async function renderList(c, _p, query) {
       Artikelen die besteld moeten worden, krijgen bij het bevestigen automatisch een concept-inkooporder voor de leverancier.</div>
     <div class="toolbar">
       <div class="seg" style="display:flex;gap:4px"><button class="btn small" data-modus="orders">Orders</button><button class="btn small" data-modus="klanten"><i data-lucide="wallet"></i> Openstaand per klant</button></div>
-      <input type="hidden" id="q" data-globaal="Zoek in verkooporders: ordernummer, OB- of factuurnummer, klant, referentie…" value="${esc(zoekterm())}">
+      <input type="hidden" id="q" data-globaal="Zoek in verkooporders: nummer, klant, referentie, tapijt of maat (bv. 240x170)…" value="${esc(zoekterm())}">
       <select id="status"><option value="open">Alle open</option><option value="" ${query.q ? 'selected' : ''}>Alles</option>
         ${Object.entries(SO_STATUS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
     </div>
@@ -80,7 +81,8 @@ export async function renderList(c, _p, query) {
     const s = $('#q', c).value.trim().toLowerCase();
     // een getal: nummers die ermee BEGINNEN (357 → 3570–3579); tekst: klant of referentie die het bevat
     if (s && /^\d+$/.test(s)) rows = rows.filter((r) => [r.verkoopnummer, r.offertenummer, r.orderbev_nummer, r.factuurnummer].some((x) => x != null && String(x).startsWith(s)));
-    else if (s) rows = rows.filter((r) => `${r.verkoopnummer} ${r.offertenummer} ${r.orderbev_nummer} ${r.factuurnummer} ${r.klanten?.naam} ${r.klant_referentie}`.toLowerCase().includes(s));
+    else if (s) { const viaRegels = (await orderIdsViaRegels(s)).vk;   // ook op artikelnaam, -nummer of maat (bv. 240x170) van de regels
+      rows = rows.filter((r) => viaRegels.has(r.id) || `${r.verkoopnummer} ${r.offertenummer} ${r.orderbev_nummer} ${r.factuurnummer} ${r.klanten?.naam} ${r.klant_referentie}`.toLowerCase().includes(s)); }
     // welke orders hebben een betaling van de bank die nog nagekeken moet worden (paars)
     const tc = check(await sb.from('verkoop_betalingen').select('verkooporder_id, bedrag').eq('controleren', true));
     const tcSet = new Set(tc.map((b) => b.verkooporder_id)); rows.forEach((r) => { r._controleren = tcSet.has(r.id); });

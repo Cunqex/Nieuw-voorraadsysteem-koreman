@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261208170239';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261208170239';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209111907';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209111907';
 
 const T = {
   nl: {
@@ -134,13 +134,14 @@ function opPaginas(a4) {
   paginas.forEach((p, n) => {
     const v = p.querySelector('.d-foot'); let k = 0;
     v.textContent = voetTekst.replace(/\d+/g, () => (k++ === 0 ? n + 1 : paginas.length));
-    if (!p.querySelector('.d-bottom')) v.style.marginTop = 'auto';                 // geen totalen op deze pagina: paginanummer onderaan
+    if (!p.querySelector('.d-bottom, .d-teken')) v.style.marginTop = 'auto';                 // geen totalen op deze pagina: paginanummer onderaan
   });
 }
 
 export async function render(el, type, id, soort, query) {
   const inst = check(await sb.from('instellingen').select('*').eq('id', 1).single());
   let html; let bestandsnaam; let taal = query.taal || 'nl';
+  el._so = null;
   let mail = null;   // gegevens voor 'Versturen per mail': ontvanger, onderwerp, tekst en bij welke order het hoort
 
   if (type === 'po') {
@@ -232,6 +233,78 @@ export async function render(el, type, id, soort, query) {
       </div>
       ${isFactuur && inst.voorwaarden_nl ? `<div class="d-klein">${esc(inst.voorwaarden_nl)}</div>` : ''}
       <div class="d-foot">Pagina 1 van 1</div></div>`;
+  } else if (soort === 'pakbon') {
+    const P = {
+      nl: { titel: 'Pakbon', nr: 'Pakbon nr.', ordernr: 'Ordernr.', klantnr: 'Klant nr.', datum: 'Leverdatum', methode: 'Levermethode', verkoper: 'Verkoper', ref: 'Uw referentie',
+        aflever: 'Afleveradres', klant: 'Klant', aantal: 'Aantal', oms: 'Omschrijving', maat: 'Maat', stuks: 'Stuksprijs', regel: 'Regeltotaal', totaal: 'Totaal deze levering', korting: 'korting',
+        deel: (n, m) => `Deellevering: ${n} van de ${m} artikelen van deze order. De overige artikelen worden later geleverd.`,
+        verklaring: 'Ondergetekende verklaart de hierboven genoemde artikelen in goede staat en zonder zichtbare schade te hebben ontvangen.',
+        ontv: 'Voor ontvangst', afg: 'Afgegeven door', naam: 'Naam', dat: 'Datum', handt: 'Handtekening', opm: 'Opmerkingen bij ontvangst', pagina: 'Pagina 1 van 1', stuk: 'stuks' },
+      en: { titel: 'Delivery note', nr: 'Delivery note no.', ordernr: 'Order no.', klantnr: 'Customer no.', datum: 'Delivery date', methode: 'Delivery method', verkoper: 'Sales person', ref: 'Your reference',
+        aflever: 'Delivery address', klant: 'Customer', aantal: 'Qty', oms: 'Description', maat: 'Size', stuks: 'Unit price', regel: 'Total', totaal: 'Total of this delivery', korting: 'discount',
+        deel: (n, m) => `Partial delivery: ${n} of the ${m} items of this order. The remaining items will be delivered later.`,
+        verklaring: 'The undersigned confirms having received the items listed above in good condition and without visible damage.',
+        ontv: 'Received by', afg: 'Handed over by', naam: 'Name', dat: 'Date', handt: 'Signature', opm: 'Remarks on receipt', pagina: 'Page 1 of 1', stuk: 'pcs' },
+    }[taal] ;
+    const pb = check(await sb.from('pakbonnen').select('*').eq('id', query.p).single());
+    const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
+    const alleRegels = check(await sb.from('verkooporder_regels').select('*, artikelen(artikelnummer, soort, foto_pad, lengte_cm, breedte_cm, vorm, designs(hoofdfoto_pad))').eq('verkooporder_id', id).order('volgorde').order('id'));
+    const regels = alleRegels.filter((r) => pb.regel_ids.map(String).includes(String(r.id)));
+    const fysiek = alleRegels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');
+    const k = so.klanten || {};
+    regels.forEach((r) => { r.foto = artFoto(r.artikelen) || null; });
+    const metFoto = regels.some((r) => r.foto);
+    const ordernr = so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id;
+    const nummer = `${ordernr}-${pb.volgnummer}`;
+    const maatTxt = (a) => (a && a.lengte_cm && a.breedte_cm ? `${Number(a.lengte_cm)} x ${Number(a.breedte_cm)} cm${a.vorm && a.vorm !== 'Recht' ? ` (${esc(a.vorm.toLowerCase())})` : ''}` : '');
+    // bedragen alleen als daarvoor gekozen is; zelfde rekenwijze als de orderbevestiging (IOne-orders: prijzen incl. btw)
+    const btwPct = so.btw_regeling === 'nl21' ? 21 : 0;
+    const incl = (v) => (btwPct && !so.prijzen_incl_btw ? v * 1.21 : v);
+    const totaalLev = Math.round(regels.reduce((s2, r) => s2 + incl(soRegelTotaal(r)), 0) * 100) / 100;
+    const deelTekst = fysiek.length > regels.length ? P.deel(regels.length, fysiek.length) : '';
+    bestandsnaam = `${P.titel} ${nummer}.pdf`;
+    document.title = `${P.titel} ${nummer}`;
+    const aflever = so.afleveradres
+      ? `<div class="d-addr"><b>${P.aflever}</b><div>${esc([k.aanhef, k.naam].filter(Boolean).join(' '))}</div><div class="d-pre">${esc(so.afleveradres)}</div>
+          ${[['T', k.telefoon], ['M', k.mobiel]].filter(([, v]) => v).length ? `<table class="d-contact">${[['T', k.telefoon], ['M', k.mobiel]].filter(([, v]) => v).map(([l, v]) => `<tr><td>${l}</td><td>${esc(v)}</td></tr>`).join('')}</table>` : ''}</div>`
+      : adresblok(P.aflever, [[k.aanhef, k.naam].filter(Boolean).join(' '), k.contactpersoon && (taal === 'en' ? 'Attn. ' : 't.a.v. ') + k.contactpersoon, k.adres, k.postcode_plaats, k.land && !/^nederland$/i.test(k.land) ? k.land : null], [['T', k.telefoon], ['M', k.mobiel], ['@', k.email]]);
+    const vak = (kop, regelsTekst) => `<div class="d-teken-vak"><b>${kop}</b>${regelsTekst.map((l) => `<div class="d-teken-lijn"><span>${l}</span></div>`).join('')}</div>`;
+    { const kl = so.klanten || {};
+      mail = { document: `${P.titel} ${nummer}`, verkooporder_id: so.id, aan: kl.email || '', wie: kl.naam || 'de klant',
+        onderwerp: `${P.titel} ${nummer} - ${inst.bedrijfsnaam || 'Koreman'}`,
+        tekst: taal === 'en'
+          ? `Dear ${kl.contactpersoon || kl.naam || 'Sir / Madam'},\n\nPlease find attached the delivery note ${nummer} for your order ${ordernr}.\n\nKind regards,\n${inst.bedrijfsnaam || 'Koreman'}`
+          : `Geachte ${kl.contactpersoon || kl.naam || 'heer/mevrouw'},\n\nIn de bijlage vindt u pakbon ${nummer} van uw order ${ordernr}.\n\nMet vriendelijke groet,\n${inst.bedrijfsnaam || 'Koreman'}` }; }
+    html = `<div class="a4">${kop(inst, taal)}
+      <h1 class="d-title">${P.titel}</h1>
+      <div class="d-meta">
+        ${meta([
+          [P.nr, nummer],
+          [P.ordernr, ordernr],
+          [P.klantnr, k.nummer],
+          [P.datum, d(pb.datum)],
+          pb.levermethode && [P.methode, esc(pb.levermethode)],
+          so.klant_referentie && [P.ref, esc(so.klant_referentie)],
+          [P.verkoper, esc(inst.verkoper || '')],
+        ])}
+        ${aflever}
+      </div>
+      <table class="d-lines"><thead><tr>${metFoto ? '<th class="d-fotokol"></th>' : ''}<th class="d-qty">${P.aantal}</th><th>${P.oms}</th><th>${P.maat}</th>${pb.met_prijzen ? `<th class="num">${P.stuks}</th><th class="num">${P.regel}</th>` : ''}<th class="d-check"></th></tr></thead><tbody>
+      ${regels.map((r) => `<tr>${metFoto ? `<td class="d-fotokol">${r.foto ? `<img class="d-img" data-path="${esc(r.foto)}" alt="">` : ''}</td>` : ''}<td class="d-qty">${Number(r.aantal)}</td>
+        <td>${r.artikelen ? `<b>${esc(r.artikelen.artikelnummer)}</b><br>` : ''}<span class="d-desc">${esc(r.omschrijving || '')}</span></td>
+        <td class="d-maat">${maatTxt(r.artikelen)}</td>
+        ${pb.met_prijzen ? `<td class="num">${getal(incl(Number(r.prijs)))}</td><td class="num">${getal(incl(soRegelTotaal(r)))}</td>` : ''}
+        <td class="d-check"><span class="d-vinkvak"></span></td></tr>`).join('')}
+      </tbody></table>
+      ${deelTekst ? `<div class="d-note">${esc(deelTekst)}</div>` : ''}
+      ${pb.opmerking ? `<div class="d-note">${esc(pb.opmerking)}</div>` : ''}
+      ${pb.met_prijzen ? `<table class="d-totals d-pb-tot">${totRij(P.totaal + (btwPct ? (taal === 'en' ? ' (incl. VAT)' : ' (incl. btw)') : ''), totaalLev, 'EUR', true)}</table>` : ''}
+      <div class="d-teken">
+        <div class="d-verklaring">${P.verklaring}</div>
+        <div class="d-teken-rij">${vak(P.ontv, [P.naam, P.dat, P.handt])}${vak(P.afg, [P.naam, P.handt])}</div>
+        <div class="d-teken-vak d-teken-opm"><b>${P.opm}</b><div class="d-teken-lijn"></div><div class="d-teken-lijn"></div></div>
+      </div>
+      <div class="d-foot">${P.pagina}</div></div>`;
   } else {
     const t = T[taal];
     const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
@@ -330,7 +403,7 @@ export async function render(el, type, id, soort, query) {
   }
 
   const taalKnoppen = type === 'so'
-    ? `<a class="btn small" href="#/doc/so/${id}/${soort}?taal=nl${query.f ? `&f=${esc(query.f)}` : ''}">NL</a><a class="btn small" href="#/doc/so/${id}/${soort}?taal=en${query.f ? `&f=${esc(query.f)}` : ''}">EN</a>`
+    ? ['nl', 'en'].map((tl) => `<a class="btn small" href="#/doc/so/${id}/${soort}?taal=${tl}${query.f ? `&f=${esc(query.f)}` : ''}${query.p ? `&p=${esc(query.p)}` : ''}">${tl.toUpperCase()}</a>`).join('')
     : '';
   el.innerHTML = `<div class="doc-bar">
       <b>${esc(document.title)}</b><span style="flex:1"></span>${taalKnoppen}

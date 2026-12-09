@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261208170239';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261208170239';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261208170239';
-import { openArtikelPopup } from './artikelen.js?v=20261208170239';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209111907';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209111907';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209111907';
+import { openArtikelPopup } from './artikelen.js?v=20261209111907';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -150,13 +150,15 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
   setTitle(nrLabel(so));
-  const [klanten, regels, betalingen, pos, facturen] = await Promise.all([
+  const [klanten, regels, betalingen, pos, facturen, pakbonnen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
     sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'),
     sb.from('inkooporders').select('id, ordernummer, status, aangemaakt_op, verstuurd_op, ontvangen_op, leveranciers(naam)').eq('verkooporder_id', id),
     sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
+    sb.from('pakbonnen').select('*').eq('verkooporder_id', id).order('volgnummer'),
   ]).then((r) => r.map(check));
+  const pbNr = (pb) => `${so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id}-${pb.volgnummer}`;
   const artIds = regels.map((r) => r.artikel_id).filter(Boolean);
   const vrd = artIds.length ? check(await sb.from('v_voorraad').select('artikel_id, in_showroom, voorraad_totaal').in('artikel_id', artIds)) : [];
   const vmap = new Map(vrd.map((v) => [v.artikel_id, v]));
@@ -229,6 +231,7 @@ export async function renderDetail(c, [id]) {
     so.offertenummer && ['offerte', `Offerte ${so.offertenummer}`],
     so.orderbev_nummer && ['orderbevestiging', `Orderbevestiging ${so.orderbev_nummer}`],
     ...facturen.map((f) => ['factuur', factNaam(f), factLink(f)]),
+    ...pakbonnen.map((pb) => ['pakbon', `Pakbon ${pbNr(pb)}`, `#/doc/so/${so.id}/pakbon?taal=${so.taal || 'nl'}&p=${pb.id}`]),
   ].filter(Boolean);
 
   // ---- tijdlijn: wat is wanneer gebeurd ----
@@ -250,6 +253,8 @@ export async function renderDetail(c, [id]) {
     gebeurd(p.ontvangen_op, `Inkooporder ${p.ordernummer} ontvangen`, 'package-check');
   });
   gebeurd(so.geleverd_op, 'Geleverd aan klant', 'truck');
+  regels.filter((r) => r.geleverd_op && (!so.geleverd_op || r.geleverd_op < so.geleverd_op)).forEach((r) => gebeurd(r.geleverd_op, `Geleverd: ${r.artikelen?.artikelnummer || ''} ${r.artikelen?.naam || r.omschrijving || ''}`.trim(), 'truck'));
+  pakbonnen.forEach((pb) => gebeurd(pb.aangemaakt_op, `Pakbon ${pbNr(pb)} gemaakt (${pb.regel_ids.length} artikel${pb.regel_ids.length === 1 ? '' : 'en'})`, 'clipboard-check'));
   facturen.forEach((f) => gebeurd(f.datum, `${factNaam(f)} gemaakt: ${money(f.te)}`, 'receipt'));
   if (!facturen.length) gebeurd(so.factuur_datum, `Factuur ${so.factuurnummer ?? ''} gemaakt`, 'receipt');
   gebeurd(so.betaald_op, 'Order afgerond (als betaald gemarkeerd)', 'badge-check');
@@ -263,6 +268,7 @@ export async function renderDetail(c, [id]) {
     <div class="page-head"><a class="btn small" href="#/verkoop"><i data-lucide="arrow-left"></i> Verkooporders</a>
       <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}<span class="spacer"></span>
       ${!geannuleerd ? '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>' : ''}
+      ${!geannuleerd && regels.some((r) => r.artikelen && r.artikelen.soort !== 'dienst') ? '<button class="btn small" id="pakbon-knop" title="Pakbon maken om te laten tekenen bij afgifte"><i data-lucide="clipboard-check"></i> Pakbon</button>' : ''}
       ${!geannuleerd ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
       ${geannuleerd || (!so.offertenummer && !so.orderbev_nummer && !so.factuurnummer) ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}
     </div>
@@ -454,6 +460,48 @@ export async function renderDetail(c, [id]) {
     reload();
   };
   // ---- knop Inkooporder: kies welke regels je bij de leverancier bestelt en maak de inkooporder ----
+  // ---- Pakbon: tapijten kiezen, eventueel meteen leveren, en de pakbon openen ----
+  $('#pakbon-knop', c)?.addEventListener('click', async () => {
+    const kies = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');
+    const opPakbon = new Set(pakbonnen.flatMap((pb) => pb.regel_ids.map(String)));
+    // voorselectie: vandaag geleverd en nog niet op een pakbon; anders alles wat nog niet geleverd is
+    const vandaagGeleverd = kies.filter((r) => r.geleverd_op === vandaag() && !opPakbon.has(String(r.id)));
+    const voor = new Set((vandaagGeleverd.length ? vandaagGeleverd : kies.filter((r) => !r.geleverd)).map((r) => r.id));
+    const regelHtml = (r) => {
+      const st = r.geleverd ? `<span class="badge green">Geleverd${r.geleverd_op ? ' ' + datum(r.geleverd_op) : ''}</span>` : '<span class="badge">Nog niet geleverd</span>';
+      const al = pakbonnen.filter((pb) => pb.regel_ids.map(String).includes(String(r.id))).map((pb) => `pakbon ${pbNr(pb)}`).join(', ');
+      return `<label class="check po-keuze"><input type="checkbox" name="r${r.id}" ${voor.has(r.id) ? 'checked' : ''}>
+        <span><b>${esc(r.artikelen.artikelnummer)}</b> ${esc(r.artikelen.naam)} · ${num(r.aantal)} st. ${st}${al ? `<span class="small muted">Staat al op ${esc(al)}</span>` : ''}</span></label>`;
+    };
+    const uit = await modal({
+      title: 'Pakbon maken', submitLabel: 'Pakbon maken', wide: true,
+      body: `<p class="small muted" style="margin-bottom:12px">Kies welke tapijten op de pakbon komen. De klant tekent de pakbon bij afgifte; zo is vastgelegd wat er is meegegeven.</p>
+        ${kies.map(regelHtml).join('')}
+        <div style="margin-top:14px">${formFields([
+          { name: 'datum', label: 'Leverdatum', type: 'date', required: true },
+          { name: 'levermethode', label: 'Levermethode', placeholder: 'bv. Afhalen / Bezorgen / Verzenden' },
+          { name: 'opmerking', label: 'Opmerking op de pakbon', type: 'textarea', full: true, placeholder: 'optioneel, bv. "Tapijt 2 volgt in week 52"' },
+          { name: 'met_prijzen', label: 'Prijzen op de pakbon zetten', type: 'checkbox', full: true },
+          { name: 'leveren', label: 'Gekozen tapijten die nog niet geleverd zijn meteen als geleverd markeren (gaan van de voorraad af)', type: 'checkbox', full: true },
+        ], { datum: vandaag(), levermethode: so.levermethode || '', met_prijzen: false, leveren: true })}</div>`,
+      onSubmit: (v, form) => {
+        const ids = kies.filter((r) => form.elements[`r${r.id}`]?.checked).map((r) => r.id);
+        if (!ids.length) { toast('Kies minstens één tapijt', 'error'); return false; }
+        return { ...v, ids };
+      },
+    });
+    if (!uit) return;
+    if (uit.leveren) {
+      const nog = kies.filter((r) => uit.ids.includes(r.id) && !r.geleverd);
+      for (const r of nog) check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
+    }
+    const volg = (pakbonnen.reduce((m, pb) => Math.max(m, pb.volgnummer), 0)) + 1;
+    const pb = check(await sb.from('pakbonnen').insert({ verkooporder_id: so.id, volgnummer: volg, datum: uit.datum || vandaag(), levermethode: uit.levermethode || null,
+      regel_ids: uit.ids, met_prijzen: !!uit.met_prijzen, opmerking: uit.opmerking || null }).select('id').single());
+    toast(`Pakbon ${so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id}-${volg} gemaakt`, 'ok');
+    window.open(`#/doc/so/${so.id}/pakbon?taal=${so.taal || 'nl'}&p=${pb.id}`, '_blank');
+    reload();
+  });
   $('#po-knop', c)?.addEventListener('click', async () => {
     const kan = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst' && !r.inkoopregel_id && !r.geleverd);
     if (!kan.length) {

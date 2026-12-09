@@ -1365,3 +1365,17 @@ body.lade-open { overflow: hidden; }
 .line-foto[data-artpop]:hover img { outline: 2px solid var(--blue-fg, #2a78d6); outline-offset: 2px; }
 .line-kop a.line-nr[data-artpop]:hover, .line-kop .line-naam[data-artpop]:hover { text-decoration: underline; }
 @media (max-width: 700px) { .lade { padding: 14px; } .lade .page-head { padding-right: 0; } }
+/* Pakbon: maat, afvinkvakje per tapijt en handtekeningen onderaan */
+.a4 table.d-lines .d-maat { white-space: nowrap; width: 34mm; }
+.a4 table.d-lines .d-check { width: 9mm; text-align: center; padding-left: 0; padding-right: 0; }
+.a4 .d-vinkvak { display: inline-block; width: 4.5mm; height: 4.5mm; border: 1px solid #000; }
+.a4 .d-pb-tot { margin: 2mm 0 0 auto; }
+.a4 .d-teken { margin-top: auto; border-top: 1.5px solid #000; padding-top: 3mm; font-size: 9.5pt; }
+.a4 .d-verklaring { margin-bottom: 4mm; }
+.a4 .d-teken-rij { display: grid; grid-template-columns: 1fr 1fr; gap: 10mm; }
+.a4 .d-teken-vak > b { display: block; margin-bottom: 1mm; }
+.a4 .d-teken-lijn { border-bottom: 1px solid #000; height: 9mm; display: flex; align-items: flex-end; padding-bottom: 1mm; }
+.a4 .d-teken-lijn span { font-size: 8.5pt; color: #444; }
+.a4 .d-teken-opm { margin-top: 5mm; }
+.a4.compact .d-teken-lijn { height: 7mm; }
+.a4 .d-teken-rij .d-teken-vak .d-teken-lijn:last-child { height: 16mm; }

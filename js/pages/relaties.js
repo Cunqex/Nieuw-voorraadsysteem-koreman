@@ -1,6 +1,6 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages, artFoto } from '../ui.js?v=20261209113157';
+  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages, artFoto } from '../ui.js?v=20261209114040';
 
 const KLANT_FIELDS = [
   { name: 'aanhef', label: 'Aanhef', placeholder: 'bv. Familie, De heer, Mevrouw' },
@@ -149,7 +149,7 @@ export async function renderKlant(c, [id]) {
   const r = check(await sb.from('klanten').select('*').eq('id', id).single());
   setTitle(r.naam);
   const [sos, pos, uit] = await Promise.all([
-    sb.from('verkooporders').select('id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum').eq('klant_id', id).order('orderdatum', { ascending: false }),
+    sb.from('verkooporders').select('id, verkoopnummer, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum').eq('klant_id', id).order('orderdatum', { ascending: false }),
     sb.from('inkooporders').select('id, ordernummer, status, orderdatum, referentie, leveranciers(naam)').eq('klant_id', id).order('orderdatum', { ascending: false }),
     sb.from('uitleningen').select('*, artikelen(artikelnummer, naam)').eq('klant_id', id).order('datum_uit', { ascending: false }),
   ]).then((x) => x.map(check));
@@ -159,7 +159,7 @@ export async function renderKlant(c, [id]) {
       <div><span>Taal / btw</span><b>${r.taal === 'en' ? 'Engels' : 'Nederlands'} · ${esc(BTW[r.btw_regeling])}</b></div>`) + `
     <div class="card"><h2>Verkooporders<span class="spacer"></span><a class="btn small primary" href="#/verkoop?nieuw=1&klant=${r.id}"><i data-lucide="plus"></i> Verkooporder</a></h2>
       ${sos.length ? `<table class="list"><thead><tr><th>Nr.</th><th>Datum</th><th>Status</th><th class="num">Totaal</th><th class="num">Betaald</th></tr></thead><tbody>
-      ${sos.map((s) => `<tr class="click" onclick="location.hash='#/verkoop/${s.id}'"><td>${s.factuurnummer ? 'F ' + s.factuurnummer : s.orderbev_nummer ? 'OB ' + s.orderbev_nummer : s.offertenummer ? 'OF ' + s.offertenummer : '–'}</td><td>${datum(s.orderdatum)}</td><td>${badge(SO_STATUS, s.status)}</td><td class="num">${money(s._t.totaal)}</td><td class="num">${money(s._t.betaald)}</td></tr>`).join('')}
+      ${sos.map((s) => `<tr class="click" onclick="location.hash='#/verkoop/${s.id}'"><td><b>${s.verkoopnummer}</b> <span class="small muted">${[s.orderbev_nummer && 'OB ' + s.orderbev_nummer, s.factuurnummer && 'F ' + s.factuurnummer].filter(Boolean).join(' · ')}</span></td><td>${datum(s.orderdatum)}</td><td>${badge(SO_STATUS, s.status)}</td><td class="num">${money(s._t.totaal)}</td><td class="num">${money(s._t.betaald)}</td></tr>`).join('')}
       </tbody></table>` : '<p class="muted">Nog geen verkooporders.</p>'}</div>
     <div class="card"><h2>Inkooporders in opdracht van deze klant</h2>
       ${pos.length ? `<table class="list"><thead><tr><th>Nr.</th><th>Leverancier</th><th>Referentie</th><th>Datum</th><th>Status</th></tr></thead><tbody>

@@ -1,17 +1,17 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209113157';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209113157';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209113157';
-import { openArtikelPopup } from './artikelen.js?v=20261209113157';
+ bewaakFormulier, artFoto, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209114040';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209114040';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209114040';
+import { openArtikelPopup } from './artikelen.js?v=20261209114040';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
 const openBedrag = (r) => (OPEN_STATUS.includes(r.status) ? Math.max(0, Math.round(((Number(r._t?.totaal) || 0) - (Number(r._t?.betaald) || 0)) * 100) / 100) : 0);
 async function openstaandeOrders(klantId) {
   const rows = await alles(() => {
-    let q = sb.from('verkooporders').select('id, klant_id, status, orderdatum, offertenummer, orderbev_nummer, factuurnummer, klanten(naam)').in('status', OPEN_STATUS);
+    let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, status, orderdatum, offertenummer, orderbev_nummer, factuurnummer, klanten(naam)').in('status', OPEN_STATUS);
     if (klantId) q = q.eq('klant_id', klantId);
     return q;
   });
@@ -19,7 +19,8 @@ async function openstaandeOrders(klantId) {
   return rows.filter((r) => openBedrag(r) > 0.005);
 }
 
-const nrLabel = (s) => s.factuurnummer ? `Factuur ${s.factuurnummer}` : s.orderbev_nummer ? `Orderbevestiging ${s.orderbev_nummer}` : s.offertenummer ? `Offerte ${s.offertenummer}` : `Verkooporder (concept #${s.id})`;
+const nrLabel = (s) => `Order ${s.verkoopnummer}`;
+const docNrs = (s) => [s.offertenummer && `Offerte ${s.offertenummer}`, s.orderbev_nummer && `Orderbevestiging ${s.orderbev_nummer}`, s.factuurnummer && `Factuur ${s.factuurnummer}`].filter(Boolean).join(' · ');
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -71,22 +72,19 @@ export async function renderList(c, _p, query) {
     if (modus === 'klanten') return loadKlanten();
     const st = klantFilter ? '' : $('#status', c).value;
     let rows = await alles(() => {
-      let q = sb.from('verkooporders').select('id, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
+      let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
       if (klantFilter) q = q.eq('klant_id', klantFilter);
       if (st === 'open') q = q.not('status', 'in', '(betaald,geannuleerd)'); else if (st) q = q.eq('status', st);
       return q;
     });
     const s = $('#q', c).value.trim().toLowerCase();
-    if (s) rows = rows.filter((r) => `${r.offertenummer} ${r.orderbev_nummer} ${r.factuurnummer} ${r.klanten?.naam} ${r.klant_referentie}`.toLowerCase().includes(s));
+    if (s) rows = rows.filter((r) => `${r.verkoopnummer} ${r.offertenummer} ${r.orderbev_nummer} ${r.factuurnummer} ${r.klanten?.naam} ${r.klant_referentie}`.toLowerCase().includes(s));
     // welke orders hebben een betaling van de bank die nog nagekeken moet worden (paars)
     const tc = check(await sb.from('verkoop_betalingen').select('verkooporder_id, bedrag').eq('controleren', true));
     const tcSet = new Set(tc.map((b) => b.verkooporder_id)); rows.forEach((r) => { r._controleren = tcSet.has(r.id); });
     const kop = $('#bank-meld', c); if (kop) kop.innerHTML = tc.length ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>${tc.length} betaling${tc.length === 1 ? '' : 'en'} van het bankafschrift ${tc.length === 1 ? 'is' : 'zijn'} automatisch geboekt</b> (samen ${money(tc.reduce((t, b) => t + Number(b.bedrag), 0))}). Open de paarse orders en kijk na of het klopt.</span></div>` : '';
-    // op volgorde van ordernummer: hoogste nummer bovenaan (concepten zonder nummer eerst, nieuwste eerst)
-    const nrVan = (r) => Number(r.factuurnummer || r.orderbev_nummer || r.offertenummer || 0);
-    rows.sort((a, b) => (b._controleren ? 1 : 0) - (a._controleren ? 1 : 0)
-      || (nrVan(a) ? 0 : 1) * -1 - (nrVan(b) ? 0 : 1) * -1
-      || nrVan(b) - nrVan(a) || b.id - a.id);
+    // op verkoopnummer: nieuwste order bovenaan (paarse orders met een bankbetaling om na te kijken eerst)
+    rows.sort((a, b) => (b._controleren ? 1 : 0) - (a._controleren ? 1 : 0) || Number(b.verkoopnummer) - Number(a.verkoopnummer));
     lijstRows = rows; toon = 24;
     await teken();
   };
@@ -158,7 +156,7 @@ export async function renderDetail(c, [id]) {
     sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
     sb.from('pakbonnen').select('*').eq('verkooporder_id', id).order('volgnummer'),
   ]).then((r) => r.map(check));
-  const pbNr = (pb) => `${so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id}-${pb.volgnummer}`;
+  const pbNr = (pb) => `${so.verkoopnummer}-${pb.volgnummer}`;
   const artIds = regels.map((r) => r.artikel_id).filter(Boolean);
   const vrd = artIds.length ? check(await sb.from('v_voorraad').select('artikel_id, in_showroom, voorraad_totaal').in('artikel_id', artIds)) : [];
   const vmap = new Map(vrd.map((v) => [v.artikel_id, v]));
@@ -266,7 +264,7 @@ export async function renderDetail(c, [id]) {
 
   c.innerHTML = `
     <div class="page-head"><a class="btn small" href="#/verkoop"><i data-lucide="arrow-left"></i> Verkooporders</a>
-      <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}<span class="spacer"></span>
+      <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}${docNrs(so) ? `<span class="small muted kop-docnrs">${esc(docNrs(so))}</span>` : ''}<span class="spacer"></span>
       ${!geannuleerd ? '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>' : ''}
       ${!geannuleerd && regels.some((r) => r.artikelen && r.artikelen.soort !== 'dienst') ? '<button class="btn small" id="pakbon-knop" title="Pakbon maken om te laten tekenen bij afgifte"><i data-lucide="clipboard-check"></i> Pakbon</button>' : ''}
       ${!geannuleerd ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
@@ -518,7 +516,7 @@ export async function renderDetail(c, [id]) {
     const volg = (pakbonnen.reduce((m, pb) => Math.max(m, pb.volgnummer), 0)) + 1;
     const pb = check(await sb.from('pakbonnen').insert({ verkooporder_id: so.id, volgnummer: volg, datum: uit.datum || vandaag(), levermethode: uit.levermethode || null,
       regel_ids: uit.ids, met_prijzen: !!uit.met_prijzen, opmerking: uit.opmerking || null }).select('id').single());
-    toast(`Pakbon ${so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id}-${volg} gemaakt`, 'ok');
+    toast(`Pakbon ${so.verkoopnummer}-${volg} gemaakt`, 'ok');
     window.open(`#/doc/so/${so.id}/pakbon?taal=${so.taal || 'nl'}&p=${pb.id}`, '_blank');
     reload();
   });

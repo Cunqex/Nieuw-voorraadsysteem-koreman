@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209113157';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209113157';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209114040';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209114040';
 
 const T = {
   nl: {
@@ -254,7 +254,7 @@ export async function render(el, type, id, soort, query) {
     const k = so.klanten || {};
     regels.forEach((r) => { r.foto = artFoto(r.artikelen) || null; });
     const metFoto = regels.some((r) => r.foto);
-    const ordernr = so.orderbev_nummer || so.factuurnummer || so.offertenummer || so.id;
+    const ordernr = so.verkoopnummer;
     const nummer = `${ordernr}-${pb.volgnummer}`;
     const maatTxt = (a) => (a && a.lengte_cm && a.breedte_cm ? `${Number(a.lengte_cm)} x ${Number(a.breedte_cm)} cm${a.vorm && a.vorm !== 'Recht' ? ` (${esc(a.vorm.toLowerCase())})` : ''}` : '');
     // bedragen alleen als daarvoor gekozen is; zelfde rekenwijze als de orderbevestiging (IOne-orders: prijzen incl. btw)
@@ -356,7 +356,7 @@ export async function render(el, type, id, soort, query) {
           [t.nr[soort], nummer],
           [t.klantnr, k.nummer],
           [t.datum[soort], d(docDatum)],
-          soort === 'factuur' && so.orderbev_nummer && [t.ordernr, so.orderbev_nummer],
+          [t.ordernr, so.verkoopnummer],
           so.levermethode && [t.levermethode, esc(so.levermethode)],
           so.klant_referentie && [t.ref, esc(so.klant_referentie)],
           [t.verkoper, esc(inst.verkoper || '')],

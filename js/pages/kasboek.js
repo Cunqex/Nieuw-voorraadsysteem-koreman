@@ -1,9 +1,9 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261209113157';
-import { iso } from './rapportage.js?v=20261209113157';
-import { tabs } from './boekhouding.js?v=20261209113157';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261209114040';
+import { iso } from './rapportage.js?v=20261209114040';
+import { tabs } from './boekhouding.js?v=20261209114040';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };
@@ -45,12 +45,12 @@ export async function render(c) {
     <div id="inhoud"></div>`;
 
   const [vb, ib, ik] = await Promise.all([
-    alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, soort, betaalwijze, omschrijving, verkooporders(id, orderbev_nummer, factuurnummer, offertenummer, klanten(naam))').order('id')),
+    alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, soort, betaalwijze, omschrijving, verkooporders(id, verkoopnummer, orderbev_nummer, factuurnummer, offertenummer, klanten(naam))').order('id')),
     alles(() => sb.from('inkoop_betalingen').select('id, datum, bedrag, bedrag_eur, betaalwijze, omschrijving, inkooporders(id, ordernummer, valuta, leveranciers(naam))').order('id')),
     alles(() => sb.from('inkoop_kosten').select('id, datum, soort, bedrag_eur, omschrijving, inkooporders(id, ordernummer, leveranciers(naam))').order('id')),
   ]);
   const regels = [
-    ...vb.map((b) => { const o = b.verkooporders || {}; const nr = o.factuurnummer ? `Factuur ${o.factuurnummer}` : o.orderbev_nummer ? `Order ${o.orderbev_nummer}` : o.offertenummer ? `Offerte ${o.offertenummer}` : 'Verkooporder';
+    ...vb.map((b) => { const o = b.verkooporders || {}; const nr = o.factuurnummer ? `Factuur ${o.factuurnummer}` : o.verkoopnummer ? `Order ${o.verkoopnummer}` : o.offertenummer ? `Offerte ${o.offertenummer}` : 'Verkooporder';
       return { dag: b.datum, in: true, bedrag: Number(b.bedrag), wat: BET[b.soort] || 'Betaling', hoe: b.betaalwijze || '', oms: b.omschrijving || '', nr, link: o.id ? `#/verkoop/${o.id}` : '', wie: o.klanten?.naam || '' }; }),
     ...ib.map((b) => { const o = b.inkooporders || {};
       return { dag: b.datum, in: false, bedrag: Number(b.bedrag_eur), wat: 'Betaling leverancier', hoe: b.betaalwijze || '', oms: [o.valuta && o.valuta !== 'EUR' ? money(b.bedrag, o.valuta) : '', b.omschrijving || ''].filter(Boolean).join(' · '), nr: `PO ${o.ordernummer ?? ''}`, link: o.id ? `#/inkoop/${o.id}` : '', wie: o.leveranciers?.naam || '' }; }),

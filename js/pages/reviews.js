@@ -1,7 +1,7 @@
 // Reviews: twee weken na levering kun je de klant een mail sturen met de vraag om een Google-review.
 // Er gaat niets vanzelf weg: per order kies je Versturen (met voorbeeld) of Overslaan.
-import { sb, check, esc, $, setTitle, alles, datum, toast, modal, formFields, on, money } from '../ui.js?v=20261209113157';
-import { sjabloon, vul } from '../mailsjablonen.js?v=20261209113157';
+import { sb, check, esc, $, setTitle, alles, datum, toast, modal, formFields, on, money } from '../ui.js?v=20261209114040';
+import { sjabloon, vul } from '../mailsjablonen.js?v=20261209114040';
 
 const DAGEN = 14;          // zo lang na levering wachten
 const TERUG = 120;         // orders die langer geleden geleverd zijn tonen we niet meer
@@ -10,7 +10,7 @@ const isoTerug = (n) => { const d = new Date(); d.setDate(d.getDate() - n); retu
 
 export async function lijst() {
   const [orders, verz] = await Promise.all([
-    alles(() => sb.from('verkooporders').select('id, orderbev_nummer, factuurnummer, geleverd_op, status, taal, klant_referentie, klant_id, klanten(naam, contactpersoon, email)')
+    alles(() => sb.from('verkooporders').select('id, verkoopnummer, orderbev_nummer, factuurnummer, geleverd_op, status, taal, klant_referentie, klant_id, klanten(naam, contactpersoon, email)')
       .not('geleverd_op', 'is', null).gte('geleverd_op', isoTerug(TERUG)).neq('status', 'geannuleerd').order('geleverd_op', { ascending: false })),
     alles(() => sb.from('review_verzoeken').select('verkooporder_id, status, aan, datum, verkooporders(klant_id)').order('datum')),
   ]);
@@ -39,7 +39,7 @@ export async function render(c) {
     const l = rijen.filter((r) => r.groep === groep);
     $('#inhoud', c).innerHTML = `<div class="card">${l.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>Klant</th><th>Order</th><th>Geleverd</th><th>${groep === 'verstuurd' || groep === 'overgeslagen' ? 'Wanneer' : 'E-mailadres'}</th><th></th></tr></thead><tbody>
       ${l.map((r) => `<tr><td><b>${esc(r.klanten?.naam || '')}</b>${r.eerder ? `<div class="small" style="color:#9a5b00">Kreeg al een verzoek op ${datum(r.eerder)}</div>` : ''}</td>
-        <td><a href="#/verkoop/${r.id}">${r.orderbev_nummer ? `Order ${r.orderbev_nummer}` : 'Order'}</a>${r.klant_referentie ? `<div class="small muted">${esc(r.klant_referentie)}</div>` : ''}</td>
+        <td><a href="#/verkoop/${r.id}">Order ${r.verkoopnummer}</a>${r.klant_referentie ? `<div class="small muted">${esc(r.klant_referentie)}</div>` : ''}</td>
         <td style="white-space:nowrap">${datum(r.geleverd_op)}<div class="small muted">${r.dagen} dagen geleden</div></td>
         <td>${r.verzoek ? `${datum(r.verzoek.datum)}${r.verzoek.aan ? `<div class="small muted">${esc(r.verzoek.aan)}</div>` : ''}` : r.klanten?.email ? esc(r.klanten.email) : '<span class="badge red">Geen e-mailadres</span>'}</td>
         <td style="text-align:right;white-space:nowrap">${groep === 'klaar' || groep === 'wacht' ? `<button class="btn small primary" data-stuur="${r.id}"><i data-lucide="send"></i> Bekijk en verstuur</button> <button class="btn small" data-skip="${r.id}">Overslaan</button>`

@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209131834';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209131834';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261209145839';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261209145839';
 
 const T = {
   nl: {
@@ -315,8 +315,9 @@ export async function render(el, type, id, soort, query) {
     regels.forEach((r) => { r.foto = artFoto(r.artikelen) || null; });
     const metFoto = regels.some((r) => r.foto);
     // facturen van deze order: een deelfactuur (aanbetaling) en/of de eindfactuur. ?f=<id> kiest welke; anders de eindfactuur of de laatste
-    const facturen = soort === 'factuur' ? check(await sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer')) : [];
-    const fact = facturen.find((f) => String(f.id) === String(query.f)) || facturen.find((f) => f.soort !== 'deel') || facturen.at(-1) || null;
+    const alleF = soort === 'factuur' ? check(await sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer')) : [];
+    const facturen = alleF.filter((f) => !f.vervallen_op);   // vervallen facturen tellen niet mee
+    const fact = alleF.find((f) => String(f.id) === String(query.f)) || facturen.find((f) => f.soort !== 'deel') || facturen.at(-1) || null;
     const nummer = { offerte: so.offertenummer, orderbevestiging: so.orderbev_nummer, factuur: fact?.factuurnummer ?? so.factuurnummer }[soort];
     const docDatum = { offerte: so.offerte_datum, orderbevestiging: so.orderbev_datum, factuur: fact?.datum ?? so.factuur_datum }[soort] || so.orderdatum;
     const som = regels.reduce((s, r) => s + soRegelTotaal(r), 0);
@@ -333,6 +334,7 @@ export async function render(el, type, id, soort, query) {
     const deelSom = facturen.filter((f) => f.soort === 'deel').reduce((s, f) => s + Number(f.bedrag), 0);
     let pot = betaald;
     facturen.forEach((f) => { f.te = f.soort === 'deel' ? Number(f.bedrag) : r2(totaal - deelSom); f.voldaan = r2(Math.max(0, Math.min(pot, f.te))); pot = r2(pot - f.voldaan); });
+    if (fact && fact.vervallen_op) { fact.te = fact.soort === 'deel' ? Number(fact.bedrag) : Number(fact.orderbedrag ?? totaal); fact.voldaan = 0; }
     const isFact = soort === 'factuur' && !!fact;
     const fTe = isFact ? fact.te : totaal;                           // bedrag van dit document
     const fNetto = isFact ? r2(btwPct ? fTe / 1.21 : fTe) : netto;
@@ -349,7 +351,9 @@ export async function render(el, type, id, soort, query) {
     document.title = `${t[soort]} ${nummer}`;
     const btwNote = so.btw_regeling === 'eu_verlegd' ? `${t.verlegd}${k.btw_nummer ? ` – ${t.btwnr} ${esc(k.btw_nummer)}` : ''}` : so.btw_regeling === 'export0' ? t.export : '';
 
-    html = `<div class="a4">${kop(inst, taal)}
+    const weg = isFact && fact.vervallen_op;
+    html = `<div class="a4${weg ? ' d-vervallen' : ''}">${kop(inst, taal)}
+      ${weg ? `<div class="d-stempel">${taal === 'en' ? 'VOID' : 'VERVALLEN'}</div><div class="d-vervallen-band">${taal === 'en' ? `This invoice is void and has been replaced by invoice ${fact.vervangen_door}.` : `Deze factuur is vervallen en vervangen door factuur ${fact.vervangen_door}.`}</div>` : ''}
       <h1 class="d-title">${t[soort]}</h1>
       <div class="d-meta">
         ${meta([
@@ -372,7 +376,7 @@ export async function render(el, type, id, soort, query) {
       ${so.opmerking ? `<div class="d-note">${esc(so.opmerking)}</div>` : ''}
       ${so.afleveradres ? `<div class="d-note"><b>${t.aflever}</b>\n${esc(so.afleveradres)}</div>` : ''}
       ${so.betaalvoorwaarden ? `<div class="d-note"><b>${t.voorw}:</b> ${esc(so.betaalvoorwaarden)}</div>` : ''}
-      ${soort === 'factuur' && fOpen > 0.005 ? `<div class="d-note">${esc(t.betaal(inst.iban, `${t.nr[soort]} ${nummer}`))}</div>` : ''}
+      ${soort === 'factuur' && fOpen > 0.005 && !weg ? `<div class="d-note">${esc(t.betaal(inst.iban, `${t.nr[soort]} ${nummer}`))}</div>` : ''}
       ${soort === 'orderbevestiging' ? `<div class="d-note">${esc(t.geenFactuur(Number(so.aanbetaling_pct)))}</div>` : ''}
       ${soort === 'offerte' ? `<div class="d-note">${t.geldig}</div>` : ''}
       ${btwNote ? `<div class="d-note">${btwNote}</div>` : ''}

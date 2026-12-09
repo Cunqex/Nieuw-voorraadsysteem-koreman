@@ -1446,3 +1446,13 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 /* iconen in de zoekresultaten niet als het vergrootglas van de zoekbalk plaatsen */
 #global-search .zoek-lijst svg { position: static; transform: none; color: currentColor; }
 .zl-alles kbd { margin-left: auto; font: 11px/1 inherit; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; color: var(--navy-400); background: var(--navy-50); }
+.fact-afwijk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 14px; margin-bottom: 12px; border-radius: 12px; background: var(--amber-bg); color: var(--amber-fg); }
+.fact-afwijk > svg { width: 18px; height: 18px; flex: none; }
+.fact-afwijk span { flex: 1 1 320px; color: var(--navy-800); }
+/* vervallen factuur */
+.fact-vervallen td { color: var(--navy-400); }
+.fact-vervallen td b { text-decoration: line-through; }
+.doc-vervallen { text-decoration: line-through; color: var(--navy-400) !important; }
+.a4.d-vervallen { position: relative; }
+.a4 .d-stempel { position: absolute; top: 95mm; left: 50%; transform: translateX(-50%) rotate(-24deg); font-size: 64pt; font-weight: 800; letter-spacing: 6pt; color: rgb(200 30 30 / .22); border: 6px solid rgb(200 30 30 / .22); padding: 2mm 10mm; border-radius: 4mm; pointer-events: none; z-index: 2; white-space: nowrap; }
+.a4 .d-vervallen-band { border: 1.5px solid #c81e1e; color: #c81e1e; font-weight: 600; padding: 2mm 4mm; margin: 0 0 4mm; font-size: 10pt; }

@@ -1,6 +1,6 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261209131834';
-import { iso } from './rapportage.js?v=20261209131834';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261209145839';
+import { iso } from './rapportage.js?v=20261209145839';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -257,7 +257,7 @@ export async function bankBoekVerkoop() {
   const [orders, tot, facturen, bet] = await Promise.all([
     alles(() => sb.from('verkooporders').select('id, orderbev_nummer, offertenummer, status, klanten(naam)').not('status', 'in', '(geannuleerd)').order('id')),
     alles(() => sb.from('v_verkooporder_totalen').select('verkooporder_id, totaal, betaald').order('verkooporder_id')),
-    alles(() => sb.from('verkoop_facturen').select('verkooporder_id, factuurnummer, soort, bedrag').order('factuurnummer')),
+    alles(() => sb.from('verkoop_facturen').select('verkooporder_id, factuurnummer, soort, bedrag, vervallen_op').order('factuurnummer')),
     alles(() => sb.from('verkoop_betalingen').select('id, verkooporder_id, datum, bedrag, bank_regel_id').order('id')),
   ]);
   const T = new Map(tot.map((t) => [t.verkooporder_id, { totaal: Number(t.totaal), betaald: Number(t.betaald) }]));
@@ -280,13 +280,13 @@ export async function bankBoekVerkoop() {
     let over = [...kand.entries()].filter(([oid]) => { const t = T.get(oid); return t && bedrag <= t.totaal - t.betaald + 0.005; });
     if (over.some(([, k]) => k.zeker)) over = over.filter(([, k]) => k.zeker);
     if (over.length > 1) { // meerdere mogelijk: alleen kiezen als het bedrag bij precies één precies klopt (open bedrag, of een factuurbedrag)
-      const precies = over.filter(([oid]) => { const t = T.get(oid); return Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && Math.abs(Number(f.bedrag) - bedrag) < 0.005); });
+      const precies = over.filter(([oid]) => { const t = T.get(oid); return Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && !f.vervallen_op && Math.abs(Number(f.bedrag) - bedrag) < 0.005); });
       over = precies.length === 1 ? precies : [];
     }
     if (over.length !== 1) continue;
     const [oid, k] = over[0]; const t = T.get(oid); const o = O.get(oid);
     // een los nummer zonder woord ervoor: alleen boeken als ook het bedrag precies klopt
-    if (!k.zeker && !(Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && Math.abs(Number(f.bedrag) - bedrag) < 0.005))) continue;
+    if (!k.zeker && !(Math.abs(t.totaal - t.betaald - bedrag) < 0.005 || facturen.some((f) => f.verkooporder_id === oid && f.bedrag !== null && !f.vervallen_op && Math.abs(Number(f.bedrag) - bedrag) < 0.005))) continue;
     // staat deze betaling er al (met de hand ingevoerd)? Dan alleen koppelen, niet dubbel boeken
     const al = bet.find((b) => b.verkooporder_id === oid && !b.bank_regel_id && Math.abs(Number(b.bedrag) - bedrag) < 0.005 && dagen(b.datum, r.datum) <= 45);
     const naam = `${o.orderbev_nummer ? `Order ${o.orderbev_nummer}` : 'Verkooporder'} · ${o.klanten?.naam || ''}`;

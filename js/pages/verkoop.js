@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209131834';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209131834';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209131834';
-import { openArtikelPopup } from './artikelen.js?v=20261209131834';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209145839';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261209145839';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209145839';
+import { openArtikelPopup } from './artikelen.js?v=20261209145839';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -150,7 +150,7 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
   setTitle(nrLabel(so));
-  const [klanten, regels, betalingen, pos, facturen, pakbonnen] = await Promise.all([
+  const [klanten, regels, betalingen, pos, alleFacturen, pakbonnen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, lengte_cm, breedte_cm, kleurcode, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
     sb.from('verkoop_betalingen').select('*').eq('verkooporder_id', id).order('datum'),
@@ -158,6 +158,9 @@ export async function renderDetail(c, [id]) {
     sb.from('verkoop_facturen').select('*').eq('verkooporder_id', id).order('factuurnummer'),
     sb.from('pakbonnen').select('*').eq('verkooporder_id', id).order('volgnummer'),
   ]).then((r) => r.map(check));
+  // vervallen facturen (vervangen na een prijswijziging) tellen nergens meer mee, maar blijven zichtbaar
+  const facturen = alleFacturen.filter((f) => !f.vervallen_op);
+  const vervallen = alleFacturen.filter((f) => f.vervallen_op);
   const pbNr = (pb) => `${so.verkoopnummer}-${pb.volgnummer}`;
   const artIds = regels.map((r) => r.artikel_id).filter(Boolean);
   const vrd = artIds.length ? check(await sb.from('v_voorraad').select('artikel_id, in_showroom, voorraad_totaal').in('artikel_id', artIds)) : [];
@@ -231,6 +234,7 @@ export async function renderDetail(c, [id]) {
     so.offertenummer && ['offerte', `Offerte ${so.offertenummer}`],
     so.orderbev_nummer && ['orderbevestiging', `Orderbevestiging ${so.orderbev_nummer}`],
     ...facturen.map((f) => ['factuur', factNaam(f), factLink(f)]),
+    ...vervallen.map((f) => ['factuur', `Factuur ${f.factuurnummer} (vervallen)`, factLink(f), true]),
     ...pakbonnen.map((pb) => ['pakbon', `Pakbon ${pbNr(pb)}`, `#/doc/so/${so.id}/pakbon?taal=${so.taal || 'nl'}&p=${pb.id}`]),
   ].filter(Boolean);
 
@@ -256,6 +260,7 @@ export async function renderDetail(c, [id]) {
   regels.filter((r) => r.geleverd_op && (!so.geleverd_op || r.geleverd_op < so.geleverd_op)).forEach((r) => gebeurd(r.geleverd_op, `Geleverd: ${r.artikelen?.artikelnummer || ''} ${r.artikelen?.naam || r.omschrijving || ''}`.trim(), 'truck'));
   pakbonnen.forEach((pb) => gebeurd(pb.aangemaakt_op, `Pakbon ${pbNr(pb)} gemaakt (${pb.regel_ids.length} artikel${pb.regel_ids.length === 1 ? '' : 'en'})`, 'clipboard-check'));
   facturen.forEach((f) => gebeurd(f.datum, `${factNaam(f)} gemaakt: ${money(f.te)}`, 'receipt'));
+  vervallen.forEach((f) => gebeurd(f.vervallen_op, `Factuur ${f.factuurnummer} vervallen, vervangen door ${f.vervangen_door}`, 'file-x'));
   if (!facturen.length) gebeurd(so.factuur_datum, `Factuur ${so.factuurnummer ?? ''} gemaakt`, 'receipt');
   gebeurd(so.betaald_op, 'Order afgerond (als betaald gemarkeerd)', 'badge-check');
   mails.forEach((m) => gebeurd(m.verstuurd_op, `${m.document} gemaild naar ${m.aan}`, 'mail'));
@@ -296,7 +301,7 @@ export async function renderDetail(c, [id]) {
         : st === 'gefactureerd' ? '<div class="volgende"><div><span class="kb-l">Volgende stap</span><b>Order afronden</b><span class="small muted">Alles is betaald en gefactureerd.</span></div><span class="spacer"></span><button class="btn primary" id="betaald">Markeer als betaald</button></div>'
         : '<div class="volgende klaar"><div><b>Deze order is afgerond.</b><span class="small muted">Klik op een stap om het document nog eens te openen.</span></div></div>'}
       <div class="docs-rij"><span class="kb-l">Documenten</span>
-        ${documenten.length ? documenten.map(([soort, lbl, link]) => `<a class="btn small" href="${link || docLink(soort)}" target="_blank"><i data-lucide="file-text"></i> ${esc(lbl)}</a>`).join('')
+        ${documenten.length ? documenten.map(([soort, lbl, link, weg]) => `<a class="btn small${weg ? ' doc-vervallen' : ''}" href="${link || docLink(soort)}" target="_blank"><i data-lucide="${weg ? 'file-x' : 'file-text'}"></i> ${esc(lbl)}</a>`).join('')
           : '<span class="small muted">Nog geen documenten. Maak eerst een offerte of bevestig de order.</span>'}
         ${documenten.length ? `<span class="small muted">in het ${taal === 'en' ? 'Engels' : 'Nederlands'}</span>` : ''}
         ${pos.map((p) => `<a class="btn small" href="#/inkoop/${p.id}"><i data-lucide="shopping-cart"></i> Inkooporder ${p.ordernummer}</a>`).join('')}
@@ -364,13 +369,20 @@ export async function renderDetail(c, [id]) {
     </div>
 
     ${betalingen.some((b) => b.controleren) ? `<div class="bank-meld"><i data-lucide="landmark"></i><span><b>Automatisch geboekt vanaf het bankafschrift.</b> Kijk bij Betalingen van klant na of het bedrag bij deze order hoort en klik op Klopt. Hoort het er niet bij, verwijder de betaling dan.</span></div>` : ''}
-    ${facturen.length ? `<div class="card"><h2>Facturen</h2>
+    ${alleFacturen.length ? `<div class="card"><h2>Facturen</h2>
+      ${facturen.filter((f) => f.orderbedrag != null && Math.abs(Number(f.orderbedrag) - totaal) > 0.009).map((f) => { const nieuw = f.soort === 'deel' ? r2((Number(f.pct) / 100) * totaal) : null;
+        return `<div class="fact-afwijk"><i data-lucide="alert-triangle"></i>
+        <span>Het orderbedrag is veranderd nadat factuur <b>${f.factuurnummer}</b> gemaakt is (toen ${money(f.orderbedrag)}, nu ${money(totaal)}).${nieuw != null ? ` De aanbetaling van ${num(f.pct)}% wordt dan <b>${money(nieuw)}</b> in plaats van ${money(f.bedrag)}.` : ''} Maak een nieuwe factuur; ${f.factuurnummer} blijft zichtbaar maar vervalt.</span>
+        <button class="btn small primary" data-factvervang="${f.id}"><i data-lucide="file-plus-2"></i> Nieuwe factuur maken</button></div>`; }).join('')}
       <div class="table-wrap"><table class="list smal"><thead><tr><th>Factuur</th><th>Soort</th><th class="num">Bedrag</th><th class="num">Betaald</th><th class="num">Open</th><th></th></tr></thead><tbody>
+      ${vervallen.map((f) => `<tr class="fact-vervallen"><td class="cel-datum"><b>${f.factuurnummer}</b><div class="small muted">${datum(f.datum)}</div></td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : 'Factuur'}<div class="small"><span class="badge red">Vervallen</span> vervangen door ${f.vervangen_door}</div></td>
+        <td class="num"><s>${money(f.soort === 'deel' ? f.bedrag : f.orderbedrag)}</s></td><td class="num">–</td><td class="num">–</td>
+        <td class="cel-acties"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
       ${facturen.map((f) => `<tr><td class="cel-datum"><b>${f.factuurnummer}</b><div class="small muted">${datum(f.datum)}</div></td><td>${f.soort === 'deel' ? `Aanbetaling ${num(f.pct)}%` : deelFact.length ? 'Eindfactuur (rest)' : 'Factuur'}</td>
         <td class="num">${money(f.te)}</td><td class="num">${money(f.voldaan)}</td><td class="num">${f.te - f.voldaan > 0.005 ? `<b class="open-bedrag">${money(f.te - f.voldaan)}</b>` : '<span class="badge green">Betaald</span>'}</td>
         <td class="cel-acties"><a class="btn small" href="${factLink(f)}" target="_blank"><i data-lucide="file-text"></i> Openen</a></td></tr>`).join('')}
       </tbody></table></div>
-      <p class="small muted" style="margin-top:10px">Alle facturen horen bij ${so.orderbev_nummer ? `order ${so.orderbev_nummer}` : 'deze order'}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
+      <p class="small muted" style="margin-top:10px">Alle facturen horen bij order ${so.verkoopnummer}${so.klant_referentie ? ` (referentie ${esc(so.klant_referentie)})` : ''}. Een betaling telt eerst voor de oudste factuur.</p></div>` : ''}
     <div class="card"><h2>Betalingen van klant<span class="spacer"></span>${geannuleerd ? '' : '<button class="btn small primary" data-klik="#betaling"><i data-lucide="plus"></i> Betaling</button>'}</h2>
       ${betalingen.length ? `<div class="table-wrap"><table class="list smal"><thead><tr><th>Datum en omschrijving</th><th>Soort</th><th>Hoe betaald</th><th class="num">Bedrag</th><th></th></tr></thead><tbody>
       ${betalingen.map((b) => `<tr class="${b.controleren ? 'bet-controle' : ''}"><td class="cel-oms" title="${esc(b.omschrijving || '')}">${datum(b.datum)}${b.omschrijving ? `<div class="small muted">${esc(b.omschrijving)}</div>` : ''}</td><td>${esc(b.soort)}</td><td>${betaalwijzeKeuze(b.id, b.betaalwijze)}</td><td class="num">${money(b.bedrag)}</td><td class="cel-acties bet-acties">${b.controleren ? `<button class="btn small paars" data-betok="${b.id}"><i data-lucide="check"></i> Klopt</button>` : ''}<button class="line-del" data-delbet="${b.id}" title="Betaling verwijderen" aria-label="Betaling verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}
@@ -460,6 +472,16 @@ export async function renderDetail(c, [id]) {
     reload();
   };
   // ---- knop Inkooporder: kies welke regels je bij de leverancier bestelt en maak de inkooporder ----
+  // factuur vervangen nadat het orderbedrag veranderde: nieuw factuurnummer, de oude vervalt
+  on(c, 'click', '[data-factvervang]', async (e, b) => {
+    const f = facturen.find((x) => String(x.id) === b.dataset.factvervang); if (!f) return;
+    if (!await confirmBox(`Nieuwe factuur maken met het huidige orderbedrag? Factuur ${f.factuurnummer} blijft zichtbaar maar vervalt. Stuur de klant daarna de nieuwe factuur.`, 'Nieuwe factuur maken')) return;
+    const n = check(await sb.rpc('vervang_factuur', { p_factuur: f.id }));
+    toast(`Factuur ${n} gemaakt; ${f.factuurnummer} is vervallen`, 'ok');
+    const nieuw = check(await sb.from('verkoop_facturen').select('id').eq('factuurnummer', n).single());
+    window.open(factLink(nieuw), '_blank');
+    reload();
+  });
   // ---- Pakbon: tapijten kiezen, eventueel meteen leveren, en de pakbon openen ----
   $('#pakbon-knop', c)?.addEventListener('click', async () => {
     const kies = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');

@@ -1,25 +1,25 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261209145839';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209145839';
-import * as dashboard from './pages/dashboard.js?v=20261209145839';
-import * as artikelen from './pages/artikelen.js?v=20261209145839';
-import * as designs from './pages/designs.js?v=20261209145839';
-import * as relaties from './pages/relaties.js?v=20261209145839';
-import * as inkoop from './pages/inkoop.js?v=20261209145839';
-import * as verkoop from './pages/verkoop.js?v=20261209145839';
-import * as stalen from './pages/stalen.js?v=20261209145839';
-import * as instellingen from './pages/instellingen.js?v=20261209145839';
-import * as importeren from './pages/importeren.js?v=20261209145839';
-import * as rapportage from './pages/rapportage.js?v=20261209145839';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261209145839';
-import * as reiniging from './pages/reiniging.js?v=20261209145839';
-import * as reviews from './pages/reviews.js?v=20261209145839';
-import * as telling from './pages/telling.js?v=20261209145839';
-import * as kasboek from './pages/kasboek.js?v=20261209145839';
-import * as boekhouding from './pages/boekhouding.js?v=20261209145839';
-import * as marketing from './pages/marketing.js?v=20261209145839';
-import * as docs from './docs.js?v=20261209145839';
-import { prodMeldingen } from './orderkaart.js?v=20261209145839';
-import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261209145839';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261209142131';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261209142131';
+import * as dashboard from './pages/dashboard.js?v=20261209142131';
+import * as artikelen from './pages/artikelen.js?v=20261209142131';
+import * as designs from './pages/designs.js?v=20261209142131';
+import * as relaties from './pages/relaties.js?v=20261209142131';
+import * as inkoop from './pages/inkoop.js?v=20261209142131';
+import * as verkoop from './pages/verkoop.js?v=20261209142131';
+import * as stalen from './pages/stalen.js?v=20261209142131';
+import * as instellingen from './pages/instellingen.js?v=20261209142131';
+import * as importeren from './pages/importeren.js?v=20261209142131';
+import * as rapportage from './pages/rapportage.js?v=20261209142131';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261209142131';
+import * as reiniging from './pages/reiniging.js?v=20261209142131';
+import * as reviews from './pages/reviews.js?v=20261209142131';
+import * as telling from './pages/telling.js?v=20261209142131';
+import * as kasboek from './pages/kasboek.js?v=20261209142131';
+import * as boekhouding from './pages/boekhouding.js?v=20261209142131';
+import * as marketing from './pages/marketing.js?v=20261209142131';
+import * as docs from './docs.js?v=20261209142131';
+import { prodMeldingen } from './orderkaart.js?v=20261209142131';
+import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261209142131';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -59,6 +59,7 @@ const routes = [
   [/^\/marketing\/advertenties$/, marketing.renderAdvertenties],
   [/^\/marketing\/aanbevelingen$/, marketing.renderAanbevelingen],
   [/^\/marketing\/plan$/, marketing.renderPlan],
+  [/^\/marketing\/zoekresultaten$/, marketing.renderZoekresultaten],
   [/^\/marketing\/historie$/, marketing.renderHistorie],
   [/^\/marketing\/rapport$/, marketing.renderRapport],
 ];

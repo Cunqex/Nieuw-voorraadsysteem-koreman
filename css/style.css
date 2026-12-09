@@ -1064,6 +1064,9 @@ a.mk-balk:hover { background: var(--navy-50); text-decoration: none; }
 .mk-uitvoer-plan { white-space: pre-line; color: var(--navy-800); }
 .mk-uitvoer-stand { display: grid; gap: 4px; padding-top: 6px; border-top: 1px dashed rgba(15, 23, 42, .12); }
 .mk-uitvoer-stand .badge { justify-self: start; }
+.mk-invoer { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--green-bg); border: 1px solid rgba(21, 128, 61, .18); font-size: 13.5px; }
+.mk-invoer textarea { width: 100%; }
+.mk-invoer-eerder svg.lucide { width: 14px; height: 14px; vertical-align: -2px; }
 .mk-opm-veld input { width: 100%; }
 /* Activiteitenplan */
 .mk-plan { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }

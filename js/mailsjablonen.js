@@ -1,6 +1,6 @@
 // E-mailsjablonen: standaardteksten per soort document en taal. Een eigen tekst (Instellingen > E-mailsjablonen) gaat voor.
 // In onderwerp en tekst kun je deze velden gebruiken; ze worden bij het mailen ingevuld:
-import { sb } from './ui.js?v=20261209144928';
+import { sb } from './ui.js?v=20261209145839';
 
 export const VELDEN = [
   ['{aanhef}', 'naam van de contactpersoon of klant'], ['{nummer}', 'nummer van het document'], ['{ordernummer}', 'nummer van de order'],

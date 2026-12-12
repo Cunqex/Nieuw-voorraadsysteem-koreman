@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261212134822';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261212134822';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261212134822';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261212134822';
-import { openArtikelPopup } from './artikelen.js?v=20261212134822';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261212135142';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261212135142';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261212135142';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261212135142';
+import { openArtikelPopup } from './artikelen.js?v=20261212135142';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {

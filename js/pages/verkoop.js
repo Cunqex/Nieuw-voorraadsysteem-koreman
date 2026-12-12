@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261212134822';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261212134822';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261212134822';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261212134822';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261212134822';
-import { openArtikelPopup } from './artikelen.js?v=20261212134822';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261212135142';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261212135142';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261212135142';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261212135142';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261212135142';
+import { openArtikelPopup } from './artikelen.js?v=20261212135142';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -332,7 +332,7 @@ export async function renderDetail(c, [id]) {
           ${metBtw ? `<label class="line-lbl">Prijs incl. btw<input type="number" step="0.01" data-prijsincl value="${r2(Number(r.prijs) * 1.21).toFixed(2)}"></label>` : ''}
           <div class="line-lbl">Korting<span class="line-korting"><input type="number" step="0.01" min="0" data-korting value="${Number(r.korting_bedrag) ? (metBtw ? r2(Number(r.korting_bedrag) * 1.21) : r.korting_bedrag) : r.korting_pct}" aria-label="Korting">
             <select data-kortingsoort aria-label="Korting in procenten of euro's"><option value="pct">%</option><option value="eur" ${Number(r.korting_bedrag) ? 'selected' : ''}>€</option></select></span>${metBtw ? '<span class="line-hint">€ is incl. btw</span>' : ''}</div>
-          <div class="line-lbl">Totaal<b class="line-tot">${money(soRegelTotaal(r))}</b>${metBtw ? `<span class="line-hint">${money(r2(soRegelTotaal(r) * 1.21))} incl. btw</span>` : ''}</div>
+          <div class="line-lbl">Totaal<b class="line-tot">${money(metBtw ? r2(soRegelTotaal(r) * 1.21) : soRegelTotaal(r))}</b>${metBtw ? `<span class="line-hint">${money(r2(soRegelTotaal(r)))} excl. btw</span>` : ''}</div>
         </div>
         <div class="line-side">
           ${isOndertapijt(r) ? '<span class="badge orange"><i data-lucide="layers"></i> Ondertapijt</span>' : ''}

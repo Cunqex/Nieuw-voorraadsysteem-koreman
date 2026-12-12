@@ -1,6 +1,6 @@
 // Ondertapijt niet vergeten: herkennen welke orders met ondertapijt geleverd worden,
 // een duidelijke melding op de order, en een vraag bij het leveren en bij de pakbon.
-import { sb, check, esc, datum, modal } from './ui.js?v=20261212134822';
+import { sb, check, esc, datum, modal } from './ui.js?v=20261212135142';
 
 const OT_RE = /onder[\s-]?tapijt|anti[\s-]?slip|underlay/i;
 

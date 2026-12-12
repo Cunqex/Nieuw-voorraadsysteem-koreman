@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261212123631';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261212123631';
-import { kaartenModal } from '../kaarten.js?v=20261212123631';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261212132534';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261212132534';
+import { kaartenModal } from '../kaarten.js?v=20261212132534';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261212123631');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261212132534');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261212123631'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261212123631'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261212123631'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261212132534'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261212132534'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261212132534'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -360,7 +360,7 @@ export async function renderDetail(c, [idStr], query = {}, opts = {}) {
   const fInkoop = [
     { name: 'inkoopprijs', label: `Per stuk (${valuta})`, type: 'number' },
     { name: 'inkoopprijs_m2', label: `Per m² (${valuta})`, type: 'number' },
-    { name: 'factor', label: 'Factor', type: 'number', info: 'Verkoopprijs = inkoopprijs per m² × factor (standaard 6,5). Pas je inkoop of factor aan, dan wordt de standaardprijs vanzelf berekend.' },
+    { name: 'factor', label: 'Factor', type: 'number', info: 'Hulpmiddel: inkoopprijs per m² × factor. Je ziet eronder wat de prijs met deze factor zou zijn; alleen als je op Factor toepassen klikt, worden de verkoopprijzen ingevuld. Je eigen verkoopprijs wordt nooit vanzelf overschreven.' },
   ];
   const fVerkoop = [
     { name: 'verkoopprijs_m2', label: 'Standaardprijs per m²', type: 'number', info: 'De gewone prijs per m² (standaardmaten en voorraad).' },
@@ -527,12 +527,20 @@ export async function renderDetail(c, [idStr], query = {}, opts = {}) {
     if (isStaal()) return;
     const p = factorPrijs(); if (!p) return;
     form.verkoopprijs_m2.value = p.m2 ?? ''; const b = stukBerekening(); form.verkoopprijs.value = b?.stuk ?? p.stuk ?? '';
-    const el = $('#factor-info', c); if (el) el.innerHTML = `Standaardprijs: ${p.m2 ? `${money(p.m2)} per m²` : ''}${p.m2 && p.stuk ? ' · ' : ''}${p.stuk ? `${money(p.stuk)} per stuk` : ''}`;
-    toonPrijsInfo();
+    toonPrijsInfo(); toonFactor(); toast(`Verkoopprijs berekend met factor ${num(p.f, 2)}`, 'ok');
   };
-  ['inkoopprijs', 'inkoopprijs_m2', 'factor'].forEach((n) => form[n].addEventListener('input', () => { clearTimeout(form._ft); form._ft = setTimeout(pasFactorToe, 400); }));
-  ['lengte_cm', 'breedte_cm'].forEach((n) => form[n].addEventListener('change', () => { if (leegOfNum(form.inkoopprijs_m2.value) != null) pasFactorToe(); }));
-  form.factor.insertAdjacentHTML('afterend', '<div id="factor-info" class="veld-info"></div>');
+  // Alleen een voorstel tonen; de verkoopprijs verandert pas als je zelf op "Factor toepassen" klikt
+  const toonFactor = () => {
+    const el = $('#factor-info', c); if (!el) return;
+    const p = isStaal() ? null : factorPrijs();
+    el.innerHTML = p ? `Met factor ${num(p.f, 2)}: ${[p.m2 && `${money(p.m2)} per m²`, p.stuk && `${money(p.stuk)} per stuk`].filter(Boolean).join(' · ')}
+      <button type="button" class="btn small" id="factor-toepassen"><i data-lucide="calculator"></i> Factor toepassen</button>` : '';
+    window.lucide?.createIcons();
+  };
+  ['inkoopprijs', 'inkoopprijs_m2', 'factor', 'lengte_cm', 'breedte_cm'].forEach((n) => form[n].addEventListener('input', () => { clearTimeout(form._ft); form._ft = setTimeout(toonFactor, 300); }));
+  form.factor.insertAdjacentHTML('afterend', '<div id="factor-info" class="veld-info factor-info"></div>');
+  c.addEventListener('click', (e) => { if (e.target.closest('#factor-toepassen')) pasFactorToe(); });
+  toonFactor();
   syncStaal();
   // ---- Materiaal kiezen uit een lijst (meerdere mogelijk) ----
   materiaalKeuze(form.materiaal, { opties: MATERIALEN_NL, scheiding: ' & ' });
@@ -748,7 +756,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261212123631');
+      const { artikelPicker } = await import('../ui.js?v=20261212132534');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

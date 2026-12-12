@@ -1474,3 +1474,5 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .badge svg { width: 12px; height: 12px; vertical-align: -2px; }
 .ord-ot { color: #B45309; font-weight: 600; }
 .ot-meld .prod-meld-kop svg { color: #F59E0B; }
+.factor-info { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.factor-info .btn { padding: 4px 10px; }

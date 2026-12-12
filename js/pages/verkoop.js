@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261212132534';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261212132534';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261212132534';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261212132534';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261212132534';
-import { openArtikelPopup } from './artikelen.js?v=20261212132534';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261212134822';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261212134822';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261212134822';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261212134822';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261212134822';
+import { openArtikelPopup } from './artikelen.js?v=20261212134822';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -328,7 +328,7 @@ export async function renderDetail(c, [id]) {
         </div>
         <div class="line-nums">
           <label class="line-lbl">Aantal<input type="number" step="any" data-f="aantal" value="${r.aantal}"></label>
-          <label class="line-lbl">Prijs ${incl ? 'incl.' : 'excl.'} btw<input type="number" step="0.01" data-f="prijs" value="${r.prijs}"></label>
+          <label class="line-lbl">Prijs ${incl ? 'incl.' : 'excl.'} btw<input type="number" step="0.01" data-f="prijs" value="${r2(Number(r.prijs))}"></label>
           ${metBtw ? `<label class="line-lbl">Prijs incl. btw<input type="number" step="0.01" data-prijsincl value="${r2(Number(r.prijs) * 1.21).toFixed(2)}"></label>` : ''}
           <div class="line-lbl">Korting<span class="line-korting"><input type="number" step="0.01" min="0" data-korting value="${Number(r.korting_bedrag) ? (metBtw ? r2(Number(r.korting_bedrag) * 1.21) : r.korting_bedrag) : r.korting_pct}" aria-label="Korting">
             <select data-kortingsoort aria-label="Korting in procenten of euro's"><option value="pct">%</option><option value="eur" ${Number(r.korting_bedrag) ? 'selected' : ''}>€</option></select></span>${metBtw ? '<span class="line-hint">€ is incl. btw</span>' : ''}</div>
@@ -736,7 +736,7 @@ export async function renderDetail(c, [id]) {
   artikelKiezer($('#zoek', c), async (a) => {
     const v = check(await sb.from('v_voorraad').select('in_showroom').eq('artikel_id', a.id).maybeSingle());
     const bestellen = a.soort === 'maatwerk' || ((a.soort === 'voorraad') && Number(v?.in_showroom || 0) < 1);
-    const prijsExcl = a.verkoopprijs ? (incl ? Number(a.verkoopprijs) : Math.round((a.verkoopprijs / 1.21) * 100) / 100) : 0;
+    const prijsExcl = a.verkoopprijs ? (incl ? Number(a.verkoopprijs) : Math.round(Number(a.verkoopprijs)) / 1.21) : 0;
     check(await sb.from('verkooporder_regels').insert({
       verkooporder_id: so.id, artikel_id: a.id, omschrijving: [a.naam, a.omschrijving].filter(Boolean).join('\n'),
       aantal: 1, prijs: prijsExcl, bestellen, volgorde: regels.length,
@@ -753,13 +753,15 @@ export async function renderDetail(c, [id]) {
     const f = el.dataset.f;
     let val = el.type === 'checkbox' ? el.checked : el.value;
     if (['aantal', 'prijs', 'korting_pct'].includes(f)) val = Number(val);
+    if (f === 'prijs' && !metBtw) val = Math.round(val);   // klantprijs: op hele euro's afronden
     check(await sb.from('verkooporder_regels').update({ [f]: val }).eq('id', rid));
     if (f !== 'omschrijving') reload(); else toast('Opgeslagen', 'ok');
   });
   // Prijs inclusief btw intypen: het systeem rekent zelf terug naar de prijs zonder btw
   on(c, 'change', '[data-regel] [data-prijsincl]', async (_e, el) => {
     const v = Number(el.value); if (!(v >= 0)) return;
-    check(await sb.from('verkooporder_regels').update({ prijs: r2(v / 1.21) }).eq('id', el.closest('[data-regel]').dataset.regel)); reload();
+    // afronden op hele euro's (2499,10 wordt 2499); zonder btw precies opslaan, zodat er geen cent bij komt
+    check(await sb.from('verkooporder_regels').update({ prijs: Math.round(v) / 1.21 }).eq('id', el.closest('[data-regel]').dataset.regel)); reload();
   });
   // Korting: één veld, in procenten of in euro's
   on(c, 'change', '[data-regel] [data-korting], [data-regel] [data-kortingsoort]', async (_e, el) => {
@@ -769,7 +771,7 @@ export async function renderDetail(c, [id]) {
     if (el.matches('[data-kortingsoort]') && !w) return; // alleen % of € gekozen, nog geen bedrag: niets op te slaan
     if (!eur && w > 100) { toast('Een korting in procenten kan niet hoger zijn dan 100', 'error'); return; }
     // een korting in euro's typ je inclusief btw (zoals de klant hem ziet); opgeslagen wordt het bedrag zonder btw
-    check(await sb.from('verkooporder_regels').update({ korting_pct: eur ? 0 : w, korting_bedrag: eur ? (metBtw ? r2(w / 1.21) : w) : 0 }).eq('id', regel.dataset.regel));
+    check(await sb.from('verkooporder_regels').update({ korting_pct: eur ? 0 : w, korting_bedrag: eur ? (metBtw ? w / 1.21 : w) : 0 }).eq('id', regel.dataset.regel));
     reload();
   });
   on(c, 'click', '[data-delregel]', async (_e, b) => {

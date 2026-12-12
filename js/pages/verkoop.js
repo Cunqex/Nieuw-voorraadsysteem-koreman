@@ -1,11 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261209154351';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261209154351';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261209154351';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261209154351';
-import { openArtikelPopup } from './artikelen.js?v=20261209154351';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261212123631';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261212123631';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261212123631';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261212123631';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261212123631';
+import { openArtikelPopup } from './artikelen.js?v=20261212123631';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -73,7 +74,7 @@ export async function renderList(c, _p, query) {
     if (modus === 'klanten') return loadKlanten();
     const st = klantFilter ? '' : $('#status', c).value;
     let rows = await alles(() => {
-      let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
+      let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, ondertapijt_mee, ondertapijt_klaar_op, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
       if (klantFilter) q = q.eq('klant_id', klantFilter);
       if (st === 'open') q = q.not('status', 'in', '(betaald,geannuleerd)'); else if (st) q = q.eq('status', st);
       return q;
@@ -194,6 +195,7 @@ export async function renderDetail(c, [id]) {
   const nGeleverd = fysiekeRegels.filter((r) => r.geleverd).length;
   const geannuleerdSO = so.status === 'geannuleerd';
   const kanLeveren = !geannuleerdSO && so.status !== 'offerte' && fysiekeRegels.length > 1;
+  const ots = otStatus(so, regels);   // ondertapijt: hoort het erbij en staat het al klaar?
   const st = so.status;
   const taal = so.taal;
   const docLink = (soort) => `#/doc/so/${so.id}/${soort}?taal=${taal}`;
@@ -292,6 +294,8 @@ export async function renderDetail(c, [id]) {
       <div><span class="kb-l">Nog te voldoen</span><b class="so-bedrag ${totaal - betaald > 0.005 ? 'open' : 'ok'}">${money(totaal - betaald)}</b></div>
     </div>
 
+    ${otBlokHtml(so, ots)}
+
     <div class="card"><h2>Voortgang</h2>
       <div class="stepper">${stappen.map((x, i) => { const cls = x.klaar ? 'done' : nu === x ? 'cur' : 'todo';
         return `<button class="stp ${cls}" ${x.attr} title="${x.klaar && x.k !== 'betaling' && x.k !== 'lever' ? 'Document bekijken' : esc(VOLGENDE[x.k][0])}"><span class="stp-dot">${x.klaar ? '<i data-lucide="check"></i>' : i + 1}</span><span class="stp-lbl">${x.lbl}</span>${x.sub ? `<span class="stp-sub">${esc(x.sub)}</span>` : ''}</button>`; }).join('')}</div>
@@ -331,6 +335,7 @@ export async function renderDetail(c, [id]) {
           <div class="line-lbl">Totaal<b class="line-tot">${money(soRegelTotaal(r))}</b>${metBtw ? `<span class="line-hint">${money(r2(soRegelTotaal(r) * 1.21))} incl. btw</span>` : ''}</div>
         </div>
         <div class="line-side">
+          ${isOndertapijt(r) ? '<span class="badge orange"><i data-lucide="layers"></i> Ondertapijt</span>' : ''}
           ${r.geleverd ? `<span class="badge green">Geleverd${r.geleverd_op ? ' ' + datum(r.geleverd_op) : ''}</span>` : fysiek ? `<span class="badge ${Number(v?.in_showroom ?? 0) >= r.aantal ? 'green' : ''}">${num(v?.in_showroom ?? 0)} in showroom</span>` : ''}
           ${fysiek && !r.geleverd && kanLeveren ? `<button class="btn small ok-soft" data-leverregel="${r.id}" title="Alleen dit tapijt als geleverd aan de klant markeren"><i data-lucide="truck"></i> Leveren</button>` : ''}
           ${fysiek && r.geleverd && r.geleverd_op && !geannuleerdSO ? `<button class="btn small" data-terugregel="${r.id}" title="Levering van dit tapijt ongedaan maken"><i data-lucide="undo-2"></i> Ongedaan</button>` : ''}
@@ -343,6 +348,7 @@ export async function renderDetail(c, [id]) {
         <div class="search"><i data-lucide="search"></i><input id="zoek" placeholder="Artikel toevoegen: klik om te zoeken en te kiezen…" autocomplete="off"></div>
         <button class="btn" id="vrij"><i data-lucide="plus"></i> Vrije regel</button>
       </div>
+      ${!ots.ot.length && !geannuleerdSO ? `<label class="check small ot-mee"><input type="checkbox" id="ot-mee" ${so.ondertapijt_mee ? 'checked' : ''}> Deze order gaat met ondertapijt <span class="muted">(zonder aparte regel, bv. gratis erbij)</span></label>` : ''}
       <div class="regel-voet">
         <p class="small muted">${incl ? 'Deze order komt uit IOne: de regelprijzen zijn inclusief btw.' : 'De prijs komt van het artikel. Je kunt hem per regel aanpassen, zonder of met btw: het andere veld rekent mee. Een korting in euro typ je inclusief btw.'} "Bestellen bij leverancier" staat automatisch aan voor maatwerk en als er te weinig in de showroom ligt.</p>
         <div class="totals">
@@ -491,6 +497,7 @@ export async function renderDetail(c, [id]) {
     // voorselectie: vandaag geleverd en nog niet op een pakbon; anders alles wat nog niet geleverd is
     const vandaagGeleverd = kies.filter((r) => r.geleverd_op === vandaag() && !opPakbon.has(String(r.id)));
     const voor = new Set((vandaagGeleverd.length ? vandaagGeleverd : kies.filter((r) => !r.geleverd)).map((r) => r.id));
+    if (ots.letop && voor.size) ots.open.forEach((r) => voor.add(r.id));   // ondertapijt hoort erbij: alvast aanvinken
     const regelHtml = (r) => {
       const a = r.artikelen; const foto = artFoto(a);
       const st = r.geleverd ? `<span class="badge green">Geleverd${r.geleverd_op ? ' ' + datum(r.geleverd_op) : ''}</span>` : '<span class="badge">Nog niet geleverd</span>';
@@ -511,7 +518,7 @@ export async function renderDetail(c, [id]) {
     };
     const uit = await modal({
       title: 'Pakbon maken', submitLabel: 'Pakbon maken', wide: true,
-      body: `<p class="small muted" style="margin-bottom:12px">Kies welke tapijten op de pakbon komen. De klant tekent de pakbon bij afgifte; zo is vastgelegd wat er is meegegeven.</p>
+      body: `${ots.letop ? `<div class="warnbox ot-warn"><i data-lucide="layers"></i> <span><b>Let op: bij deze order hoort ondertapijt.</b> ${ots.open.length ? 'Laat het aangevinkt als het meegaat.' : 'Geef het mee met het tapijt.'}</span></div>` : ''}<p class="small muted" style="margin-bottom:12px">Kies welke tapijten op de pakbon komen. De klant tekent de pakbon bij afgifte; zo is vastgelegd wat er is meegegeven.</p>
         <div class="pb-balk"><span class="small muted" id="pb-telling"></span><span class="spacer"></span><button type="button" class="btn small" id="pb-alles">Alles</button><button type="button" class="btn small" id="pb-niets">Niets</button></div>
         <div class="pb-lijst">${kies.map(regelHtml).join('')}</div>
         <div style="margin-top:18px">${formFields([
@@ -535,6 +542,11 @@ export async function renderDetail(c, [id]) {
       },
     });
     if (!uit) return;
+    if (ots.letop && uit.ids.some((id) => !ots.ot.some((o) => o.id === id))) {   // er gaat tapijt mee: is het ondertapijt erbij?
+      const allesMee = ots.open.length && ots.open.every((o) => uit.ids.includes(o.id));
+      const k = allesMee ? 'mee' : await vraagOndertapijt(ots); if (!k) return;
+      if (k === 'mee') { ots.open.forEach((o) => { if (!uit.ids.includes(o.id)) uit.ids.push(o.id); }); await zetOtKlaar(so.id); }
+    }
     if (uit.leveren) {
       const nog = kies.filter((r) => uit.ids.includes(r.id) && !r.geleverd);
       for (const r of nog) check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
@@ -580,7 +592,14 @@ export async function renderDetail(c, [id]) {
     const msg = tekort.length
       ? `Let op: voor ${tekort.length} regel(s) is er niet genoeg voorraad (is de inkooporder al ontvangen?). Toch leveren? De voorraad wordt dan negatief.`
       : nGeleverd ? `De overige ${fysiekeRegels.length - nGeleverd} tapijt(en) ook als geleverd markeren? Ze worden van de voorraad afgeboekt.` : 'Order als geleverd markeren? De artikelen worden van de voorraad afgeboekt.';
-    if (!await confirmBox(msg, 'Leveren')) return;
+    if (ots.letop) {   // ondertapijt hoort erbij en is nog niet klaargezet: eerst vragen
+      const k = await vraagOndertapijt(ots, msg); if (!k) return;
+      if (k === 'later' && ots.open.length) {   // alles leveren behalve het ondertapijt
+        for (const r of regels.filter((x) => !x.geleverd && x.artikelen && x.artikelen.soort !== 'dienst' && !isOndertapijt(x))) check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
+        toast('Geleverd zonder ondertapijt. De melding blijft staan tot het ondertapijt mee is.', 'ok'); reload(); return;
+      }
+      if (k === 'mee') await zetOtKlaar(so.id);
+    } else if (!await confirmBox(msg, 'Leveren')) return;
     check(await sb.rpc('lever_verkooporder', { p_order: so.id }));
     check(await sb.from('verkooporders').update({ geleverd_op: vandaag() }).eq('id', so.id).is('geleverd_op', null));
     toast('Geleverd, voorraad bijgewerkt', 'ok'); reload();
@@ -590,6 +609,12 @@ export async function renderDetail(c, [id]) {
     const r = regels.find((x) => String(x.id) === b.dataset.leverregel); if (!r) return;
     const vr = vmap.get(r.artikel_id); const tekort = Number(vr?.voorraad_totaal || 0) < r.aantal;
     const naam = `${r.artikelen.artikelnummer} ${r.artikelen.naam}`;
+    if (ots.letop && !isOndertapijt(r)) {   // er hoort ondertapijt bij: vragen of het meegaat
+      const k = await vraagOndertapijt(ots, tekort ? `${naam} staat niet (genoeg) op voorraad; de voorraad wordt dan negatief.` : `${naam} wordt van de voorraad afgeboekt.`); if (!k) return;
+      check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
+      if (k === 'mee') { for (const o of ots.open) check(await sb.rpc('lever_verkoopregel', { p_regel: o.id })); await zetOtKlaar(so.id); }
+      toast(k === 'mee' ? 'Geleverd, met ondertapijt' : 'Geleverd. De melding voor het ondertapijt blijft staan.', 'ok'); reload(); return;
+    }
     if (!await confirmBox(tekort ? `${naam} staat niet (genoeg) op voorraad. Is de inkooporder al ontvangen? Toch als geleverd markeren? De voorraad wordt dan negatief.`
       : `${naam} als geleverd aan de klant markeren? Het tapijt wordt van de voorraad afgeboekt.`, 'Leveren')) return;
     check(await sb.rpc('lever_verkoopregel', { p_regel: r.id }));
@@ -601,6 +626,13 @@ export async function renderDetail(c, [id]) {
     if (!await confirmBox(`Levering van ${r.artikelen.artikelnummer} ${r.artikelen.naam} ongedaan maken? Het tapijt komt weer op de voorraad.`, 'Ongedaan maken')) return;
     check(await sb.rpc('lever_verkoopregel_terug', { p_regel: r.id }));
     toast('Levering ongedaan gemaakt', 'ok'); reload();
+  });
+  // Ondertapijt: bevestigen dat het klaarstaat, terugdraaien, of handmatig aanzetten
+  $('#ot-ok', c)?.addEventListener('click', async () => { await zetOtKlaar(so.id); toast('Genoteerd: ondertapijt staat klaar', 'ok'); reload(); });
+  $('#ot-terug', c)?.addEventListener('click', async () => { await zetOtKlaar(so.id, false); reload(); });
+  $('#ot-mee', c)?.addEventListener('change', async (e) => {
+    check(await sb.from('verkooporders').update({ ondertapijt_mee: e.target.checked }).eq('id', so.id));
+    toast(e.target.checked ? 'Ondertapijt staat nu op deze order' : 'Ondertapijt van deze order gehaald', 'ok'); reload();
   });
   // Artikel in een zijpaneel bekijken en aanpassen
   on(c, 'click', '[data-artpop]', (e, b) => {

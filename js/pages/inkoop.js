@@ -1,9 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261209154351';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261209154351';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261209154351';
-import { openArtikelPopup } from './artikelen.js?v=20261209154351';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261212123631';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261212123631';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261212123631';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261212123631';
+import { openArtikelPopup } from './artikelen.js?v=20261212123631';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -191,6 +192,7 @@ export async function renderDetail(c, [id]) {
       <a class="btn" href="#/doc/po/${po.id}" target="_blank"><i data-lucide="file-text"></i> Document / PDF</a>
       <button class="btn primary" id="mail"><i data-lucide="send"></i> Mailen naar leverancier</button>
     </div>
+    <div id="ot-po"></div>
     ${geenAanbetaling ? `<div class="warnbox">Deze inkooporder hoort bij <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a>, maar daar is <b>nog geen aanbetaling</b> ontvangen. Verstuur pas na ontvangst van de aanbetaling.</div>` : ''}
     ${po.verkooporder_id && aanbetaald ? `<div class="help">Gekoppeld aan <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a> · aanbetaling ontvangen: ${money(aanbetaald)}</div>` : ''}
 
@@ -457,7 +459,21 @@ export async function renderDetail(c, [id]) {
       submitLabel: 'Ontvangst boeken',
       onSubmit: async (v) => { check(await sb.rpc('ontvang_inkoopregel', { p_regel: Number(b.dataset.ontvang), p_aantal: v.aantal })); },
     });
-    if (ok) { toast('Ontvangst geboekt, voorraad bijgewerkt', 'ok'); reload(); }
+    if (ok) {
+      toast('Ontvangst geboekt, voorraad bijgewerkt', 'ok');
+      // tapijt is binnen: gaat de verkooporder met ondertapijt? Dan nu meteen melden
+      const [ot] = po.verkooporder_id ? await otMeldingen(po.verkooporder_id) : [];
+      if (ot && await modal({ title: 'Tapijt binnen: let op ondertapijt!', submitLabel: 'Oké, ondertapijt staat klaar',
+        body: `<div class="ot-vraag"><span class="ot-ic"><i data-lucide="layers"></i></span><p><b>Order ${ot.verkoopnummer}</b> (${esc(ot.klanten?.naam || '')}) gaat met <b>${esc(otTekst(ot._st))}</b>. Zet het ondertapijt bij het tapijt.</p></div>`,
+        onOpen: () => window.lucide?.createIcons(), onSubmit: () => true })) { await zetOtKlaar(ot.id); toast('Genoteerd: ondertapijt staat klaar', 'ok'); }
+      reload();
+    }
+  });
+  // melding bovenaan als de gekoppelde verkooporder met ondertapijt gaat
+  if (po.verkooporder_id && po.status !== 'geannuleerd') otMeldingen(po.verkooporder_id).then(([ot]) => {
+    const el = $('#ot-po', c); if (!ot || !el) return;
+    el.innerHTML = `<div class="warnbox ot-warn"><i data-lucide="layers"></i> <span><b>Let op: ondertapijt.</b> <a href="#/verkoop/${ot.id}">Order ${ot.verkoopnummer}</a> gaat met ${esc(otTekst(ot._st))}. Zet het klaar zodra het tapijt binnen is.</span></div>`;
+    window.lucide?.createIcons();
   });
 
   // ---- betalingen ----

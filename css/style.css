@@ -1456,3 +1456,21 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .a4.d-vervallen { position: relative; }
 .a4 .d-stempel { position: absolute; top: 95mm; left: 50%; transform: translateX(-50%) rotate(-24deg); font-size: 64pt; font-weight: 800; letter-spacing: 6pt; color: rgb(200 30 30 / .22); border: 6px solid rgb(200 30 30 / .22); padding: 2mm 10mm; border-radius: 4mm; pointer-events: none; z-index: 2; white-space: nowrap; }
 .a4 .d-vervallen-band { border: 1.5px solid #c81e1e; color: #c81e1e; font-weight: 600; padding: 2mm 4mm; margin: 0 0 4mm; font-size: 10pt; }
+
+/* ---- Ondertapijt: melding op de verkooporder, vraag bij leveren, kaartjes en dashboard ---- */
+.ot-letop { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; background: #FFF7E8; border: 2px solid #F59E0B; border-radius: 14px; padding: 16px 20px; margin: 0 0 20px; box-shadow: 0 4px 14px rgba(245, 158, 11, .15); }
+.ot-letop .ot-tekst { flex: 1 1 320px; display: flex; flex-direction: column; gap: 3px; color: #78350F; font-size: 14px; }
+.ot-letop .ot-tekst > b { font-size: 17px; color: #92400E; }
+.ot-ic { flex: none; width: 44px; height: 44px; border-radius: 12px; background: #F59E0B; color: #fff; display: grid; place-items: center; }
+.ot-ic svg { width: 24px; height: 24px; }
+.ot-klaar { display: flex; align-items: center; gap: 10px; background: var(--green-bg); color: var(--green-fg); border-radius: 12px; padding: 10px 16px; margin: 0 0 20px; font-size: 13.5px; }
+.ot-klaar svg { width: 18px; height: 18px; flex: none; }
+.ot-klaar.ot-info { background: var(--amber-bg); color: var(--amber-fg); }
+.ot-klaar .btn-link { margin-left: auto; background: none; border: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; font-size: 12.5px; opacity: .8; }
+.ot-vraag { display: flex; gap: 14px; align-items: center; background: #FFF7E8; border: 1px solid #FCD34D; border-radius: 12px; padding: 14px 16px; }
+.ot-vraag p { margin: 0; font-size: 15px; color: #78350F; }
+.ot-mee { margin-top: 12px; display: flex; gap: 8px; align-items: center; }
+.ot-warn svg { width: 18px; height: 18px; flex: none; }
+.badge svg { width: 12px; height: 12px; vertical-align: -2px; }
+.ord-ot { color: #B45309; font-weight: 600; }
+.ot-meld .prod-meld-kop svg { color: #F59E0B; }

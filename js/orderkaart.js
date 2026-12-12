@@ -1,5 +1,6 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261209154351';
+import { otStatus } from './ondertapijt.js?v=20261212123631';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261212123631';
 
 // ---- Productie: wanneer hoort een inkooporder klaar te zijn ----
 const vandaagIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -45,7 +46,7 @@ export async function metRegels(rows, tabel, key) {
   const delen = [];
   for (let i = 0; i < ids.length; i += 150) delen.push(ids.slice(i, i + 150));
   const out = (await Promise.all(delen.map((d) => sb.from(tabel)
-    .select(`${key}, omschrijving, aantal, volgorde, artikelen(artikelnummer, naam, foto_pad, designs(hoofdfoto_pad))`)
+    .select(`${key}, omschrijving, aantal, volgorde${tabel === 'verkooporder_regels' ? ', geleverd' : ''}, artikelen(artikelnummer, naam, foto_pad, designs(hoofdfoto_pad))`)
     .in(key, d).order('volgorde').order('id').limit(5000)))).flatMap(check);
   const per = new Map();
   out.forEach((l) => { const a = per.get(l[key]) || []; a.push(l); per.set(l[key], a); });
@@ -87,6 +88,7 @@ export function vkKaart(s) {
     <div class="art-body">
       <div class="ord-top"><span class="art-nr"><b class="ord-hoofdnr">${hoofdNr || 'Concept'}</b>${nrs.length ? `<span class="ord-docnrs">${nrs.join(' · ')}</span>` : ''}</span>${badge(SO_STATUS, s.status)}</div>
       <div class="art-naam">${esc(s.klanten?.naam || '–')}</div>
+      ${'ondertapijt_klaar_op' in s && otStatus(s, s._r || []).letop ? '<div class="art-meta ord-ot"><i data-lucide="layers" class="ord-ic"></i> Ondertapijt meeleveren</div>' : ''}
       ${s._controleren ? '<div class="art-meta ord-controle"><i data-lucide="landmark" class="ord-ic"></i> Bank: nog nakijken</div>' : ''}
       <div class="art-meta">${[datum(s.orderdatum), s.klant_referentie].filter(Boolean).map(esc).join(' · ')}</div>
       <div class="art-meta ord-inhoud">${inhoud(s._r || [])}</div>

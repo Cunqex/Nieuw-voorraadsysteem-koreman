@@ -1,6 +1,6 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261212135142';
-import { iso } from './rapportage.js?v=20261212135142';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261215152059';
+import { iso } from './rapportage.js?v=20261215152059';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -26,17 +26,17 @@ export function periodes() {
     alles: ['Alles', '', ''],
   };
 }
-const periodeBalk = (P) => `<div class="toolbar kb-balk">
+export const periodeBalk = (P) => `<div class="toolbar kb-balk">
   <div class="segmented" id="periodes">${Object.entries(P).map(([k, [l]]) => `<button type="button" class="btn" data-p="${k}">${l}</button>`).join('')}</div>
   <label class="vw-datum">Van <input type="date" id="van"></label><label class="vw-datum">t/m <input type="date" id="tot"></label></div>`;
-function koppelPeriode(c, P, start, teken) {
+export function koppelPeriode(c, P, start, teken) {
   const kies = (k) => { const [, van, tot] = P[k]; $('#van', c).value = van; $('#tot', c).value = tot;
     c.querySelectorAll('#periodes .btn').forEach((b) => b.classList.toggle('primary', b.dataset.p === k)); teken(); };
   c.querySelectorAll('#periodes .btn').forEach((b) => { b.onclick = () => kies(b.dataset.p); });
   ['#van', '#tot'].forEach((s) => { $(s, c).onchange = () => { c.querySelectorAll('#periodes .btn').forEach((b) => b.classList.remove('primary')); teken(); }; });
   kies(start);
 }
-const inPeriode = (c) => { const van = $('#van', c).value; const tot = $('#tot', c).value; return (d) => (!van || d >= van) && (!tot || d <= tot); };
+export const inPeriode = (c) => { const van = $('#van', c).value; const tot = $('#tot', c).value; return (d) => (!van || d >= van) && (!tot || d <= tot); };
 
 // ---------- bonnetje: bestand klaarmaken, bewaren en laten lezen ----------
 async function bestandKlaar(file) {
@@ -395,70 +395,6 @@ export async function renderBank(c) {
 }
 
 // ====================== Totaaloverzicht ======================
-export async function renderTotaal(c) {
-  setTitle('Kasboek');
-  const P = periodes();
-  c.innerHTML = `
-    <div class="page-head"><h1>Kasboek</h1><span class="spacer"></span><button class="btn primary" id="excel"><i data-lucide="download"></i> Excel voor de accountant</button></div>
-    ${tabs('/totaal')}
-    <p class="muted" style="margin:0 0 16px">Alles bij elkaar: betalingen van verkoop- en inkooporders plus alle losse kosten en inkomsten, met de btw apart.</p>
-    ${periodeBalk(P)}
-    <div id="inhoud"><p class="muted">Gegevens laden…</p></div>`;
-  const [vb, ib, ik, posten, bankOpen] = await Promise.all([
-    alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, omschrijving, verkooporders(orderbev_nummer, factuurnummer, btw_regeling, klanten(naam))').order('id')),
-    alles(() => sb.from('inkoop_betalingen').select('id, datum, bedrag_eur, omschrijving, inkooporders(ordernummer, leveranciers(naam))').order('id')),
-    alles(() => sb.from('inkoop_kosten').select('id, datum, soort, bedrag_eur, omschrijving, inkooporders(ordernummer, leveranciers(naam))').order('id')),
-    alles(() => sb.from('kasboek_posten').select('*').order('id')),
-    sb.from('bank_regels').select('id', { count: 'exact', head: true }).eq('status', 'open'),
-  ]);
-  const regels = [
-    ...vb.map((b) => { const o = b.verkooporders || {}; const btw = o.btw_regeling === 'nl21' ? r2(Number(b.bedrag) * 21 / 121) : 0;
-      return { dag: b.datum, in: true, cat: 'Verkoop tapijten (verkooporders)', bedrag: Number(b.bedrag), btw, pct: o.btw_regeling === 'nl21' ? 21 : 0, wie: o.klanten?.naam || '', oms: o.factuurnummer ? `Factuur ${o.factuurnummer}` : `Order ${o.orderbev_nummer ?? ''}`, bon: '' }; }),
-    ...ib.map((b) => ({ dag: b.datum, in: false, cat: 'Inkoop tapijten (inkooporders)', bedrag: Number(b.bedrag_eur), btw: 0, pct: null, wie: b.inkooporders?.leveranciers?.naam || '', oms: `PO ${b.inkooporders?.ordernummer ?? ''}`, bon: '' })),
-    ...ik.map((b) => ({ dag: b.datum, in: false, cat: 'Vracht en invoerkosten (inkooporders)', bedrag: Number(b.bedrag_eur), btw: 0, pct: null, wie: b.inkooporders?.leveranciers?.naam || '', oms: `PO ${b.inkooporders?.ordernummer ?? ''} · ${b.soort}`, bon: '' })),
-    ...posten.map((p) => ({ dag: p.datum, in: p.richting === 'in', cat: p.categorie, bedrag: Number(p.bedrag), btw: Number(p.btw_bedrag), pct: p.btw_pct === null ? null : Number(p.btw_pct), wie: p.tegenpartij || '', oms: [p.factuurnummer ? `Factuur ${p.factuurnummer}` : '', p.omschrijving || ''].filter(Boolean).join(' · '), bon: p.bon_pad ? 'ja' : 'nee' })),
-  ].map((r) => ({ ...r, dag: String(r.dag).slice(0, 10) })).sort((a, b) => a.dag.localeCompare(b.dag));
-  let per = []; let groepen = [];
-  const teken = () => {
-    const ok = inPeriode(c); per = regels.filter((r) => ok(r.dag));
-    const g = new Map(); per.forEach((r) => { const k = `${r.in ? 'in' : 'uit'}|${r.cat}`; const x = g.get(k) || { in: r.in, cat: r.cat, n: 0, bedrag: 0, btw: 0 }; x.n++; x.bedrag += r.bedrag; x.btw += r.btw; g.set(k, x); });
-    groepen = [...g.values()].sort((a, b) => (a.in === b.in ? b.bedrag - a.bedrag : a.in ? -1 : 1));
-    const som = (inn, k) => groepen.filter((x) => x.in === inn).reduce((t, x) => t + x[k], 0);
-    const inn = som(true, 'bedrag'); const uit = som(false, 'bedrag'); const btwIn = som(true, 'btw'); const btwUit = som(false, 'btw');
-    const rij = (x) => `<tr><td>${esc(x.cat)}</td><td class="num">${x.n}</td><td class="num">${money(x.bedrag - x.btw)}</td><td class="num">${money(x.btw)}</td><td class="num"><b>${money(x.bedrag)}</b></td></tr>`;
-    const tot = (l, inK) => `<tr class="kb-tot"><td>${l}</td><td></td><td class="num">${money(som(inK, 'bedrag') - som(inK, 'btw'))}</td><td class="num">${money(som(inK, 'btw'))}</td><td class="num">${money(som(inK, 'bedrag'))}</td></tr>`;
-    const mnd = new Map(); per.forEach((r) => { const k = r.dag.slice(0, 7); const x = mnd.get(k) || { in: 0, uit: 0 }; if (r.in) x.in += r.bedrag; else x.uit += r.bedrag; mnd.set(k, x); });
-    const maanden = [...mnd.entries()].sort((a, b) => b[0].localeCompare(a[0]));
-    $('#inhoud', c).innerHTML = `
-      ${bankOpen.count ? `<div class="help" style="margin-bottom:16px">Er staan nog ${bankOpen.count} bankregels open die niet gecontroleerd zijn. <a href="#/kasboek/bank">Eerst controleren</a>, dan is dit overzicht compleet.</div>` : ''}
-      <div class="rap-kpis">
-        <div class="rap-kpi ink"><span class="rap-lbl">Totaal ontvangen</span><b class="rap-num">${money(inn)}</b><span class="rap-uitleg">zonder btw: ${money(inn - btwIn)}</span></div>
-        <div class="rap-kpi uit"><span class="rap-lbl">Totaal uitgegeven</span><b class="rap-num">${money(uit)}</b><span class="rap-uitleg">zonder btw: ${money(uit - btwUit)}</span></div>
-        <div class="rap-kpi ${inn - uit < 0 ? 'min' : 'plus'}"><span class="rap-lbl">Balans</span><b class="rap-num">${money(inn - uit)}</b><span class="rap-uitleg">ontvangen min uitgegeven</span></div>
-        <div class="rap-kpi"><span class="rap-lbl">Btw per saldo</span><b class="rap-num">${money(btwIn - btwUit)}</b><span class="rap-uitleg">${money(btwIn)} ontvangen · ${money(btwUit)} betaald op kosten</span></div></div>
-      <div class="card"><h2>Per soort</h2>${groepen.length ? `<div class="table-wrap"><table class="list"><thead><tr><th>Soort</th><th class="num">Aantal</th><th class="num">Zonder btw</th><th class="num">Btw</th><th class="num">Inclusief btw</th></tr></thead><tbody>
-        <tr class="kb-kop"><td colspan="5">Ontvangen</td></tr>${groepen.filter((x) => x.in).map(rij).join('')}${tot('Totaal ontvangen', true)}
-        <tr class="kb-kop"><td colspan="5">Uitgegeven</td></tr>${groepen.filter((x) => !x.in).map(rij).join('')}${tot('Totaal uitgegeven', false)}
-        </tbody></table></div>
-        <p class="small muted" style="margin-top:12px">Bij verkooporders is de btw teruggerekend uit het betaalde bedrag (21% bij Nederlandse orders, anders 0%). Bij inkooporders staat geen btw: die is in het systeem niet apart vastgelegd.</p>` : '<p class="empty">Niets in deze periode.</p>'}</div>
-      ${maanden.length > 1 ? `<div class="card"><h2>Per maand</h2><div class="table-wrap"><table class="list"><thead><tr><th>Maand</th><th class="num">Ontvangen</th><th class="num">Uitgegeven</th><th class="num">Balans</th></tr></thead><tbody>
-        ${maanden.slice(0, 36).map(([k, x]) => `<tr><td>${MAAND[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</td><td class="num">${money(x.in)}</td><td class="num">${money(x.uit)}</td><td class="num"><b class="${x.in - x.uit < 0 ? 'neg' : ''}">${money(x.in - x.uit)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}`;
-  };
-  $('#excel', c).onclick = async () => {
-    const van = $('#van', c).value || 'begin'; const tot = $('#tot', c).value || vandaag(); const naam = `kasboek-koreman-${van}-tot-${tot}`;
-    const kopR = ['Datum', 'Ontvangen/Uitgegeven', 'Soort', 'Naam', 'Omschrijving', 'Zonder btw', 'Btw', 'Btw %', 'Inclusief btw', 'Bon/factuur'];
-    const alle = per.map((r) => [r.dag, r.in ? 'Ontvangen' : 'Uitgegeven', r.cat, r.wie, r.oms, r2(r.bedrag - r.btw), r2(r.btw), r.pct ?? '', r2(r.bedrag), r.bon]);
-    const ovz = [['Kasboek Koreman Exclusive Carpets'], [`Periode: ${van} t/m ${tot}`], [], ['Ontvangen/Uitgegeven', 'Soort', 'Aantal', 'Zonder btw', 'Btw', 'Inclusief btw'],
-      ...groepen.map((x) => [x.in ? 'Ontvangen' : 'Uitgegeven', x.cat, x.n, r2(x.bedrag - x.btw), r2(x.btw), r2(x.bedrag)])];
-    try {
-      const X = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
-      const wb = X.utils.book_new(); const s1 = X.utils.aoa_to_sheet(ovz); s1['!cols'] = [{ wch: 22 }, { wch: 38 }, { wch: 8 }, { wch: 14 }, { wch: 12 }, { wch: 14 }];
-      const s2 = X.utils.aoa_to_sheet([kopR, ...alle]); s2['!cols'] = [{ wch: 11 }, { wch: 12 }, { wch: 34 }, { wch: 28 }, { wch: 40 }, { wch: 12 }, { wch: 10 }, { wch: 7 }, { wch: 13 }, { wch: 9 }];
-      X.utils.book_append_sheet(wb, s1, 'Overzicht'); X.utils.book_append_sheet(wb, s2, 'Alle regels'); X.writeFile(wb, `${naam}.xlsx`);
-    } catch {
-      const blob = new Blob(['﻿' + [kopR, ...alle].map((x) => x.map((v) => csvCel(typeof v === 'number' ? nl(v) : v)).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${naam}.csv`; a.click();
-    }
-  };
-  koppelPeriode(c, P, 'jaar', teken);
-}
+
+// Het totaaloverzicht staat in totaaloverzicht.js
+export { render as renderTotaal } from './totaaloverzicht.js?v=20261215152059';

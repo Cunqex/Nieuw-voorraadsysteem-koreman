@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261212135142';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261212135142';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261215152059';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261215152059';
 
 const T = {
   nl: {

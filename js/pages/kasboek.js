@@ -1,9 +1,10 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261212135142';
-import { iso } from './rapportage.js?v=20261212135142';
-import { tabs } from './boekhouding.js?v=20261212135142';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261215152059';
+import { iso } from './rapportage.js?v=20261215152059';
+import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261215152059';
+import { tabs } from './boekhouding.js?v=20261215152059';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };
@@ -44,10 +45,11 @@ export async function render(c) {
     </div>
     <div id="inhoud"></div>`;
 
-  const [vb, ib, ik] = await Promise.all([
+  const [vb, ib, ik, vs] = await Promise.all([
     alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, soort, betaalwijze, omschrijving, verkooporders(id, verkoopnummer, orderbev_nummer, factuurnummer, offertenummer, klanten(naam))').order('id')),
     alles(() => sb.from('inkoop_betalingen').select('id, datum, bedrag, bedrag_eur, betaalwijze, omschrijving, inkooporders(id, ordernummer, valuta, leveranciers(naam))').order('id')),
     alles(() => sb.from('inkoop_kosten').select('id, datum, soort, bedrag_eur, omschrijving, inkooporders(id, ordernummer, leveranciers(naam))').order('id')),
+    laadVoorraadStand(),
   ]);
   const regels = [
     ...vb.map((b) => { const o = b.verkooporders || {}; const nr = o.factuurnummer ? `Factuur ${o.factuurnummer}` : o.verkoopnummer ? `Order ${o.verkoopnummer}` : o.offertenummer ? `Offerte ${o.offertenummer}` : 'Verkooporder';
@@ -68,11 +70,13 @@ export async function render(c) {
     const totNu = regels.filter((r) => !tot || r.dag <= tot);
     const stand = som(totNu, true) - som(totNu, false);
     const tekst = van || tot ? `${van ? datum(van) : 'begin'} t/m ${tot ? datum(tot) : 'vandaag'}` : 'alles wat genoteerd is';
-    $('#kpis', c).innerHTML = `<div class="rap-kpis">
+    const vDag = tot && tot < vandaag() ? tot : vandaag(); const vt = voorraadTotaal(vs.stand(vDag));
+    $('#kpis', c).innerHTML = `<div class="rap-kpis kb-kpis5">
       <div class="rap-kpi ink"><span class="rap-lbl">Ontvangen van klanten</span><b class="rap-num">${money(inn)}</b><span class="rap-uitleg">${periode.filter((r) => r.in).length} betalingen · ${tekst}</span></div>
       <div class="rap-kpi uit"><span class="rap-lbl">Betaald voor inkoop</span><b class="rap-num">${money(uit)}</b><span class="rap-uitleg">${periode.filter((r) => !r.in).length} betalingen, inclusief vracht en invoerrechten</span></div>
       <div class="rap-kpi ${saldo < 0 ? 'min' : 'plus'}"><span class="rap-lbl">Balans van deze periode</span><b class="rap-num">${money(saldo)}</b><span class="rap-uitleg">ontvangen min betaald</span></div>
       <div class="rap-kpi ${stand < 0 ? 'min' : 'plus'}"><span class="rap-lbl">Balans totaal ${tot && tot < vandaag() ? `t/m ${datum(tot)}` : 'tot nu'}</span><b class="rap-num">${money(stand)}</b><span class="rap-uitleg">alles ontvangen min alles betaald sinds het begin</span></div>
+      <div class="rap-kpi vrd"><span class="rap-lbl">Voorraad tegen inkoopwaarde</span><b class="rap-num">${money(vt.waarde)}</b><span class="rap-uitleg">${Math.round(vt.stuks)} stuks op voorraad op ${datum(vDag)} · <a href="#/rapportage/voorraad">per artikel</a></span></div>
     </div>`;
 
     const hoe = $('#hoe', c).value;
@@ -82,7 +86,12 @@ export async function render(c) {
     periode.forEach((r) => { const k = r.dag.slice(0, 7); const x = perMaand.get(k) || { in: 0, uit: 0 }; if (r.in) x.in += r.bedrag; else x.uit += r.bedrag; perMaand.set(k, x); });
     const maanden = [...perMaand.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     const rijen = zichtbaar.slice(0, toon);
+    const BW = [['bank', 'Bank'], ['pin', 'Pin'], ['creditcard', 'Creditcard'], ['contant', 'Contant (kas)'], ['', 'Niet ingevuld']].map(([k, n]) => { const l = periode.filter((r) => (r.hoe || '') === k);
+      return { k, n, aantal: l.length, in: som(l, true), uit: som(l, false) }; }).filter((b) => b.aantal || b.k);
     $('#inhoud', c).innerHTML = `
+      <div class="card"><h2>Per betaalwijze</h2><div class="table-wrap"><table class="list kb-rub"><thead><tr><th>Betaalwijze</th><th class="num">Aantal</th><th class="num">Ontvangen</th><th class="num">Betaald</th><th class="num">Saldo</th></tr></thead><tbody>
+        ${BW.map((b) => `<tr class="${b.aantal ? 'click' : 'kb-leeg'}" ${b.aantal ? `data-bw="${b.k || '-'}"` : ''}><td><span class="kb-bw kb-bw-${b.k || 'leeg'}"></span>${b.n}</td><td class="num">${b.aantal || '–'}</td><td class="num">${money(b.in)}</td><td class="num">${money(b.uit)}</td><td class="num"><b class="${b.in - b.uit < 0 ? 'neg' : ''}">${money(b.in - b.uit)}</b></td></tr>`).join('')}
+        </tbody></table></div><p class="small muted" style="margin-top:10px">Klik op een betaalwijze om alleen die betalingen te zien.</p></div>
       ${maanden.length > 1 ? `<div class="card"><h2>Per maand</h2><div class="table-wrap"><table class="list"><thead><tr><th>Maand</th><th class="num">Ontvangen</th><th class="num">Betaald</th><th class="num">Balans</th></tr></thead><tbody>
         ${maanden.slice(0, 24).map(([k, x]) => `<tr><td>${MAAND[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}</td><td class="num">${money(x.in)}</td><td class="num">${money(x.uit)}</td><td class="num"><b class="${x.in - x.uit < 0 ? 'neg' : ''}">${money(x.in - x.uit)}</b></td></tr>`).join('')}
         </tbody></table></div></div>` : ''}
@@ -96,6 +105,7 @@ export async function render(c) {
         ${zichtbaar.length > toon ? `<button type="button" class="db-meer" id="meer">Toon meer (nog ${zichtbaar.length - toon})</button>` : ''}`
       : '<p class="empty">Geen betalingen in deze periode.</p>'}</div>`;
     const meer = $('#meer', c); if (meer) meer.onclick = () => { toon += 200; teken(); };
+    c.querySelectorAll('[data-bw]').forEach((tr) => { tr.onclick = () => { $('#hoe', c).value = tr.dataset.bw; toon = 100; teken(); $('#hoe', c).scrollIntoView({ behavior: 'smooth', block: 'center' }); }; });
     window.lucide?.createIcons();
   };
   const kies = (k) => {

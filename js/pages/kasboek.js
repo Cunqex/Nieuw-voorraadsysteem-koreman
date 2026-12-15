@@ -1,10 +1,10 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261215152059';
-import { iso } from './rapportage.js?v=20261215152059';
-import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261215152059';
-import { tabs } from './boekhouding.js?v=20261215152059';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261215161352';
+import { iso } from './rapportage.js?v=20261215161352';
+import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261215161352';
+import { tabs } from './boekhouding.js?v=20261215161352';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };
@@ -40,7 +40,7 @@ export async function render(c) {
         <button type="button" class="btn" data-s="in">Ontvangen (verkoop)</button>
         <button type="button" class="btn" data-s="uit">Betaald (inkoop)</button>
       </div>
-      <select id="hoe" aria-label="Hoe betaald"><option value="">Alle betaalwijzen</option><option value="bank">Bank</option><option value="pin">Pin</option><option value="contant">Contant</option><option value="creditcard">Creditcard</option><option value="-">Niet ingevuld</option></select>
+      <select id="hoe" aria-label="Hoe betaald"><option value="">Alle betaalwijzen</option><option value="bank">Bank</option><option value="pin">Pin</option><option value="contant">Contant</option><option value="creditcard">Creditcard</option><option value="online">Online (webshop)</option><option value="-">Niet ingevuld</option></select>
       <input type="search" id="q" placeholder="Zoek op klant, leverancier of ordernummer…">
     </div>
     <div id="inhoud"></div>`;
@@ -86,7 +86,7 @@ export async function render(c) {
     periode.forEach((r) => { const k = r.dag.slice(0, 7); const x = perMaand.get(k) || { in: 0, uit: 0 }; if (r.in) x.in += r.bedrag; else x.uit += r.bedrag; perMaand.set(k, x); });
     const maanden = [...perMaand.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     const rijen = zichtbaar.slice(0, toon);
-    const BW = [['bank', 'Bank'], ['pin', 'Pin'], ['creditcard', 'Creditcard'], ['contant', 'Contant (kas)'], ['', 'Niet ingevuld']].map(([k, n]) => { const l = periode.filter((r) => (r.hoe || '') === k);
+    const BW = [['bank', 'Bank'], ['pin', 'Pin'], ['creditcard', 'Creditcard'], ['contant', 'Contant (kas)'], ['online', 'Online (webshop)'], ['', 'Niet ingevuld']].map(([k, n]) => { const l = periode.filter((r) => (r.hoe || '') === k);
       return { k, n, aantal: l.length, in: som(l, true), uit: som(l, false) }; }).filter((b) => b.aantal || b.k);
     $('#inhoud', c).innerHTML = `
       <div class="card"><h2>Per betaalwijze</h2><div class="table-wrap"><table class="list kb-rub"><thead><tr><th>Betaalwijze</th><th class="num">Aantal</th><th class="num">Ontvangen</th><th class="num">Betaald</th><th class="num">Saldo</th></tr></thead><tbody>

@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215152059';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261215161352';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -31,8 +31,8 @@ export const HERKOMST = ['Google (organisch)', 'Google Ads', 'Meta Ads (Facebook
   'Bestaande klant', 'Via via / aanbeveling', 'Architect of interieurontwerper', 'Agent (La Vie Maison)', 'Beurs', 'Anders'];
 export const herkomstOpties = (huidig) => [...new Set([...HERKOMST, ...(huidig ? [huidig] : [])])].map((x) => [x, x]);
 // Hoe een betaling gedaan is
-export const BETAALWIJZEN = { bank: 'Bank (overgemaakt)', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' };
-export const betaalwijzeKort = (w) => ({ bank: 'Bank', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard' }[w] || '');
+export const BETAALWIJZEN = { bank: 'Bank (overgemaakt)', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard', online: 'Online (webshop: Shopify / Mollie / Stripe)' };
+export const betaalwijzeKort = (w) => ({ bank: 'Bank', pin: 'Pin', contant: 'Contant', creditcard: 'Creditcard', online: 'Online' }[w] || '');
 export const betaalwijzeKeuze = (id, w) => `<select class="bw-keuze" data-bw="${id}" aria-label="Hoe betaald">${w ? '' : '<option value="">Kies…</option>'}${Object.entries(BETAALWIJZEN).map(([k, l]) => `<option value="${k}" ${k === w ? 'selected' : ''}>${l.replace(' (overgemaakt)', '')}</option>`).join('')}</select>`;
 // Foto van een artikel: de eigen foto, anders die van het design. Een lege tekst ('') als eigen foto betekent: bewust geen foto tonen.
 export const artFoto = (a) => (!a ? '' : a.foto_pad === '' ? '' : a.foto_pad || a.designs?.hoofdfoto_pad || '');

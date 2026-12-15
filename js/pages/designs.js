@@ -1,7 +1,7 @@
 import {
   sb, check, esc, money, maat, $, on, toast, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, isImage, mediaUrl, setTitle, refresh, levOpt,
- bewaakFormulier} from '../ui.js?v=20261215152059';
+ bewaakFormulier} from '../ui.js?v=20261215161352';
 
 // =============================== LIJST ===============================
 export async function renderList(c) {

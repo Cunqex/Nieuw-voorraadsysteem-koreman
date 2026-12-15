@@ -1,10 +1,11 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261215152059';
-import { iso } from './rapportage.js?v=20261215152059';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261215161352';
+import { aanbiederVan, isCreditcard, laadKoppelGegevens, voorstelUitbetaling, voorstelCreditcard, uitTekst, ccTekst, koppelUitbetaling, koppelCreditcard, kiesUitbetaling, kiesCreditcard, ontkoppel } from '../uitbetalingen.js?v=20261215161352';
+import { iso } from './rapportage.js?v=20261215161352';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
-  'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
-const BETAAL = { bank: 'Bank', pin: 'Pin', creditcard: 'Creditcard', contant: 'Contant' };
+  'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Transactiekosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
+const BETAAL = { bank: 'Bank', pin: 'Pin', creditcard: 'Creditcard', contant: 'Contant', online: 'Online (webshop)' };
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
 const getal = (v) => { if (v === null || v === undefined || v === '') return null; const n = Number(String(v).replace(/\s/g, '').replace(',', '.')); return Number.isFinite(n) ? n : null; };
@@ -266,6 +267,7 @@ export async function bankBoekVerkoop() {
   const opOrder = new Map(orders.filter((o) => o.orderbev_nummer).map((o) => [String(o.orderbev_nummer), o]));
   const uit = [];
   for (const r of open) {
+    if (aanbiederVan(r)) continue;   // uitbetaling van Mollie/Stripe/Smart Pay: die koppel je bij Bank controleren aan de klantbetalingen
     const tekst = `${r.omschrijving || ''} ${r.naam || ''}`; const bedrag = Number(r.bedrag);
     // nummers met een woord ervoor (factuur 9007, order 9004) zijn zeker; losse nummers zijn een gok
     const kand = new Map(); // order-id -> {zeker, via}
@@ -317,16 +319,18 @@ export async function renderBank(c) {
     <div class="toolbar"><div class="segmented" id="filter"><button type="button" class="btn primary" data-f="open">Nog te controleren</button><button type="button" class="btn" data-f="gekoppeld">Klopt</button><button type="button" class="btn" data-f="genegeerd">Overgeslagen</button><button type="button" class="btn" data-f="">Alles</button></div>
       <input type="search" id="q" placeholder="Zoek op naam of omschrijving…"><span class="spacer"></span><button class="btn" id="alles-ok" hidden><i data-lucide="check-check"></i> Alle voorstellen goedkeuren</button></div>
     <div id="inhoud"><p class="muted">Gegevens laden…</p></div>`;
-  let regels = []; let kand = []; let filter = 'open'; let voorstel = new Map();
+  let regels = []; let kand = []; let filter = 'open'; let voorstel = new Map(); let kg = { betalingen: [], cc: [] };
+  const kanOk = (v) => v && (!v.soort || (v.soort === 'uit' && v.betalingen.length) || (v.soort === 'cc' && v.klopt));
   const laad = async () => {
-    const [br, posten, vb, ib, ik] = await Promise.all([
+    const [br, posten, vb, ib, ik, kgd] = await Promise.all([
       alles(() => sb.from('bank_regels').select('*').order('datum', { ascending: false }).order('id', { ascending: false })),
       alles(() => sb.from('kasboek_posten').select('id, datum, richting, bedrag, tegenpartij, categorie, factuurnummer').order('id')),
       alles(() => sb.from('verkoop_betalingen').select('id, datum, bedrag, verkooporders(orderbev_nummer, factuurnummer, klanten(naam))').gte('datum', '2026-01-01').order('id')),
       alles(() => sb.from('inkoop_betalingen').select('id, datum, bedrag_eur, inkooporders(ordernummer, leveranciers(naam))').gte('datum', '2026-01-01').order('id')),
       alles(() => sb.from('inkoop_kosten').select('id, datum, bedrag_eur, soort, inkooporders(ordernummer, leveranciers(naam))').gte('datum', '2026-01-01').order('id')),
+      laadKoppelGegevens(),
     ]);
-    regels = br;
+    regels = br; kg = kgd;
     kand = [
       ...posten.map((p) => ({ ref: `post:${p.id}`, post: p.id, fnr: (p.factuurnummer || '').trim(), dag: p.datum, bedrag: (p.richting === 'in' ? 1 : -1) * Number(p.bedrag), tekst: `${p.categorie}${p.tegenpartij ? ` · ${p.tegenpartij}` : ''}`, naam: p.tegenpartij || '' })),
       ...vb.map((b) => ({ ref: `vb:${b.id}`, dag: b.datum, bedrag: Number(b.bedrag), tekst: `${b.verkooporders?.factuurnummer ? `Factuur ${b.verkooporders.factuurnummer}` : `Order ${b.verkooporders?.orderbev_nummer ?? ''}`} · ${b.verkooporders?.klanten?.naam || ''}`, naam: b.verkooporders?.klanten?.naam || '' })),
@@ -335,7 +339,13 @@ export async function renderBank(c) {
     ];
     // voorstel per open regel: zelfde bedrag, datum dichtbij, nog niet aan een andere regel gekoppeld
     const bezet = new Set(regels.filter((r) => r.koppel_ref).map((r) => r.koppel_ref)); voorstel = new Map();
+    // eerst uitbetalingen van betaalproviders (Mollie, Stripe, Smart Pay) en creditcard-afschrijvingen
+    const bezetUit = new Set(); const bezetCc = new Set();
     regels.filter((r) => r.status === 'open').sort((a, b) => a.datum.localeCompare(b.datum)).forEach((r) => {
+      if (aanbiederVan(r)) { const v = voorstelUitbetaling(r, kg.betalingen, bezetUit); v.betalingen.forEach((b) => bezetUit.add(b.id)); voorstel.set(r.id, v); }
+      else if (isCreditcard(r)) { const v = voorstelCreditcard(r, kg.cc, bezetCc); v.items.forEach((x) => bezetCc.add(x.ref)); voorstel.set(r.id, v); }
+    });
+    regels.filter((r) => r.status === 'open' && !voorstel.has(r.id)).sort((a, b) => a.datum.localeCompare(b.datum)).forEach((r) => {
       const tk = `${r.naam || ''} ${r.omschrijving || ''}`.toLowerCase();   // een factuur wordt vaak pas later betaald: met het factuurnummer in de omschrijving tot 120 dagen
       const best = kand.filter((k) => !bezet.has(k.ref) && Math.abs(k.bedrag - Number(r.bedrag)) < 0.005 && dagen(k.dag, r.datum) <= (k.ref.startsWith('post') ? (k.fnr && k.fnr.length >= 3 && tk.includes(k.fnr.toLowerCase()) ? 120 : 10) : 45))
         .sort((x, y) => dagen(x.dag, r.datum) - dagen(y.dag, r.datum))[0];
@@ -345,19 +355,23 @@ export async function renderBank(c) {
   const teken = () => {
     const q = $('#q', c).value.trim().toLowerCase(); const open = regels.filter((r) => r.status === 'open');
     $('#kpis', c).innerHTML = regels.length ? `<div class="rap-kpis">
-      <div class="rap-kpi ${open.length ? 'uit' : 'plus'}"><span class="rap-lbl">Nog te controleren</span><b class="rap-num">${open.length}</b><span class="rap-uitleg">${voorstel.size} met een voorstel, ${open.length - voorstel.size} onbekend</span></div>
+      <div class="rap-kpi ${open.length ? 'uit' : 'plus'}"><span class="rap-lbl">Nog te controleren</span><b class="rap-num">${open.length}</b><span class="rap-uitleg">${[...voorstel.values()].filter(kanOk).length} met een voorstel, ${open.length - [...voorstel.values()].filter(kanOk).length} nog uitzoeken</span></div>
       <div class="rap-kpi plus"><span class="rap-lbl">Klopt</span><b class="rap-num">${regels.filter((r) => r.status === 'gekoppeld').length}</b><span class="rap-uitleg">gekoppeld aan het kasboek</span></div>
       <div class="rap-kpi"><span class="rap-lbl">Overgeslagen</span><b class="rap-num">${regels.filter((r) => r.status === 'genegeerd').length}</b><span class="rap-uitleg">privé of tussen eigen rekeningen</span></div>
       <div class="rap-kpi"><span class="rap-lbl">Ingelezen t/m</span><b class="rap-num">${datum(regels[0].datum)}</b><span class="rap-uitleg">${regels.length} bankregels vanaf ${datum(regels[regels.length - 1].datum)}</span></div></div>` : '';
-    $('#alles-ok', c).style.display = filter === 'open' && voorstel.size > 1 ? '' : 'none';
+    $('#alles-ok', c).style.display = filter === 'open' && [...voorstel.values()].filter(kanOk).length > 1 ? '' : 'none';
     const lijst = regels.filter((r) => (!filter || r.status === filter) && (!q || `${r.naam || ''} ${r.omschrijving || ''}`.toLowerCase().includes(q)));
     $('#inhoud', c).innerHTML = `<div class="card">${lijst.length ? `<div class="table-wrap"><table class="list kb-tabel smal bank-tabel"><thead><tr><th>Datum</th><th>Naam en omschrijving</th><th class="num">Bedrag</th><th>In het kasboek</th><th></th></tr></thead><tbody>
       ${lijst.slice(0, 300).map((r) => { const v = voorstel.get(r.id);
         return `<tr><td style="white-space:nowrap">${datum(r.datum)}</td><td class="cel-oms"><b>${esc(r.naam || '')}</b><div class="small muted bank-oms" title="${esc(r.omschrijving || '')}">${esc(r.omschrijving || '')}</div></td>
         <td class="num ${r.bedrag >= 0 ? 'kb-in' : 'kb-uit'}" style="white-space:nowrap">${money(r.bedrag)}</td>
         <td class="cel-status">${r.status === 'gekoppeld' ? `${/nog nakijken$/.test(r.koppel_tekst || '') ? '<span class="badge paars">Automatisch geboekt</span>' : '<span class="badge green">Klopt</span>'} <span class="small">${esc(r.koppel_tekst || '')}</span>` : r.status === 'genegeerd' ? `<span class="badge">Overgeslagen</span> <span class="small muted">${esc(r.koppel_tekst || '')}</span>`
+          : v?.soort === 'uit' ? `<span class="badge ${v.betalingen.length ? 'orange' : 'red'}">Uitbetaling</span> <span class="small" title="${esc(uitTekst(v))}">${esc(uitTekst(v))}</span>`
+          : v?.soort === 'cc' ? `<span class="badge ${v.klopt ? 'orange' : 'red'}">Creditcard</span> <span class="small" title="${esc(ccTekst(v))}">${esc(ccTekst(v))}</span>`
           : v ? `<span class="badge orange">Voorstel</span> <span class="small">${esc(v.tekst)} · ${datum(v.dag)}</span>` : '<span class="badge red">Staat er niet in</span>'}</td>
-        <td class="kb-acties"><div class="acties-rij">${r.status === 'open' ? `${v ? `<button class="btn small primary" data-ok="${r.id}"><i data-lucide="check"></i> Klopt</button>` : ''}
+        <td class="kb-acties"><div class="acties-rij">${r.status === 'open' ? `${kanOk(v) ? `<button class="btn small primary" data-ok="${r.id}"><i data-lucide="check"></i> Klopt</button>` : ''}
+          ${v?.soort === 'uit' || aanbiederVan(r) ? `<button class="btn small" data-kies-uit="${r.id}">Kies betalingen</button>` : ''}
+          ${v?.soort === 'cc' || (r.bedrag <= -100 && !v) ? `<button class="btn small" data-kies-cc="${r.id}">${v?.soort === 'cc' ? 'Koppelen' : 'Creditcard-afrekening'}</button>` : ''}
           <button class="btn small" data-boek="${r.id}">${r.bedrag < 0 ? 'Boek als kosten' : 'Boek als inkomst'}</button><button class="btn small" data-skip="${r.id}">Overslaan</button>`
           : `<button class="btn small" data-terug="${r.id}">Terugzetten</button>`}</div></td></tr>`; }).join('')}
       </tbody></table></div>${lijst.length > 300 ? `<p class="small muted" style="margin-top:12px">De eerste 300 van ${lijst.length} regels. Gebruik het zoekveld om te verfijnen.</p>` : ''}`
@@ -372,10 +386,16 @@ export async function renderBank(c) {
     let u; try { u = await bankInlezen(f); } catch (err) { toast(err.message || 'Het bestand kon niet gelezen worden', 'error'); return; }
     await herlaad(); toast(bankMelding(u), 'ok');
   };
-  on(c, 'click', '[data-ok]', async (_e, el) => { const id = Number(el.dataset.ok); const v = voorstel.get(id); if (!v) return;
-    await zet(id, { status: 'gekoppeld', koppel_ref: v.ref, koppel_tekst: v.tekst, post_id: v.post || null }); herlaad(); });
-  $('#alles-ok', c).onclick = async () => { if (!await confirmBox(`${voorstel.size} voorstellen goedkeuren? Het bedrag is bij allemaal precies gelijk; kijk de lijst eerst even na.`, 'Goedkeuren')) return;
-    for (const [id, v] of voorstel) await zet(id, { status: 'gekoppeld', koppel_ref: v.ref, koppel_tekst: v.tekst, post_id: v.post || null }); toast('Goedgekeurd', 'ok'); herlaad(); };
+  const keurGoed = async (id, v) => { const r = regels.find((x) => x.id === id);
+    if (v.soort === 'uit') return koppelUitbetaling(r, v.aanbieder, v.betalingen);
+    if (v.soort === 'cc') return koppelCreditcard(r, v.items, `Creditcard-afrekening: ${v.items.length} uitgave${v.items.length === 1 ? '' : 'n'} · staan los in het kasboek`);
+    return zet(id, { status: 'gekoppeld', koppel_ref: v.ref, koppel_tekst: v.tekst, post_id: v.post || null }); };
+  on(c, 'click', '[data-ok]', async (_e, el) => { const id = Number(el.dataset.ok); const v = voorstel.get(id); if (!kanOk(v)) return; await keurGoed(id, v); herlaad(); });
+  $('#alles-ok', c).onclick = async () => { const ok = [...voorstel.entries()].filter(([, v]) => kanOk(v));
+    if (!await confirmBox(`${ok.length} voorstellen goedkeuren? Kijk de lijst eerst even na.`, 'Goedkeuren')) return;
+    for (const [id, v] of ok) await keurGoed(id, v); toast('Goedgekeurd', 'ok'); herlaad(); };
+  on(c, 'click', '[data-kies-uit]', async (_e, el) => { const r = regels.find((x) => x.id === Number(el.dataset.kiesUit)); if (await kiesUitbetaling(r, kg.betalingen)) { toast('Uitbetaling gekoppeld', 'ok'); herlaad(); } });
+  on(c, 'click', '[data-kies-cc]', async (_e, el) => { const r = regels.find((x) => x.id === Number(el.dataset.kiesCc)); if (await kiesCreditcard(r, kg.cc, postFormulier)) { toast('Creditcard-afrekening gekoppeld', 'ok'); herlaad(); } });
   on(c, 'click', '[data-boek]', async (_e, el) => { const r = regels.find((x) => x.id === Number(el.dataset.boek)); const uit = r.bedrag < 0;
     const v = await postFormulier({ titel: uit ? 'Boeken als kosten' : 'Boeken als inkomst', melding: `Van het bankafschrift: ${r.naam || ''} ${r.omschrijving || ''}`.slice(0, 220),
       post: { datum: r.datum, richting: uit ? 'uit' : 'in', bedrag: Math.abs(r.bedrag), tegenpartij: r.naam || '', omschrijving: (r.omschrijving || '').slice(0, 120), categorie: gokCat(`${r.naam || ''} ${r.omschrijving || ''}`), betaalwijze: 'bank', btw_pct: 21 } });
@@ -388,6 +408,7 @@ export async function renderBank(c) {
   on(c, 'click', '[data-terug]', async (_e, el) => { const rid = Number(el.dataset.terug);
     const auto = check(await sb.from('verkoop_betalingen').select('id, controleren').eq('bank_regel_id', rid));
     if (auto.some((b) => b.controleren)) { if (!await confirmBox('Deze regel is automatisch als betaling bij een verkooporder geboekt. Terugzetten haalt die betaling daar ook weg.', 'Terugzetten')) return; check(await sb.from('verkoop_betalingen').delete().eq('bank_regel_id', rid).eq('controleren', true)); }
+    await ontkoppel(regels.find((x) => x.id === rid) || { id: rid });
     await zet(rid, { status: 'open', koppel_ref: null, koppel_tekst: null, post_id: null }); herlaad(); });
   c.querySelectorAll('#filter .btn').forEach((b) => { b.onclick = () => { filter = b.dataset.f; c.querySelectorAll('#filter .btn').forEach((x) => x.classList.toggle('primary', x === b)); teken(); }; });
   $('#q', c).oninput = teken;
@@ -397,4 +418,4 @@ export async function renderBank(c) {
 // ====================== Totaaloverzicht ======================
 
 // Het totaaloverzicht staat in totaaloverzicht.js
-export { render as renderTotaal } from './totaaloverzicht.js?v=20261215152059';
+export { render as renderTotaal } from './totaaloverzicht.js?v=20261215161352';

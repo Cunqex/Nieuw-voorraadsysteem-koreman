@@ -20,6 +20,18 @@ Draait als statische website op **GitHub Pages** met **Supabase** als database, 
 - USD-leverancier: het **werkelijk afgeschreven eurobedrag** van de betalingen (bij deelbetalingen opgeteld). Nog niet betaald → schattingskoers (ECB-knop), gemarkeerd als "geschat".
 - Vracht, invoerrechten e.d. worden per inkooporder vastgelegd maar tellen **niet** mee in de voorraadwaarde.
 
+## Koppeling met het leveranciersportaal
+Het [Koreman Leveranciersportaal](https://github.com/Cunqex/koreman-leveranciersportaal) gebruikt dezelfde database.
+- Een inkooporder die **verstuurd** is, staat meteen in het portaal bij die leverancier. Elke regel is daar een tapijt/staal.
+- Wat de leverancier invult (bevestigd, in productie + verwachte klaardatum, klaar, verzonden, foto's, notities) komt terug
+  op de inkooporder: status, *bevestigd op*, *productie verwacht op*, *productie klaar op*, *verzonden op* en een regel bij **Updates**.
+- **Ontvangen** boek je hier zoals altijd; in het portaal staat het tapijt dan op *Delivered*.
+- Een order die de leverancier zelf invoert, wordt hier een **concept-inkooporder** (bron `leveranciersportaal`). Keur de regels goed
+  in het portaal; daarna staat de inkooporder op *bevestigd*.
+- Leveranciers loggen in met een eigen portaal-account (aan te maken in het portaal onder *Suppliers & accounts*); medewerkers met hun gewone login.
+- Database: [`supabase/migraties/2026-12-16_leveranciersportaal.sql`](supabase/migraties/2026-12-16_leveranciersportaal.sql) (tabellen `lp_*`);
+  foto's: edge function [`leveranciersportaal`](supabase/functions/leveranciersportaal/index.ts) (deploy met *verify JWT* uit).
+
 ## Installatie (eenmalig)
 
 1. **Database** – Supabase → *SQL Editor* → plak de inhoud van [`supabase/schema.sql`](supabase/schema.sql) → *Run*.

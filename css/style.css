@@ -1508,3 +1508,13 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .lp-cad img { width: 160px; aspect-ratio: 4 / 3; object-fit: contain; background: #F5F6F8; border-radius: 8px; cursor: zoom-in; flex: none; }
 .lp-cad-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 @media (max-width: 560px) { .lp-cad { flex-direction: column; } .lp-cad img { width: 100%; } }
+
+/* ---- Oordeel Google Ads: voorstellen doorvoeren ---- */
+.mk-door-cel { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; margin-bottom: 6px; min-width: 150px; }
+.mk-door-knop { white-space: nowrap; }
+.mk-door-knop svg.lucide, .mk-door-uitleg svg.lucide { width: 14px; height: 14px; vertical-align: -2px; }
+.mk-door-stand details { white-space: pre-line; max-width: 260px; }
+.mk-door-waarom { margin-top: 12px; }
+.mk-door-keuze { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
+.mk-door-uitleg { display: flex; gap: 10px; align-items: flex-start; }
+.mk-bev-kaart .mk-door-cel { margin-top: 8px; }

@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155516';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155729';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -800,7 +800,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155516');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155729');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1286,7 +1286,7 @@ export async function renderOordeel(c) {
           <div class="mk-zw-cijfers"><span><b>${money(z.kosten_90d)}</b> kosten</span><span><b>${num(z.klikken_90d)}</b> klikken</span><span>QS <b>${esc(z.qs || '–')}</b></span></div></td>
         <td>${oordeelBadge(z.oordeel)}<div class="mk-zw-tekst">${metSchat(z.onderbouwing)}</div></td>
         <td><div>${metSchat(z.alternatief)}</div>${z.pagina ? `<div class="muted small mk-zw-pag">Pagina: <span class="mk-pagina">${esc(z.pagina)}</span></div>` : ''}</td>
-        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${altWoorden(z).length ? doorKnop(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus') : ''}${!altWoorden(z).length && !(staatAan(z) && z.oordeel !== 'Goed') ? '<span class="muted small">Niets nodig</span>' : ''}</td></tr>`).join('')}
+        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${altWoorden(z).length ? doorKnop(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus') : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altWoorden(z).length ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
       </tbody></table></div></div>` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
     window.lucide?.createIcons();
   };

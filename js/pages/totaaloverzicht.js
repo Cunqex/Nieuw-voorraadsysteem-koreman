@@ -1,9 +1,9 @@
 // Kasboek > Totaaloverzicht: alles bij elkaar voor de boekhouder.
 // Verkoop en inkoop per rubriek (Nederland, binnen de EU, buiten de EU), per betaalwijze (bank, pin, creditcard, contant),
 // de voorraad tegen inkoopwaarde en een overzichtelijke Excel met een tabblad per onderdeel.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, SOORT_ARTIKEL } from '../ui.js?v=20261216155516';
-import { tabs, periodes, periodeBalk, koppelPeriode, inPeriode, CATEGORIEEN } from './boekhouding.js?v=20261216155516';
-import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261216155516';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, SOORT_ARTIKEL } from '../ui.js?v=20261216155729';
+import { tabs, periodes, periodeBalk, koppelPeriode, inPeriode, CATEGORIEEN } from './boekhouding.js?v=20261216155729';
+import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261216155729';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;

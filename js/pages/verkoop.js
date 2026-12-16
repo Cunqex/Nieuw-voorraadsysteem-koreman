@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261216155516';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261216155516';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261216155516';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261216155516';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261216155516';
-import { openArtikelPopup } from './artikelen.js?v=20261216155516';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261216155729';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261216155729';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261216155729';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261216155729';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261216155729';
+import { openArtikelPopup } from './artikelen.js?v=20261216155729';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];

@@ -50,7 +50,9 @@ begin
   end loop;
   select string_agg(l, E'\n' order by n) into t from (
     select btrim(regexp_replace(l, '[ \t]{2,}', ' ', 'g'), ' -–·,/') l, n from unnest(string_to_array(t, E'\n')) with ordinality x(l, n)) y
-   where l <> '' and lower(l) not in ('custom', 'for', 'voor');
+   where l <> '' and lower(l) not in ('custom', 'for', 'voor')
+     -- regels met een prijs of bedrag (verkoopprijzen, kortingen) gaan niet naar de leverancier
+     and l !~* '\m(prijs|prijzen|price|verkoop|korting|discount|marge|margin|inkoop)|€|\mEUR(O)?\M|\$|\mUSD\M|\d\s*,-';
   return nullif(t, '');
 end $$;
 

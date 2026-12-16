@@ -1,9 +1,9 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
 // maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216113054';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216113054';
-import { naarEngels, inkoopInfo, inkoopcode } from './staalkaart.js?v=20261216113054';
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216113446';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216113446';
+import { naarEngels, inkoopInfo, inkoopcode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261216113446';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
@@ -17,7 +17,7 @@ export const ST_CSS = `
 .st .voet{position:absolute;left:3mm;right:3mm;bottom:7mm;text-align:center}
 .st .voet b{display:block;font-size:13pt;line-height:1.2}
 .st .site{font-family:Calibri,Carlito,Arial,sans-serif;font-size:9.5pt}
-.st .code{position:absolute;right:2mm;bottom:1mm;font-family:Calibri,Carlito,Arial,sans-serif;font-size:10pt}`;
+.st .code{position:absolute;right:2mm;bottom:1mm;font-family:Calibri,Carlito,Arial,sans-serif;font-size:11.5pt;font-weight:700}`;
 const VEL_CSS = `${ST_CSS}.blad{width:210mm;height:297mm;display:grid;grid-template-columns:repeat(2,${W}mm);grid-auto-rows:${H}mm;justify-content:center;align-content:start;padding-top:10mm;box-sizing:border-box}
 .blad .st{width:${W + 0.25}mm;height:${H + 0.25}mm}`;
 
@@ -76,7 +76,7 @@ export function tekstPaneHtml() {
       <div class="kt-form">
         ${veld('st-collectie', 'Collection')}${veld('st-kleur', 'Color', 'placeholder="bv. EN-02"')}${veld('st-design', 'Design', 'placeholder="bv. 35-Premium/ Plain"')}
         ${veld('st-prijs', 'Price /M2', 'placeholder="bv. € 249,-"')}${veld('st-maatwerk', 'Custom sizes', 'placeholder="bv. € 299,-"')}
-        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${veld('st-code', 'Code (leverancier - inkoopcode)')}
+        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${veld('st-code', 'Code (leverancier - inkoopcode)')}<div id="st-inkoop" class="small" style="margin:-2px 0 10px" hidden></div>
         <label>Aantal<input id="st-n" type="number" min="1" max="99" value="1"></label>
         <button type="button" class="btn primary" id="st-print" style="width:100%"><i data-lucide="printer"></i> Print alleen deze kaart</button>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
@@ -126,18 +126,31 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
   el('op-vel').onclick = () => { const l = velLees(); l.push(lees()); velZet(l); toonVel(); toast(`Op het vel gezet (${velTotaal(l)})`, 'ok'); };
   el('print').onclick = () => printVel([lees()], logoUrl, printHtml);
   el('print-vel').onclick = () => { const l = velLees(); if (!l.length) { toast('Zet eerst kaarten op het vel', 'error'); return; } printVel(l, logoUrl, printHtml); };
-  tekstVoorArtikel(a).then((k) => {
-    VELDEN.forEach((v) => { if (!el(v).dataset.gebruiker) zetWaarde(el(v), k[v]); });
+  const haalInkoop = () => tekstVoorArtikel(a).then((k) => {
+    zetWaarde(el('code'), k.code);
+    el('inkoop').hidden = !!k.code;
+    el('inkoop').innerHTML = k.code ? '' : `<b>Geen code op de kaart:</b> de inkoopprijs is niet bekend. Vul hem hier in.${inkoopVeld(nr)}`;
+    toon(); return k;
+  });
+  haalInkoop().then((k) => {
+    VELDEN.forEach((v) => { if (v !== 'code' && !el(v).dataset.gebruiker) zetWaarde(el(v), k[v]); });
     toon();
   }).catch((e) => toast(e.message, 'error'));
+  form.addEventListener('inkoop-bekend', () => haalInkoop().catch(() => {}));
+  // Geldt voor beide staalkaart-tabbladen in dit venster. Het artikelformulier erachter loopt mee, zodat opslaan daar de prijs niet wist.
+  volgInkoopVeld(form, (_nr, m2) => {
+    a.inkoopprijs_m2 = m2;
+    const veldM2 = document.querySelector('#f [name=inkoopprijs_m2]'); if (veldM2) veldM2.value = m2;
+    form.dispatchEvent(new Event('inkoop-bekend'));
+  });
   toonVel();
   return toon;
 }
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261216113054');
-  const { printHtml } = await import('./kaarten.js?v=20261216113054');
+  const { modal, artikelPicker } = await import('./ui.js?v=20261216113446');
+  const { printHtml } = await import('./kaarten.js?v=20261216113446');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({
@@ -166,7 +179,7 @@ export async function tekstVelModal(ids = [], naarFoto = null) {
       const toon = () => {
         const val = (v) => esc(heeft(v) ? v : '');
         $('#tv-grid', form).innerHTML = velLees().map((k, i) => `<div class="st-item"><div class="wrap"><div class="schaal">${tekstkaart(k, logoUrl)}</div></div>
-          <div class="onder" style="flex-wrap:wrap"><b>${esc(k.nr)}</b><span style="flex:1"></span>${k.prijs ? '' : '<span class="badge orange">geen prijs per m²</span>'}${k.maatwerk ? '' : '<span class="badge orange">geen maatwerkprijs</span>'}${k.code ? '' : '<span class="badge orange">geen inkoopprijs</span>'}</div>
+          <div class="onder" style="flex-wrap:wrap"><b>${esc(k.nr)}</b><span style="flex:1"></span>${k.prijs ? '' : '<span class="badge orange">geen prijs per m²</span>'}${k.maatwerk ? '' : '<span class="badge orange">geen maatwerkprijs</span>'}${k.code ? '' : `<span class="badge orange">geen inkoopcode</span>${inkoopVeld(k.nr)}`}</div>
           <div class="onder"><span style="width:62px">Collection</span><input data-i="${i}" data-v="collectie" value="${val(k.collectie)}" style="flex:1;min-width:0"></div>
           <div class="onder"><span style="width:62px">Design</span><input data-i="${i}" data-v="design" value="${val(k.design)}" style="flex:1;min-width:0"></div>
           <div class="onder"><span style="width:62px">Aantal</span><input type="number" min="1" max="99" data-i="${i}" data-v="n" value="${Number(k.n) || 1}" style="width:64px"><span style="flex:1"></span><button type="button" class="btn small" data-weg="${i}">Weg</button></div></div>`).join('');
@@ -194,7 +207,16 @@ export async function tekstVelModal(ids = [], naarFoto = null) {
         }
       });
       $('#tv-print', form).onclick = () => { const l = velLees(); if (!l.length) { toast('Kies eerst stalen', 'error'); return; } printVel(l, logoUrl, printHtml); };
+      // inkoopcode (opnieuw) van het artikel halen voor kaarten op het vel
+      const werkCodes = async (nrs) => {
+        if (!nrs.length) return;
+        const per = new Map();
+        for (const a of check(await sb.from('artikelen').select(ARTIKEL).in('artikelnummer', nrs))) per.set(String(a.artikelnummer), (await tekstVoorArtikel(a)).code);
+        velZet(velLees().map((k) => (per.get(k.nr) ? { ...k, code: per.get(k.nr) } : k))); toon();
+      };
+      volgInkoopVeld(form, (nr) => werkCodes([nr]));
       toon();
+      werkCodes(velLees().filter((k) => !k.code).map((k) => k.nr)).catch(() => {});
       (async () => {
         // aangevinkte stalen uit de lijst die nog niet op het vel staan
         if (!ids.length) return;

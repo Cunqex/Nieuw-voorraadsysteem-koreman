@@ -1,9 +1,9 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
 // maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216113446';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216113446';
-import { naarEngels, inkoopInfo, inkoopcode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261216113446';
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216113654';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216113654';
+import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261216113654';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
@@ -46,15 +46,11 @@ const eigenZet = (nr, veld, waarde) => { if (!nr || !EIGEN.includes(veld)) retur
 async function tekstVoorArtikel(a) {
   const kwaliteit = hoofdletter(naarEngels(a.techniek));
   const nr = String(a.artikelnummer ?? '');
-  const ink = inkoopcode((await inkoopInfo(a)).m2);
-  // Nummer van de leverancier: het kaartnummer bij de leverancier, anders het gewone leveranciersnummer
-  let lev = a.leveranciers;
-  if (a.leverancier_id && lev?.kaartnummer === undefined) lev = check(await sb.from('leveranciers').select('nummer, kaartnummer').eq('id', a.leverancier_id).single());
-  const levNr = lev ? (lev.kaartnummer || lev.nummer) : '';
+  const code = kaartCode(await levNummer(a), (await inkoopInfo(a)).m2);
   return {
     nr, kwaliteit, collectie: kwaliteit ? `Koreman ${kwaliteit} collection` : 'Koreman collection',
     kleur: a.kleurcode || kleurenTekst(a.kleuren), design: designNaam(a.naam), prijs: prijsTekst(a.verkoopprijs_m2), maatwerk: prijsTekst(a.custom_prijs_m2),
-    materiaal: naarEngels(a.materiaal), code: ink ? [levNr, ink].filter(Boolean).join('-') : '', n: 1, ...eigenLees(nr),
+    materiaal: naarEngels(a.materiaal), code, n: 1, ...eigenLees(nr),
   };
 }
 
@@ -149,8 +145,8 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261216113446');
-  const { printHtml } = await import('./kaarten.js?v=20261216113446');
+  const { modal, artikelPicker } = await import('./ui.js?v=20261216113654');
+  const { printHtml } = await import('./kaarten.js?v=20261216113654');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({

@@ -1152,8 +1152,6 @@ tr.bet-controle td { background: #f6f0ff; } tr.bet-controle td:first-child { box
 .mk-teller.mk-o-verbeter { border-top-color: var(--blue-fg); }
 .mk-teller.mk-o-vervang { border-top-color: var(--amber-fg); }
 .mk-teller.mk-o-stop { border-top-color: var(--red-fg); }
-.mk-oordeel-tabel td:first-child { min-width: 170px; }
-.mk-oordeel-tabel td:nth-child(6), .mk-oordeel-tabel td:nth-child(7) { min-width: 260px; }
 .mk-oordeel-tabel tr.mk-o-goed td:first-child { box-shadow: inset 4px 0 0 var(--green-fg); }
 .mk-oordeel-tabel tr.mk-o-verbeter td:first-child { box-shadow: inset 4px 0 0 var(--blue-fg); }
 .mk-oordeel-tabel tr.mk-o-vervang td:first-child { box-shadow: inset 4px 0 0 var(--amber-fg); }
@@ -1518,3 +1516,17 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .mk-door-keuze { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; }
 .mk-door-uitleg { display: flex; gap: 10px; align-items: flex-start; }
 .mk-bev-kaart .mk-door-cel { margin-top: 8px; }
+
+/* ---- Oordeel Google Ads: alles op één scherm, zonder opzij scrollen ---- */
+.mk-oordeel-tabel { table-layout: fixed; width: 100%; }
+.mk-oordeel-tabel th:nth-child(1) { width: 22%; } .mk-oordeel-tabel th:nth-child(2) { width: 31%; } .mk-oordeel-tabel th:nth-child(3) { width: 29%; } .mk-oordeel-tabel th:nth-child(4) { width: 18%; }
+.mk-oordeel-tabel td, .mk-md-tabel td { overflow-wrap: anywhere; }
+.mk-oordeel-tabel td { min-width: 0 !important; }
+.mk-zw-cijfers { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 12.5px; color: var(--navy-800); }
+.mk-zw-tekst { margin-top: 6px; }
+.mk-zw-pag { margin-top: 6px; } .mk-zw-pag .mk-pagina { min-width: 0; }
+.mk-door-cel { min-width: 0; max-width: 100%; }
+.mk-door-knop { white-space: normal; text-align: left; max-width: 100%; }
+.mk-door-stand details { max-width: 100%; }
+.mk-md-tabel .mk-pagina { min-width: 0; }
+@media (min-width: 900px) { .mk-md-tabel td { min-width: 0; } }

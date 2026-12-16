@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261216132942';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261216132942';
-import { kaartenModal } from '../kaarten.js?v=20261216132942';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261216135516';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261216135516';
+import { kaartenModal } from '../kaarten.js?v=20261216135516';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261216132942');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261216135516');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216132942'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216132942'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261216132942'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216135516'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216135516'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261216135516'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -646,7 +646,7 @@ export async function renderDetail(c, [idStr], query = {}, opts = {}) {
       `Het artikel <b>${esc(nr)} ${esc(a.naam || '')}</b> met foto en alle gegevens`,
       vb.mutaties ? `${vb.mutaties} voorraadregel${vb.mutaties === 1 ? '' : 's'}: het tapijt telt niet meer mee in de voorraad en de voorraadwaarde, ook niet in het verleden` : '',
       ...vb.inkooporders.map((p) => (p.andere_regels
-        ? `Inkooporder <b>${p.nummer}</b>: alleen de regel van dit tapijt verdwijnt; de order heeft nog ${p.andere_regels} ander${p.andere_regels === 1 ? '' : 'e'} tapijt${p.andere_regels === 1 ? '' : 'en'}`
+        ? `Inkooporder <b>${p.nummer}</b> heeft nog ${p.andere_regels} ander${p.andere_regels === 1 ? '' : 'e'} tapijt${p.andere_regels === 1 ? '' : 'en'}. De regel van dit tapijt blijft daar staan als <b>"Vervallen tapijt: beschadigd/verkeerd"</b> met hetzelfde bedrag, zonder artikel of foto, zodat de inkooporder blijft kloppen met de factuur en de betaling`
         : `Inkooporder <b>${p.nummer}</b> wordt helemaal verwijderd (dit was het enige tapijt erop)${p.betalingen + p.kosten ? `. ${p.betalingen + p.kosten} betaling${p.betalingen + p.kosten === 1 ? '' : 'en'} van die order ${p.betalingen + p.kosten === 1 ? 'blijft' : 'blijven'} als losse post "Inkoop tapijten" in het kasboek staan, zodat het kasboek met de bank blijft kloppen` : ''}`)),
       vb.uitleningen ? `${vb.uitleningen} uitlening${vb.uitleningen === 1 ? '' : 'en'} (uitgeleend / op zicht)` : '',
     ].filter(Boolean);
@@ -785,7 +785,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261216132942');
+      const { artikelPicker } = await import('../ui.js?v=20261216135516');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

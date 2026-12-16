@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155127';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155516';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -800,7 +800,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155127');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155516');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1064,8 +1064,19 @@ const oFilter = { oordeel: '', campagne: '' };
 // ---------- Doorvoeren vanaf de oordeelpagina ----------
 // Een klik maakt (via de databasefunctie oordeel_doorvoeren) een goedgekeurde aanbeveling met een vast plan.
 // De Claude-taak "goedgekeurde aanbevelingen uitvoeren" voert precies dat plan uit in Google Ads.
-const altWoorden = (z) => [...new Set([...String(z.alternatief || '').matchAll(/"([^"]{3,60})"/g)].map((m) => m[1].trim()))]
-  .filter((w) => !/[()/]/.test(w) && w.toLowerCase() !== String(z.zoekwoord || '').toLowerCase());
+// Alleen echte alternatieven: niet als de aanbeveling "Geen …" is, en niet de woorden die al in het account staan of juist uitgesloten moeten worden
+const altWoorden = (z) => {
+  const t = String(z.alternatief || '');
+  if (/^\s*(geen|alleen|niets)\b/i.test(t)) return [];
+  const uit = [];
+  for (const m of t.matchAll(/"([^"]{3,60})"/g)) {
+    const w = m[1].trim(); const erna = t.slice(m.index + m[0].length, m.index + m[0].length + 90).split(/"/)[0];
+    if (/[()/]/.test(w) || w.toLowerCase() === String(z.zoekwoord || '').toLowerCase()) continue;
+    if (/staat er al|uitsluiten|uitsluitingswoord|zelfde reden/i.test(erna)) continue;
+    if (!uit.includes(w)) uit.push(w);
+  }
+  return uit;
+};
 const uitsWoorden = (u) => String(u.woord || '').split(',').map((w) => w.replace(/\s*\(.*$/, '').trim()).filter((w) => w.length >= 2);
 const staatAan = (z) => /enabled/i.test(z.status || '');
 function doorStand(a) {

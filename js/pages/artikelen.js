@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261216113654';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261216113654';
-import { kaartenModal } from '../kaarten.js?v=20261216113654';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261216132942';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261216132942';
+import { kaartenModal } from '../kaarten.js?v=20261216132942';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261216113654');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261216132942');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216113654'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216113654'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261216113654'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216132942'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216132942'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261216132942'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -375,7 +375,7 @@ export async function renderDetail(c, [idStr], query = {}, opts = {}) {
       ${popup ? '' : '<a class="btn small" href="#/artikelen"><i data-lucide="arrow-left"></i> Artikelen</a>'}
       <h1>${isNew ? 'Nieuw artikel' : `Artikel ${a.artikelnummer} – ${esc(a.naam)}`}</h1><span class="spacer"></span>
       ${isNew ? '' : popup ? `<a class="btn" href="#/artikel/${a.id}" title="Het artikel op een eigen pagina openen"><i data-lucide="external-link"></i> Volledig openen</a>`
-        : `<button class="btn" id="print-kaarten" title="Wandkaart of prijskaartje voor dit artikel printen"><i data-lucide="printer"></i> Kaarten printen</button><button class="btn" id="kopie">Kopiëren</button><button class="btn danger" id="del">Verwijderen</button>`}
+        : `<button class="btn" id="print-kaarten" title="Wandkaart of prijskaartje voor dit artikel printen"><i data-lucide="printer"></i> Kaarten printen</button><button class="btn" id="kopie">Kopiëren</button><button class="btn danger" id="del" title="Het tapijt definitief wissen, met inkoopregel en voorraadhistorie">Wissen</button>`}
     </div>
     ${isNew ? '<div class="help">Het artikelnummer wordt automatisch toegekend bij opslaan (nieuwe reeks vanaf 9000; artikelen uit IOne houden hun eigen nummer).</div>' : ''}
     <form id="f">
@@ -631,10 +631,39 @@ export async function renderDetail(c, [idStr], query = {}, opts = {}) {
     check(await sb.from('artikelen').update({ foto_pad: path }).eq('id', a.id));
     toast('Foto opgeslagen', 'ok'); herlaad();
   });
+  // Definitief wissen: alsof het tapijt nooit heeft bestaan (artikel, inkoopregel, voorraadmutaties, lege inkooporder)
   if ($('#del', c)) $('#del', c).onclick = async () => {
-    if (!await confirmBox(`Artikel ${a.artikelnummer} verwijderen? Dit kan alleen als het nog niet in orders gebruikt is. Anders: zet het op inactief.`, 'Verwijderen')) return;
-    const { error } = await sb.from('artikelen').delete().eq('id', a.id);
-    if (error) return toast('Kan niet verwijderen (al gebruikt). Zet het artikel op inactief.', 'error');
+    const vb = check(await sb.rpc('wis_artikel_voorbeeld', { p_artikel: a.id }));
+    const nr = String(a.artikelnummer);
+    if (vb.verkooporders.length) {
+      const inactief = await modal({ title: `Artikel ${nr} kan niet gewist worden`, submitLabel: 'Op inactief zetten',
+        body: `<p>Dit tapijt staat op verkooporder ${vb.verkooporders.map((n) => `<b>${esc(String(n))}</b>`).join(', ')}, dus het is verkocht. Een verkocht tapijt blijft in de administratie staan.</p>
+          <p class="small muted">Wil je het niet meer zien? Zet het op inactief; dan verdwijnt het uit de lijsten.</p>`, onSubmit: () => true });
+      if (inactief) { check(await sb.from('artikelen').update({ actief: false }).eq('id', a.id)); toast('Op inactief gezet', 'ok'); location.hash = '#/artikelen'; }
+      return;
+    }
+    const punten = [
+      `Het artikel <b>${esc(nr)} ${esc(a.naam || '')}</b> met foto en alle gegevens`,
+      vb.mutaties ? `${vb.mutaties} voorraadregel${vb.mutaties === 1 ? '' : 's'}: het tapijt telt niet meer mee in de voorraad en de voorraadwaarde, ook niet in het verleden` : '',
+      ...vb.inkooporders.map((p) => (p.andere_regels
+        ? `Inkooporder <b>${p.nummer}</b>: alleen de regel van dit tapijt verdwijnt; de order heeft nog ${p.andere_regels} ander${p.andere_regels === 1 ? '' : 'e'} tapijt${p.andere_regels === 1 ? '' : 'en'}`
+        : `Inkooporder <b>${p.nummer}</b> wordt helemaal verwijderd (dit was het enige tapijt erop)${p.betalingen + p.kosten ? `. ${p.betalingen + p.kosten} betaling${p.betalingen + p.kosten === 1 ? '' : 'en'} van die order ${p.betalingen + p.kosten === 1 ? 'blijft' : 'blijven'} als losse post "Inkoop tapijten" in het kasboek staan, zodat het kasboek met de bank blijft kloppen` : ''}`)),
+      vb.uitleningen ? `${vb.uitleningen} uitlening${vb.uitleningen === 1 ? '' : 'en'} (uitgeleend / op zicht)` : '',
+    ].filter(Boolean);
+    const ok = await modal({ title: `Artikel ${nr} definitief wissen`, submitLabel: 'Definitief wissen', danger: true,
+      body: `<p>Het wordt alsof dit tapijt nooit heeft bestaan. Dit verdwijnt:</p>
+        <ul class="wis-lijst">${punten.map((t) => `<li>${t}</li>`).join('')}</ul>
+        <div class="warnbox" style="margin-top:12px">Dit kan niet ongedaan worden gemaakt.</div>
+        <label class="field" style="margin-top:12px"><span>Typ het artikelnummer <b>${esc(nr)}</b> om te bevestigen</span><input name="bevestig" autocomplete="off"></label>`,
+      onSubmit: (v) => { if (String(v.bevestig || '').trim() !== nr) { toast(`Typ ${nr} om te bevestigen`, 'error'); return false; } return true; } });
+    if (!ok) return;
+    const res = check(await sb.rpc('wis_artikel', { p_artikel: a.id }));
+    // eigen foto opruimen als geen ander artikel hem gebruikt
+    if (res.foto_pad) {
+      const { count } = await sb.from('artikelen').select('id', { count: 'exact', head: true }).eq('foto_pad', res.foto_pad);
+      if (!count) await sb.storage.from('media').remove([res.foto_pad]);
+    }
+    toast(`Artikel ${nr} is gewist${res.inkooporders_weg ? `, met ${res.inkooporders_weg === 1 ? 'de inkooporder' : `${res.inkooporders_weg} inkooporders`}` : ''}`, 'ok');
     location.hash = '#/artikelen';
   };
   if ($('#print-kaarten', c)) $('#print-kaarten', c).onclick = () => kaartenModal(a);
@@ -756,7 +785,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261216113654');
+      const { artikelPicker } = await import('../ui.js?v=20261216132942');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

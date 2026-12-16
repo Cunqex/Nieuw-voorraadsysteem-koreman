@@ -1,10 +1,10 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261216113654';
-import { aanbiederVan, isCreditcard, laadKoppelGegevens, voorstelUitbetaling, voorstelCreditcard, uitTekst, ccTekst, koppelUitbetaling, koppelCreditcard, kiesUitbetaling, kiesCreditcard, ontkoppel } from '../uitbetalingen.js?v=20261216113654';
-import { iso } from './rapportage.js?v=20261216113654';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261216132942';
+import { aanbiederVan, isCreditcard, laadKoppelGegevens, voorstelUitbetaling, voorstelCreditcard, uitTekst, ccTekst, koppelUitbetaling, koppelCreditcard, kiesUitbetaling, kiesCreditcard, ontkoppel } from '../uitbetalingen.js?v=20261216132942';
+import { iso } from './rapportage.js?v=20261216132942';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
-  'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Transactiekosten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
+  'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Transactiekosten', 'Inkoop tapijten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
 const BETAAL = { bank: 'Bank', pin: 'Pin', creditcard: 'Creditcard', contant: 'Contant', online: 'Online (webshop)' };
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
@@ -418,4 +418,4 @@ export async function renderBank(c) {
 // ====================== Totaaloverzicht ======================
 
 // Het totaaloverzicht staat in totaaloverzicht.js
-export { render as renderTotaal } from './totaaloverzicht.js?v=20261216113654';
+export { render as renderTotaal } from './totaaloverzicht.js?v=20261216132942';

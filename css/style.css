@@ -1498,3 +1498,6 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .uit-bedrag { white-space: nowrap; }
 .uit-som { margin-top: 14px; padding: 12px 14px; background: #F3F4F8; border-radius: 10px; font-size: 14px; }
 .uit-som .neg { color: #B91C1C; font-weight: 600; } .uit-som .pos { color: #15803D; font-weight: 600; }
+
+/* ---- Artikel definitief wissen ---- */
+.wis-lijst { margin: 8px 0 0 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }

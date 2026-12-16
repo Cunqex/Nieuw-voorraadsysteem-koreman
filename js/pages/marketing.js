@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155729';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216160048';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -800,7 +800,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155729');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216160048');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1078,6 +1078,9 @@ const altWoorden = (z) => {
   return uit;
 };
 const uitsWoorden = (u) => String(u.woord || '').split(',').map((w) => w.replace(/\s*\(.*$/, '').trim()).filter((w) => w.length >= 2);
+// Moet de pagina waar het zoekwoord naartoe linkt anders? (staat in het oordeel of de aanbeveling)
+const paginaAanpassen = (z) => /^\/[a-z0-9/_-]+$/.test(z.pagina || '') && /enabled/i.test(z.status || '')
+  && /eind-?url|url aanpassen|homepage|oude? adres|linkt naar|gaat naar|pagina-ervaring|landingspagina|juiste pagina/i.test(`${z.onderbouwing || ''} ${z.alternatief || ''}`);
 const staatAan = (z) => /enabled/i.test(z.status || '');
 function doorStand(a) {
   if (!a) return '';
@@ -1238,6 +1241,9 @@ export async function renderOordeel(c) {
     if (actie === 'zw_pauzeer' && z) uit = await doorvoerModal({ titel: `Zoekwoord pauzeren: ${z.zoekwoord}`,
       gebeurt: `Het zoekwoord <b>${esc(z.zoekwoord)}</b> wordt gepauzeerd in campagne ${esc(z.campagne || '')}. Het wordt niet verwijderd; weer aanzetten kan altijd.`,
       waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')} <span class="muted">(${money(z.kosten_90d)} in 90 dagen, ${num(z.klikken_90d)} klikken)</span>` });
+    else if (actie === 'zw_pagina' && z) uit = await doorvoerModal({ titel: `Pagina aanpassen voor: ${z.zoekwoord}`,
+      gebeurt: `Wie op <b>${esc(z.zoekwoord)}</b> zoekt en op de advertentie klikt, komt voortaan op <b>koremanmaastricht.nl${esc(z.pagina)}</b>. Alleen de link van dit zoekwoord verandert; de advertentietekst en de andere zoekwoorden blijven zoals ze zijn. Bestaat de pagina niet, dan voert Claude het niet uit en meldt hij dat.`,
+      waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')}<div style="margin-top:6px"><b>Aanbeveling:</b> ${esc(z.alternatief || '')}</div>` });
     else if (actie === 'zw_toevoegen' && z) uit = await doorvoerModal({ titel: `Beter zoekwoord toevoegen voor: ${z.zoekwoord}`,
       gebeurt: `De aangevinkte zoekwoorden worden als <b>exact zoekwoord</b> toegevoegd in de advertentiegroep van "${esc(z.zoekwoord)}" (${esc(z.campagne || '')}). Ze gaan meteen aan; het dagbudget van de campagne blijft gelijk.`,
       extra: `<div style="margin-top:12px"><span class="mk-lbl">Nieuwe zoekwoorden</span>${vink(altWoorden(z))}</div>
@@ -1286,7 +1292,7 @@ export async function renderOordeel(c) {
           <div class="mk-zw-cijfers"><span><b>${money(z.kosten_90d)}</b> kosten</span><span><b>${num(z.klikken_90d)}</b> klikken</span><span>QS <b>${esc(z.qs || '–')}</b></span></div></td>
         <td>${oordeelBadge(z.oordeel)}<div class="mk-zw-tekst">${metSchat(z.onderbouwing)}</div></td>
         <td><div>${metSchat(z.alternatief)}</div>${z.pagina ? `<div class="muted small mk-zw-pag">Pagina: <span class="mk-pagina">${esc(z.pagina)}</span></div>` : ''}</td>
-        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${altWoorden(z).length ? doorKnop(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus') : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altWoorden(z).length ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
+        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${paginaAanpassen(z) ? doorKnop(acties, 'zw_pagina', z.id, 'Pagina aanpassen', 'link') : ''}${altWoorden(z).length ? doorKnop(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus') : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altWoorden(z).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
       </tbody></table></div></div>` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
     window.lucide?.createIcons();
   };

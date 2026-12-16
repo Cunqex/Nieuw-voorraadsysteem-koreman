@@ -3,9 +3,10 @@
 //   met omschrijving, maat, prijs, artikelnummer en een Code 128-streepjescode.
 // - Wandkaart: de kaart die aan de muur bij het tapijt hangt (standaard A5 liggend),
 //   met collectielogo, titel, afmeting, poolmateriaal, knoopdichtheid, herkomst, prijs en het K-logo.
-import { esc, $, modal, toast } from './ui.js?v=20261215161352';
-import { WEG, leegWaarde, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, materiaalKeuze, activeerKeuzes, KNOOP_NL, MATERIALEN_NL } from './keuzes.js?v=20261215161352';
-import { staalPaneHtml, staalPaneInit, SK_CSS, inkoopInfo, inkoopcode } from './staalkaart.js?v=20261215161352';
+import { esc, $, modal, toast } from './ui.js?v=20261216112602';
+import { WEG, leegWaarde, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, materiaalKeuze, activeerKeuzes, KNOOP_NL, MATERIALEN_NL } from './keuzes.js?v=20261216112602';
+import { staalPaneHtml, staalPaneInit, SK_CSS, inkoopInfo, inkoopcode } from './staalkaart.js?v=20261216112602';
+import { tekstPaneHtml, tekstPaneInit, ST_CSS } from './staalkaart-tekst.js?v=20261216112602';
 
 // ---------- Collecties zoals op koremanmaastricht.nl ----------
 export const COLLECTIES = {
@@ -161,13 +162,13 @@ export async function kaartenModal(a) {
   const optCol = Object.entries(COLLECTIES).map(([g, subs]) => `<optgroup label="${esc(g)}">${subs.map((s) => `<option ${wk.collectie === s ? 'selected' : ''}>${esc(s)}</option>`).join('')}</optgroup>`).join('');
   const veld = (id, label, v, extra = '') => `<label>${label}<input id="${id}" value="${esc(v)}" ${extra}></label>`;
   const body = `
-    <style>${PK_CSS}${WK_CSS}${SK_CSS}
+    <style>${PK_CSS}${WK_CSS}${SK_CSS}${ST_CSS}
       .kt-tabs{display:flex;gap:6px;margin-bottom:14px}.kt-pane{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:18px;align-items:start}
       .kt-pane[hidden]{display:none}.kt-prev{background:var(--canvas);border:1px solid var(--line);border-radius:12px;padding:12px;overflow:hidden}
       .kt-prev .schaal{transform-origin:top left}.kt-form label{display:block;margin-bottom:8px;font-size:13px;color:var(--navy-500)}
       .kt-form input,.kt-form select{display:block;width:100%;margin-top:3px}.kt-row{display:flex;gap:8px;align-items:end}
       @media (max-width:760px){.kt-pane{grid-template-columns:1fr}}</style>
-    <div class="kt-tabs"><button type="button" class="btn primary" data-tab="wk">Wandkaart</button><button type="button" class="btn" data-tab="pk">Prijskaartje</button><button type="button" class="btn" data-tab="sk">Staalkaart (B2B)</button></div>
+    <div class="kt-tabs"><button type="button" class="btn primary" data-tab="wk">Wandkaart</button><button type="button" class="btn" data-tab="pk">Prijskaartje</button><button type="button" class="btn" data-tab="sk">Staalkaart met foto (B2B)</button><button type="button" class="btn" data-tab="st">Staalkaart zonder foto</button></div>
     <div class="kt-pane" data-pane="wk">
       <div class="kt-prev"><div class="schaal" id="wk-prev"></div></div>
       <div class="kt-form">
@@ -193,7 +194,7 @@ export async function kaartenModal(a) {
         <p class="small muted" style="margin-top:8px">Formaat 85,7 × 54 mm, opmaak "Meubelen" uit IOne. Kies de labelprinter en schaal 100%.</p>
       </div>
     </div>
-    ${staalPaneHtml()}`;
+    ${staalPaneHtml()}${tekstPaneHtml()}`;
 
   await modal({
     title: `Kaarten printen – ${a.artikelnummer} ${a.naam || ''}`,
@@ -249,7 +250,7 @@ export async function kaartenModal(a) {
       form.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => {
         form.querySelectorAll('[data-tab]').forEach((x) => x.classList.toggle('primary', x === b));
         form.querySelectorAll('[data-pane]').forEach((p) => { p.hidden = p.dataset.pane !== b.dataset.tab; });
-        if (b.dataset.tab === 'pk') toonPk(); else if (b.dataset.tab === 'sk') toonSk(); else toonWk();
+        if (b.dataset.tab === 'pk') toonPk(); else if (b.dataset.tab === 'sk') toonSk(); else if (b.dataset.tab === 'st') toonSt(); else toonWk();
       }));
       $('#wk-print', form).onclick = () => {
         const k = leesWk();
@@ -264,6 +265,7 @@ export async function kaartenModal(a) {
         printHtml(Array(k.n).fill(`<div class="vel">${prijskaartje(k)}</div>`).join(''), PK_CSS, '243pt 153pt');
       };
       const toonSk = staalPaneInit(form, a, new URL('img/logo-koreman-transparant.png', document.baseURI).href, onthoud, printHtml);
+      const toonSt = tekstPaneInit(form, a, new URL('img/logo-koreman-transparant.png', document.baseURI).href, printHtml);
       window.lucide?.createIcons();
       if (a.soort === 'staal') form.querySelector('[data-tab=sk]').click(); else requestAnimationFrame(toonWk);
     },
@@ -275,7 +277,7 @@ export async function kaartenModal(a) {
 // en in één keer printen (zelfde lijst als "Bewaar voor het vel" in het artikel).
 // =====================================================================
 export async function wandVelModal(ids = []) {
-  const { sb, check, artikelPicker } = await import('./ui.js?v=20261215161352');
+  const { sb, check, artikelPicker } = await import('./ui.js?v=20261216112602');
   const SEL = '*, designs(naam), leveranciers(land)';
   await modal({
     title: 'Wandkaarten printen',

@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261215161352';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261215161352';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261216112602';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261216112602';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -82,7 +82,7 @@ async function raadProduct(a) {
 // ---------- Vertalingen naar het Engels (zoals op de stalenkaarten) ----------
 const VERTAAL = [
   [/hand?ge?knoopt/i, 'Handknotted'], [/handgeweven/i, 'Handwoven'], [/handgetuft|handtufted/i, 'Handtufted'],
-  [/nieuw[- ]zeelandse wol/i, 'New Zealand Wool'], [/hoogland ?wol/i, 'Highland Wool'], [/natuurzijde|echte zijde/i, 'Natural Silk'],
+  [/himalaya[- ]?wol/i, 'Himalayan Wool'], [/nieuw[- ]zeelandse wol/i, 'New Zealand Wool'], [/hoogland ?wol/i, 'Highland Wool'], [/natuurzijde|echte zijde/i, 'Natural Silk'],
   [/bamboe ?zijde/i, 'Bamboo Silk'], [/sari ?zijde/i, 'Sari Silk'], [/ghazni wol/i, 'Ghazni Wool'], [/tibetaanse wol/i, 'Tibetan Wool'], [/scheerwol/i, 'Virgin Wool'],
   [/\bzijde\b/i, 'Silk'], [/\bwol\b/i, 'Wool'], [/linnen/i, 'Linen'], [/katoen/i, 'Cotton'], [/brandnetel/i, 'Nettle'], [/hennep/i, 'Hemp'],
   [/kasjmier/i, 'Cashmere'], [/\bleer\b/i, 'Leather'], [/acryl\b/i, 'Acrylic'], [/micro polyester/i, 'Micro Polyester'], [/platgeweven/i, 'Flatweave'],
@@ -153,7 +153,7 @@ export function staalkaart(k, logoUrl, qr) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261215161352');
+  const { mediaUrl } = await import('./ui.js?v=20261216112602');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -333,18 +333,26 @@ async function kaartVoorArtikel(a) {
   return k;
 }
 
+// Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261215161352');
-  const { printHtml } = await import('./kaarten.js?v=20261215161352');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261216112602');
+  return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
+}
+async function fotoVelModal(ids = []) {
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261216112602');
+  const nieuw = new Set(); let gestopt = false;
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261216112602');
+  const { printHtml } = await import('./kaarten.js?v=20261216112602');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({
-    title: 'Staalkaarten printen (4 per A4-vel)',
+    title: 'Staalkaarten printen',
     wide: true,
     body: `<style>${SK_CSS}.sv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin-top:12px}
         .sv-item{border:1px solid var(--line);border-radius:10px;padding:6px;background:var(--canvas);position:relative}
         .sv-item .schaal{transform-origin:top left}.sv-item .wrap{overflow:hidden;background:#fff}
         .sv-item .onder{display:flex;gap:6px;align-items:center;font-size:12px;margin-top:4px}</style>
+      ${soortKnoppen('foto')}
       <div class="kt-row" style="display:flex;gap:8px;align-items:end">
         <label class="field" style="flex:1;margin:0">Staal toevoegen (zoek op artikelnummer of naam)<input id="sv-zoek" placeholder="Typ om te zoeken…" autocomplete="off"></label>
         <label class="field" style="width:110px;margin:0">Breedte (mm)<input id="sv-w" type="number" min="50" max="210" step="0.5"></label>
@@ -368,7 +376,7 @@ export async function stalenVelModal(ids = []) {
       const toon = () => {
         const l = velLeesG(); const n = perVel(); const tot = l.reduce((s2, k) => s2 + (Number(k.n) || 1), 0);
         $('#sv-info', form).innerHTML = l.length
-          ? `${l.length} ${l.length === 1 ? 'staal' : 'stalen'}, samen ${tot} kaart${tot === 1 ? '' : 'en'} · ${n} per A4 · ${Math.ceil(tot / n)} vel${Math.ceil(tot / n) === 1 ? '' : 'len'}. Kaarten zonder QR-code zijn (nog) niet gekoppeld aan de website – open dan het artikel en kies het product bij "Staalkaart (B2B)".`
+          ? `${l.length} ${l.length === 1 ? 'staal' : 'stalen'}, samen ${tot} kaart${tot === 1 ? '' : 'en'} · ${n} per A4 · ${Math.ceil(tot / n)} vel${Math.ceil(tot / n) === 1 ? '' : 'len'}. Kaarten zonder QR-code zijn (nog) niet gekoppeld aan de website – open dan het artikel en kies het product bij "Staalkaart met foto (B2B)".`
           : 'Nog geen stalen gekozen. Zoek hierboven een staal en klik erop.';
         $('#sv-print', form).innerHTML = `<i data-lucide="printer"></i> Print (${tot} kaart${tot === 1 ? '' : 'en'})`;
         $('#sv-grid', form).innerHTML = l.map((k, i) => `<div class="sv-item"><div class="wrap"><div class="schaal">${staalkaart(metFoto(k), logoUrl, qr).replace('class="sk"', 'class="sk" style="--w:105mm;--h:148.5mm"')}</div></div>
@@ -398,6 +406,11 @@ export async function stalenVelModal(ids = []) {
       form.addEventListener('click', (e) => {
         const weg = e.target.closest('[data-weg]'); if (weg) { const l = velLeesG(); l.splice(Number(weg.dataset.weg), 1); velZetG(l); toon(); }
         if (e.target.closest('#sv-leeg')) { velZetG([]); toon(); }
+        if (e.target.closest('[data-soortkaart=tekst]')) {
+          // andere soort: de zojuist aangevinkte stalen verhuizen mee en blijven hier niet achter
+          gestopt = true; velZetG(velLeesG().filter((k) => !nieuw.has(k.nr)));
+          onthoudSoort('tekst'); $('.actions [data-cancel]', form).click(); tekstVelModal(ids, fotoVelModal);
+        }
       });
       $('#sv-print', form).onclick = async () => {
         const l = velLeesG().flatMap((k) => Array(Math.max(1, Number(k.n) || 1)).fill(k)); if (!l.length) { toast('Kies eerst stalen', 'error'); return; }
@@ -416,9 +429,10 @@ export async function stalenVelModal(ids = []) {
         const arts = check(await sb.from('artikelen').select('*, designs(naam, website_handle, hoofdfoto_pad)').in('id', ids));
         let i = 0;
         for (const a of arts) {
+          if (gestopt) return;
           i++; if (al.has(String(a.artikelnummer))) continue;
           $('#sv-info', form).textContent = `Gegevens ophalen ${i} van ${arts.length}: ${a.artikelnummer} ${a.naam}…`;
-          const k = await kaartVoorArtikel(a); k.n = 1; const l = velLeesG(); l.push(k); velZetG(l); al.add(k.nr);
+          const k = await kaartVoorArtikel(a); if (gestopt) return; k.n = 1; const l = velLeesG(); l.push(k); velZetG(l); al.add(k.nr); nieuw.add(k.nr);
         }
         await zorgFotos(); toon();
       })();

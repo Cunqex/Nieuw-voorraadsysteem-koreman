@@ -2,9 +2,9 @@ import {
   alles,
   sb, check, esc, money, num, datum, maat, m2, $, $$, on, toast, modal, confirmBox, formFields, readForm,
   SOORT_ARTIKEL, loadImages, uploadFile, withTotals, setTitle, badge, PO_STATUS, SO_STATUS, vandaag, refresh, klantOpt, levOpt, designOpt, comboHtml,
- bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261215161352';
-import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261215161352';
-import { kaartenModal } from '../kaarten.js?v=20261215161352';
+ bewaakFormulier, kleurNaam, kleurenTekst, artFoto, zetBewaker, huidigeBewaker, onopgeslagen } from '../ui.js?v=20261216112602';
+import { materiaalKeuze, psychPrijs, MATERIALEN_NL, activeerKeuzes } from '../keuzes.js?v=20261216112602';
+import { kaartenModal } from '../kaarten.js?v=20261216112602';
 
 const VORMEN = ['', 'Recht', 'Recht met afgeronde hoeken', 'Rond', 'Ovaal', 'Organisch', 'Anders'];
 
@@ -82,7 +82,7 @@ export async function renderList(c, _p, query) {
   const levs = check(await sb.from('leveranciers').select('id, naam, nummer, land, valuta').order('naam'));
   c.innerHTML = `
     <div class="page-head"><h1>Artikelen</h1><span class="spacer"></span>
-      <button class="btn" id="stalenvel" title="Meerdere staalkaarten kiezen en op A4 printen (4 per vel)"><i data-lucide="printer"></i> Staalkaarten printen</button>
+      <button class="btn" id="stalenvel" title="Meerdere staalkaarten kiezen en op A4 printen: met foto (4 per vel) of zonder foto (6 per vel)"><i data-lucide="printer"></i> Staalkaarten printen</button>
       <button class="btn" id="wandvel" title="Meerdere wandkaarten kiezen en printen (2 per A4)"><i data-lucide="printer"></i> Wandkaarten printen</button>
       <button class="btn" id="voorraadlijst" title="Download een overzicht van alles wat op voorraad ligt"><i data-lucide="download"></i> Voorraadlijst</button>
       <div class="segmented" id="view">
@@ -172,7 +172,7 @@ export async function renderList(c, _p, query) {
   };
 
   $('#sel-stalen', c).onclick = async () => {
-    const { stalenVelModal } = await import('../staalkaart.js?v=20261215161352');
+    const { stalenVelModal } = await import('../staalkaart.js?v=20261216112602');
     await stalenVelModal([...gekozen.keys()]);
   };
 
@@ -271,9 +271,9 @@ export async function renderList(c, _p, query) {
     zetView(); load();
   });
   on(c, 'click', 'tr[data-id]', (_e, tr) => { location.hash = '#/artikel/' + tr.dataset.id; });
-  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261215161352'); wandVelModal(); };
-  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261215161352'); await wandVelModal([...gekozen.keys()]); };
-  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261215161352'); stalenVelModal(); };
+  $('#wandvel', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216112602'); wandVelModal(); };
+  $('#sel-wand', c).onclick = async () => { const { wandVelModal } = await import('../kaarten.js?v=20261216112602'); await wandVelModal([...gekozen.keys()]); };
+  $('#stalenvel', c).onclick = async () => { const { stalenVelModal } = await import('../staalkaart.js?v=20261216112602'); stalenVelModal(); };
   // ---- voorraadlijst als bestand (opent in Excel) ----
   $('#voorraadlijst', c).onclick = async (e) => {
     const knop = e.currentTarget; knop.disabled = true;
@@ -756,7 +756,7 @@ export async function uitleenModal(artikel) {
     ]),
     onOpen: async (form) => {
       if (artikel) return;
-      const { artikelPicker } = await import('../ui.js?v=20261215161352');
+      const { artikelPicker } = await import('../ui.js?v=20261216112602');
       artikelPicker($('#art-zoek', form), (r) => {
         form.artikel_id.value = r.id;
         $('#art-gekozen', form).innerHTML = `Gekozen: <b>${r.artikelnummer} ${esc(r.naam)}</b>`;

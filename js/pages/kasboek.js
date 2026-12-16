@@ -1,10 +1,10 @@
 // Kasboek: elke betaling die in het systeem genoteerd is, op de dag van de betaling.
 // Ontvangen = betalingen van klanten op verkooporders. Betaald = betalingen aan leveranciers op inkooporders
 // (het werkelijk afgeschreven bedrag in euro) plus vracht, invoerrechten en andere bijkomende kosten.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261215161352';
-import { iso } from './rapportage.js?v=20261215161352';
-import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261215161352';
-import { tabs } from './boekhouding.js?v=20261215161352';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, betaalwijzeKort } from '../ui.js?v=20261216112602';
+import { iso } from './rapportage.js?v=20261216112602';
+import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261216112602';
+import { tabs } from './boekhouding.js?v=20261216112602';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const KOSTEN = { vracht: 'Vracht', invoerrechten: 'Invoerrechten', inklaring: 'Inklaring', verzekering: 'Verzekering', overig: 'Overige kosten' };

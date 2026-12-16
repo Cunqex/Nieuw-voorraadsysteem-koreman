@@ -1,6 +1,6 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages, artFoto } from '../ui.js?v=20261216112602';
+  SOORT_KLANT, BTW, badge, PO_STATUS, SO_STATUS, setTitle, withTotals, alles, vandaag, refresh, loadImages, artFoto } from '../ui.js?v=20261216113054';
 
 const KLANT_FIELDS = [
   { name: 'aanhef', label: 'Aanhef', placeholder: 'bv. Familie, De heer, Mevrouw' },
@@ -21,6 +21,7 @@ const KLANT_FIELDS = [
 ];
 const LEV_FIELDS = [
   { name: 'naam', label: 'Naam *', required: true },
+  { name: 'kaartnummer', label: 'Nummer op de staalkaart', placeholder: 'bv. 1 (komt vóór de inkoopcode: 1-60404)' },
   { name: 'valuta', label: 'Valuta (inkoop)', type: 'select', options: { EUR: 'Euro (€)', USD: 'Dollar ($)' } },
   { name: 'contactpersoon', label: 'Contactpersoon' },
   { name: 'email', label: 'E-mail', type: 'email' },

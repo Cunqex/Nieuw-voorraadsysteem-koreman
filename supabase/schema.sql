@@ -1934,3 +1934,6 @@ begin
 end $$;
 drop trigger if exists verkoop_betalingen_website on public.verkoop_betalingen;
 create trigger verkoop_betalingen_website before insert on public.verkoop_betalingen for each row execute function public.zet_betaalwijze_website();
+
+-- Nummer van de leverancier op de staalkaart zonder foto (1-60404); leeg = gewone leveranciersnummer
+alter table public.leveranciers add column if not exists kaartnummer text;

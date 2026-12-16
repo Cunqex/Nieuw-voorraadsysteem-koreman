@@ -1,14 +1,12 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
-// toeslag maatwerk, materiaal, kwaliteit en rechtsonder de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216112602';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216112602';
-import { naarEngels, inkoopInfo, inkoopcode } from './staalkaart.js?v=20261216112602';
+// maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261216113054';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261216113054';
+import { naarEngels, inkoopInfo, inkoopcode } from './staalkaart.js?v=20261216113054';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
-const TOESLAG = '+ 25%';
-const VOORVOEGSEL = '1-'; // staat op de bestaande kaartjes vóór de inkoopcode
 
 export const ST_CSS = `
 .st{position:relative;box-sizing:border-box;width:${W}mm;height:${H}mm;background:#fff;color:#1d1d1b;border:.25mm solid #222;padding:3mm 5mm;overflow:hidden;font-family:Cambria,Caladea,Georgia,serif;font-size:11pt;line-height:1.28;text-align:left}
@@ -28,7 +26,7 @@ export function tekstkaart(k, logoUrl) {
   const rij = (l, v) => (heeft(v) ? `<div class="r"><span>${l}</span><span>:</span><span>${esc(v)}</span></div>` : '');
   return `<div class="st"><img class="logo" src="${logoUrl}" alt="Koreman Exclusive Carpets">
     ${rij('Collection', k.collectie)}${rij('Color', k.kleur)}${rij('Design', k.design)}<div class="wit"></div>
-    ${rij('Price /M2', heeft(k.prijs) ? `${k.prijs} p.m2 (standard sizes)` : '')}${heeft(k.prijs) && heeft(k.maatwerk) ? `<div>Custom sizes ${esc(k.maatwerk)}</div>` : ''}${rij('Specification', k.materiaal)}${rij('Quality', k.kwaliteit)}
+    ${rij('Price /M2', heeft(k.prijs) ? `${k.prijs} p.m2 (standard sizes)` : '')}${rij('Custom sizes', heeft(k.maatwerk) ? `${k.maatwerk} p.m2` : '')}${rij('Specification', k.materiaal)}${rij('Quality', k.kwaliteit)}
     <div class="voet">${heeft(k.collectie) ? `<b>${esc(k.collectie)}</b>` : ''}<span class="site">www.KoremanMaastricht.nl</span></div>
     ${heeft(k.code) ? `<div class="code">${esc(k.code)}</div>` : ''}</div>`;
 }
@@ -39,25 +37,30 @@ const hoofdletter = (t) => (t ? t[0].toUpperCase() + t.slice(1) : '');
 // "Handtufted Plain (kopie)" -> "Plain": de techniek staat al bij Quality
 const designNaam = (naam) => String(naam || '').replace(/\s*\(kopie\)/gi, '').replace(/^(hand ?tufted|handgetuft|handwoven|handgeweven|handloom|hand ?knotted|handgeknoopt)\s+(?=\S)/i, '').trim();
 
-// Collectie, design en toeslag staan niet op het artikel; wat je zelf invult wordt per artikel onthouden in deze browser
-const EIGEN = ['collectie', 'design', 'maatwerk'];
-const eigenLees = (nr) => { try { return JSON.parse(localStorage.getItem(`kaart-st-${nr}`) || '{}'); } catch { return {}; } };
+// Collectie en design staan niet op het artikel; wat je zelf invult wordt per artikel onthouden in deze browser
+const EIGEN = ['collectie', 'design'];
+const ARTIKEL = '*, leveranciers(nummer, kaartnummer)';
+const eigenLees = (nr) => { try { const e = JSON.parse(localStorage.getItem(`kaart-st-${nr}`) || '{}'); return Object.fromEntries(EIGEN.filter((v) => e[v]).map((v) => [v, e[v]])); } catch { return {}; } };
 const eigenZet = (nr, veld, waarde) => { if (!nr || !EIGEN.includes(veld)) return; try { const e = eigenLees(nr); if (waarde) e[veld] = waarde; else delete e[veld]; localStorage.setItem(`kaart-st-${nr}`, JSON.stringify(e)); } catch { /* geen opslag */ } };
 
 async function tekstVoorArtikel(a) {
   const kwaliteit = hoofdletter(naarEngels(a.techniek));
   const nr = String(a.artikelnummer ?? '');
   const ink = inkoopcode((await inkoopInfo(a)).m2);
+  // Nummer van de leverancier: het kaartnummer bij de leverancier, anders het gewone leveranciersnummer
+  let lev = a.leveranciers;
+  if (a.leverancier_id && lev?.kaartnummer === undefined) lev = check(await sb.from('leveranciers').select('nummer, kaartnummer').eq('id', a.leverancier_id).single());
+  const levNr = lev ? (lev.kaartnummer || lev.nummer) : '';
   return {
     nr, kwaliteit, collectie: kwaliteit ? `Koreman ${kwaliteit} collection` : 'Koreman collection',
-    kleur: a.kleurcode || kleurenTekst(a.kleuren), design: designNaam(a.naam), prijs: prijsTekst(a.verkoopprijs_m2), maatwerk: TOESLAG,
-    materiaal: naarEngels(a.materiaal), code: ink ? VOORVOEGSEL + ink : '', n: 1, ...eigenLees(nr),
+    kleur: a.kleurcode || kleurenTekst(a.kleuren), design: designNaam(a.naam), prijs: prijsTekst(a.verkoopprijs_m2), maatwerk: prijsTekst(a.custom_prijs_m2),
+    materiaal: naarEngels(a.materiaal), code: ink ? [levNr, ink].filter(Boolean).join('-') : '', n: 1, ...eigenLees(nr),
   };
 }
 
 // ---------- Het vel (bewaard in deze browser tot je het leegmaakt) ----------
-const velLees = () => { try { return JSON.parse(localStorage.getItem('kaart-st-vel') || '[]'); } catch { return []; } };
-const velZet = (l) => { try { localStorage.setItem('kaart-st-vel', JSON.stringify(l)); } catch { /* geen opslag */ } };
+const velLees = () => { try { return JSON.parse(localStorage.getItem('kaart-st-vel2') || '[]'); } catch { return []; } };
+const velZet = (l) => { try { localStorage.setItem('kaart-st-vel2', JSON.stringify(l)); } catch { /* geen opslag */ } };
 const velTotaal = (l) => l.reduce((s, k) => s + (Number(k.n) || 1), 0);
 function printVel(lijst, logoUrl, printHtml) {
   const l = lijst.flatMap((k) => Array(Math.max(1, Number(k.n) || 1)).fill(k));
@@ -72,8 +75,8 @@ export function tekstPaneHtml() {
       <div class="kt-prev"><div class="schaal" id="st-prev"></div></div>
       <div class="kt-form">
         ${veld('st-collectie', 'Collection')}${veld('st-kleur', 'Color', 'placeholder="bv. EN-02"')}${veld('st-design', 'Design', 'placeholder="bv. 35-Premium/ Plain"')}
-        ${veld('st-prijs', 'Price /M2', 'placeholder="bv. € 249,-"')}<label>Custom sizes<select id="st-maatwerk" data-keuze></select></label>
-        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${veld('st-code', 'Code rechtsonder (1- en de inkoopcode)')}
+        ${veld('st-prijs', 'Price /M2', 'placeholder="bv. € 249,-"')}${veld('st-maatwerk', 'Custom sizes', 'placeholder="bv. € 299,-"')}
+        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${veld('st-code', 'Code (leverancier - inkoopcode)')}
         <label>Aantal<input id="st-n" type="number" min="1" max="99" value="1"></label>
         <button type="button" class="btn primary" id="st-print" style="width:100%"><i data-lucide="printer"></i> Print alleen deze kaart</button>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
@@ -92,8 +95,6 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
   const nr = String(a.artikelnummer ?? '');
   volgGebruiker(form);
   materiaalKeuze(el('materiaal'), { opties: MATERIALEN_EN, scheiding: ' / ' });
-  const eigenPrijs = prijsTekst(a.custom_prijs_m2);
-  el('maatwerk').outerHTML = keuzeSelect('st-maatwerk', [TOESLAG, ...(eigenPrijs ? [`${eigenPrijs} p.m2`] : [])]);
   naVinkjes(form, VELDEN.map((v) => `st-${v}`), `st-${nr || a.id}`);
   const lees = () => ({ nr, ...Object.fromEntries(VELDEN.map((v) => [v, kaartWaarde(el(v))])), n: Math.max(1, parseInt(el('n').value, 10) || 1) });
   const toon = () => {
@@ -128,15 +129,15 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
   tekstVoorArtikel(a).then((k) => {
     VELDEN.forEach((v) => { if (!el(v).dataset.gebruiker) zetWaarde(el(v), k[v]); });
     toon();
-  });
+  }).catch((e) => toast(e.message, 'error'));
   toonVel();
   return toon;
 }
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261216112602');
-  const { printHtml } = await import('./kaarten.js?v=20261216112602');
+  const { modal, artikelPicker } = await import('./ui.js?v=20261216113054');
+  const { printHtml } = await import('./kaarten.js?v=20261216113054');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({
@@ -165,7 +166,7 @@ export async function tekstVelModal(ids = [], naarFoto = null) {
       const toon = () => {
         const val = (v) => esc(heeft(v) ? v : '');
         $('#tv-grid', form).innerHTML = velLees().map((k, i) => `<div class="st-item"><div class="wrap"><div class="schaal">${tekstkaart(k, logoUrl)}</div></div>
-          <div class="onder"><b>${esc(k.nr)}</b><span style="flex:1"></span>${k.prijs ? '' : '<span class="badge orange">geen prijs per m²</span>'}${k.code ? '' : '<span class="badge orange">geen inkoopprijs</span>'}</div>
+          <div class="onder" style="flex-wrap:wrap"><b>${esc(k.nr)}</b><span style="flex:1"></span>${k.prijs ? '' : '<span class="badge orange">geen prijs per m²</span>'}${k.maatwerk ? '' : '<span class="badge orange">geen maatwerkprijs</span>'}${k.code ? '' : '<span class="badge orange">geen inkoopprijs</span>'}</div>
           <div class="onder"><span style="width:62px">Collection</span><input data-i="${i}" data-v="collectie" value="${val(k.collectie)}" style="flex:1;min-width:0"></div>
           <div class="onder"><span style="width:62px">Design</span><input data-i="${i}" data-v="design" value="${val(k.design)}" style="flex:1;min-width:0"></div>
           <div class="onder"><span style="width:62px">Aantal</span><input type="number" min="1" max="99" data-i="${i}" data-v="n" value="${Number(k.n) || 1}" style="width:64px"><span style="flex:1"></span><button type="button" class="btn small" data-weg="${i}">Weg</button></div></div>`).join('');
@@ -173,7 +174,7 @@ export async function tekstVelModal(ids = [], naarFoto = null) {
       };
       const voegToe = async (a) => { const k = await tekstVoorArtikel(a); if (gestopt) return; const l = velLees(); l.push(k); velZet(l); return k; };
       artikelPicker($('#tv-zoek', form), async (r) => {
-        await voegToe(check(await sb.from('artikelen').select('*').eq('id', r.id).single())); toon();
+        await voegToe(check(await sb.from('artikelen').select(ARTIKEL).eq('id', r.id).single())); toon();
       });
       form.addEventListener('input', (e) => {
         const { i, v } = e.target.dataset; if (i === undefined || !v) return;
@@ -198,7 +199,7 @@ export async function tekstVelModal(ids = [], naarFoto = null) {
         // aangevinkte stalen uit de lijst die nog niet op het vel staan
         if (!ids.length) return;
         const al = new Set(velLees().map((k) => k.nr));
-        for (const a of check(await sb.from('artikelen').select('*').in('id', ids))) { if (gestopt) return; if (!al.has(String(a.artikelnummer))) nieuw.add((await voegToe(a))?.nr); }
+        for (const a of check(await sb.from('artikelen').select(ARTIKEL).in('id', ids))) { if (gestopt) return; if (!al.has(String(a.artikelnummer))) nieuw.add((await voegToe(a))?.nr); }
         if (!gestopt) toon();
       })().catch((e) => toast(e.message, 'error'));
     },

@@ -54,3 +54,12 @@ begin
   execute nieuw;
 end $$;
 revoke execute on function public.lp_laden(jsonb) from public, anon, authenticated;
+-- Artikelnaam als design: zonder klantnamen (een artikel heet soms naar de klant)
+do $$ declare def text := pg_get_functiondef('public.lp_laden(jsonb)'::regprocedure); nieuw text;
+begin
+  if position('Custom rug' in def) > 0 then return; end if;
+  nieuw := replace(def, $a$coalesce(r.d_naam, r.a_naam)$a$, $b$coalesce(r.d_naam, public.lp_tekst_samen(r.a_naam, null), 'Custom rug')$b$);
+  if nieuw = def then raise exception 'lp_laden: design-regel niet gevonden'; end if;
+  execute nieuw;
+end $$;
+revoke execute on function public.lp_laden(jsonb) from public, anon, authenticated;

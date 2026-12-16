@@ -2,7 +2,7 @@
 import {
   sb, check, esc, money, datum, $, on, toast, modal, confirmBox, formFields, readForm, setTitle, vandaag, alles, refresh,
   loadImages, uploadFile, levOpt, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde,
- bewaakFormulier} from '../ui.js?v=20261216151018';
+ bewaakFormulier} from '../ui.js?v=20261216151507';
 
 export const RN_STATUS = { aangenomen: 'Aangenomen', bij_reiniger: 'Bij reiniger', klaar: 'Klaar om op te halen', opgehaald: 'Opgehaald', geannuleerd: 'Geannuleerd' };
 const KLEUR = { aangenomen: 'blue', bij_reiniger: 'orange', klaar: 'green', opgehaald: '', geannuleerd: 'red' };
@@ -136,7 +136,7 @@ export async function renderDetail(c, [id]) {
     <div class="page-head"><a class="btn small" href="#/reiniging"><i data-lucide="arrow-left"></i> Reiniging</a>
       <h1>Reiniging ${rn.nummer}</h1>${pil(st)}<span class="spacer"></span>
       ${!geannuleerd && st !== 'opgehaald' ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
-      ${!rn.factuurnummer ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}
+      ${geannuleerd || !rn.factuurnummer ? '<button class="btn danger small" id="del" title="Deze reiniging definitief wissen"><i data-lucide="trash-2"></i> Wissen</button>' : ''}
     </div>
 
     <div class="so-kop">
@@ -253,7 +253,22 @@ export async function renderDetail(c, [id]) {
   const ann = $('#annuleer', c);
   if (ann) ann.onclick = async () => { if (await confirmBox(`Reiniging ${rn.nummer} annuleren?`, 'Annuleren')) { check(await sb.from('reinigingen').update({ status: 'geannuleerd' }).eq('id', id)); reload(); } };
   const del = $('#del', c);
-  if (del) del.onclick = async () => { if (await confirmBox(`Reiniging ${rn.nummer} definitief verwijderen?`, 'Verwijderen')) { check(await sb.from('reinigingen').delete().eq('id', id)); location.hash = '#/reiniging'; } };
+  if (del) del.onclick = async () => {
+    if (rn.betaald_op) return toast('Deze reiniging staat op betaald. Zet de betaling eerst op "Toch niet betaald"; daarna kun je hem wissen.', 'error');
+    const nr = String(rn.nummer);
+    const ok = await modal({ title: `Reiniging ${nr} definitief wissen`, submitLabel: 'Definitief wissen', danger: true,
+      body: `<p>Het wordt alsof deze reiniging nooit heeft bestaan. Dit verdwijnt:</p>
+        <ul class="wis-lijst"><li>De reiniging <b>${esc(nr)}</b>${k.naam ? ` van ${esc(k.naam)}` : ''}, met alle tapijten, prijzen en notities</li>
+          <li>De tijdlijn en verstuurde mails van deze reiniging</li>
+          ${rn.factuurnummer ? `<li>Factuur <b>${esc(String(rn.factuurnummer))}</b> van deze reiniging. Let op: dat factuurnummer wordt niet opnieuw gebruikt, dus er komt een gat in de nummering. Is de factuur al naar de klant gestuurd, bewaar dan zelf een kopie.</li>` : ''}</ul>
+        <p class="small muted">De klant zelf blijft gewoon bestaan.</p>
+        <div class="warnbox" style="margin-top:12px">Dit kan niet ongedaan worden gemaakt.</div>
+        <label class="field" style="margin-top:12px"><span>Typ het nummer <b>${esc(nr)}</b> om te bevestigen</span><input name="bevestig" autocomplete="off"></label>`,
+      onSubmit: (v) => { if (String(v.bevestig || '').trim() !== nr) { toast(`Typ ${nr} om te bevestigen`, 'error'); return false; } return true; } });
+    if (!ok) return;
+    check(await sb.from('reinigingen').delete().eq('id', id));
+    toast(`Reiniging ${nr} is gewist`, 'ok'); location.hash = '#/reiniging';
+  };
 
   // ---- tapijten ----
   on(c, 'change', '[data-regel] [data-f]', async (_e, el) => {

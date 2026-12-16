@@ -35,13 +35,24 @@ returns boolean language sql stable set search_path = '' as $$
      and (p_status <> 'ontvangen' or coalesce(p_ontvangen, p_orderdatum) >= current_date - 120)
 $$;
 
--- Twee teksten onder elkaar, dubbele regels één keer
-create or replace function public.lp_tekst_samen(a text, b text) returns text language sql immutable set search_path = '' as $$
-  select nullif(string_agg(l, E'\n' order by n), '') from (
+-- Twee teksten onder elkaar, dubbele regels één keer, en zonder klantnamen (de leverancier mag geen klanten zien)
+create or replace function public.lp_tekst_samen(a text, b text) returns text language plpgsql stable set search_path = '' as $$
+declare t text; k record;
+begin
+  select string_agg(l, E'\n' order by n) into t from (
     select min(l) l, min(n) n from (
       select btrim(l) l, n from unnest(string_to_array(concat_ws(E'\n', a, b), E'\n')) with ordinality x(l, n)) y
-     where l <> '' group by lower(l)) z
-$$;
+     where l <> '' group by lower(l)) z;
+  if coalesce(t, '') = '' then return null; end if;
+  for k in select n from (select btrim(naam) n from public.klanten union select btrim(contactpersoon) from public.klanten) x
+            where length(n) >= 5 and position(lower(n) in lower(t)) > 0 order by length(n) desc loop
+    t := regexp_replace(t, '(?<![[:alnum:]])' || regexp_replace(k.n, '([^[:alnum:][:space:]])', '\\\1', 'g') || '(?![[:alnum:]])', '', 'gi');
+  end loop;
+  select string_agg(l, E'\n' order by n) into t from (
+    select btrim(regexp_replace(l, '[ \t]{2,}', ' ', 'g'), ' -–·,/') l, n from unnest(string_to_array(t, E'\n')) with ordinality x(l, n)) y
+   where l <> '' and lower(l) not in ('custom', 'for', 'voor');
+  return nullif(t, '');
+end $$;
 
 -- Maat, vorm, kleur en kwaliteit uit een vrije omschrijving halen (zoals "Shape: Round 200cm", "160x230", "ARS colour: 1: G099 / 2: G017")
 create or replace function public.lp_uit_tekst(t text) returns jsonb language plpgsql immutable set search_path = '' as $$

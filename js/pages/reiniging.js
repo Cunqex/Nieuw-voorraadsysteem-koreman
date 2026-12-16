@@ -2,7 +2,7 @@
 import {
   sb, check, esc, money, datum, $, on, toast, modal, confirmBox, formFields, readForm, setTitle, vandaag, alles, refresh,
   loadImages, uploadFile, levOpt, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde,
- bewaakFormulier} from '../ui.js?v=20261216144513';
+ bewaakFormulier} from '../ui.js?v=20261216151018';
 
 export const RN_STATUS = { aangenomen: 'Aangenomen', bij_reiniger: 'Bij reiniger', klaar: 'Klaar om op te halen', opgehaald: 'Opgehaald', geannuleerd: 'Geannuleerd' };
 const KLEUR = { aangenomen: 'blue', bij_reiniger: 'orange', klaar: 'green', opgehaald: '', geannuleerd: 'red' };
@@ -65,7 +65,7 @@ export async function renderList(c, _p, query = {}) {
         { name: 'behandeling', label: 'Wat moet er gebeuren?', placeholder: 'bv. Reinigen, franjes herstellen', default: 'Reinigen', full: true },
         { name: 'scotchgard', label: `Scotchgard (+ € ${RN_EXTRA_M2} per m²)`, type: 'checkbox' },
         { name: 'antimot', label: `Antimot (+ € ${RN_EXTRA_M2} per m²)`, type: 'checkbox' },
-        { name: 'prijs', label: 'Prijs reiniging incl. btw (€)', type: 'number', step: '0.01', hint: `Standaard € ${RN_PRIJS_M2} per m²; wordt berekend uit de maat.` },
+        { name: 'prijs', label: 'Prijs reiniging incl. btw (€)', type: 'number', step: '0.01', hint: `Wordt berekend uit de maat (€ ${RN_PRIJS_M2} per m²). Geef je korting? Typ dan zelf een andere prijs.` },
         { name: 'reparatie', label: 'Reparatie (optioneel)', placeholder: 'bv. franjes herstellen' },
         { name: 'reparatie_prijs', label: 'Prijs reparatie incl. btw (€)', type: 'number', step: '0.01', hint: 'Zelf invullen, verschilt per tapijt.' },
         { name: 'datum_binnen', label: 'Binnengebracht op', type: 'date', default: vandaag() },
@@ -190,7 +190,8 @@ export async function renderDetail(c, [id]) {
             if (!m) t = `Vul de maat in, dan wordt de prijs berekend (€ ${rnTarief(r.scotchgard, r.antimot)} per m²).`;
             else {
               const uitleg = `<b>${m.toLocaleString('nl-NL', { maximumFractionDigits: 2 })} m²</b> × € ${rnTarief(r.scotchgard, r.antimot)} = ${money(a)}`;
-              t = r.prijs_handmatig && Math.abs(Number(r.prijs) - a) > 0.004 ? `Zelf aangepast · berekend: ${uitleg} · <a href="#" data-auto="${r.id}">gebruiken</a>` : uitleg;
+              const v = a - Number(r.prijs);
+              t = r.prijs_handmatig && Math.abs(v) > 0.004 ? `<b>Zelf aangepast${v > 0 && a ? `: ${money(v)} korting (${Math.round(v / a * 100)}%)` : ''}</b> · berekend: ${uitleg} · <a href="#" data-auto="${r.id}">berekende prijs gebruiken</a>` : `${uitleg} <span class="muted">· een korting? Typ zelf een andere prijs in het vak hierboven.</span>`;
             }
             if (r.reparatie_prijs != null) t += `<div class="rn-regeltot">Reiniging ${money(r.prijs)} + reparatie ${money(r.reparatie_prijs)} = <b>${money(rnRegelTotaal(r))}</b></div>`;
             return t; })()}</div>

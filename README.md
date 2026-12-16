@@ -29,6 +29,10 @@ Het [Koreman Leveranciersportaal](https://github.com/Cunqex/koreman-leveranciers
 - Een order die de leverancier zelf invoert, wordt hier een **concept-inkooporder** (bron `leveranciersportaal`). Keur de regels goed
   in het portaal; daarna staat de inkooporder op *bevestigd*.
 - Leveranciers loggen in met een eigen portaal-account (aan te maken in het portaal onder *Suppliers & accounts*); medewerkers met hun gewone login.
+- **Concept doorzetten (CAD's):** op een concept-inkooporder van een leverancier met een portaal-login staat de knop *Doorzetten naar
+  leveranciersportaal*. De leverancier ziet de order dan als "not placed yet" en uploadt per regel de CAD; goedkeuren of afkeuren kan
+  in het portaal of hier op de inkooporder. Daarna plaats je de order zoals altijd (Verstuurd). Database:
+  [`2026-12-16_leveranciersportaal_cad.sql`](supabase/migraties/2026-12-16_leveranciersportaal_cad.sql).
 - Database: [`supabase/migraties/2026-12-16_leveranciersportaal.sql`](supabase/migraties/2026-12-16_leveranciersportaal.sql) (tabellen `lp_*`);
   foto's: edge function [`leveranciersportaal`](supabase/functions/leveranciersportaal/index.ts) (deploy met *verify JWT* uit).
 

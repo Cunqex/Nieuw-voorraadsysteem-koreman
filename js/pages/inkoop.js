@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261216135516';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261216135516';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261216135516';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261216135516';
-import { openArtikelPopup } from './artikelen.js?v=20261216135516';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261216125726';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261216125726';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261216125726';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261216125726';
+import { openArtikelPopup } from './artikelen.js?v=20261216125726';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -94,6 +94,7 @@ export async function renderList(c, _p, query) {
   if (query.nieuw) { history.replaceState(null, '', '#/inkoop'); nieuw(); }
 }
 
+const LP_URL = 'https://cunqex.github.io/koreman-leveranciersportaal/';
 const STAPPEN = ['concept', 'verstuurd', 'bevestigd', 'in_productie', 'verzonden', 'ontvangen'];
 
 // Toon het klantveld alleen als de order in opdracht van een klant is
@@ -118,6 +119,18 @@ export async function renderDetail(c, [id]) {
     sb.from('inkoop_kosten').select('*').eq('inkooporder_id', id).order('datum'),
     sb.from('inkooporder_updates').select('*').eq('inkooporder_id', id).order('datum', { ascending: false }).order('id', { ascending: false }),
   ]).then((r) => r.map(check));
+
+  // leveranciersportaal: heeft deze leverancier een login, is dit concept doorgezet, en welke CAD's zijn er geüpload
+  const stil = (q) => q.then((r) => (r.error ? null : r.data));
+  const [lpAccounts, lpDoor, lpCads] = await Promise.all([
+    stil(sb.from('lp_accounts').select('id, naam').eq('leverancier_id', po.leverancier_id).eq('actief', true)),
+    stil(sb.from('lp_doorgezet').select('*').eq('inkooporder_id', id)),
+    regels.length ? stil(sb.from('lp_fotos').select('*').eq('soort', 'cad').in('inkoopregel_id', regels.map((r) => r.id)).order('op', { ascending: false })) : [],
+  ]);
+  const lpKan = lpDoor !== null && (lpAccounts || []).length > 0;   // lpDoor null = koppeling nog niet in de database
+  const doorgezet = (lpDoor || [])[0];
+  const cads = lpCads || [];
+  const CAD_STATUS = { pending: ['Wacht op jouw goedkeuring', 'orange'], approved: ['Goedgekeurd', 'green'], rejected: ['Afgekeurd', 'red'] };
 
   // beschikbare foto's per design
   const designIds = [...new Set(regels.map((r) => r.artikelen?.design_id).filter(Boolean))];
@@ -190,9 +203,22 @@ export async function renderDetail(c, [id]) {
       ${po.verkooporder_id ? `<a class="btn" href="#/verkoop/${po.verkooporder_id}"><i data-lucide="receipt"></i> Verkooporder ${po.verkooporders?.orderbev_nummer || po.verkooporders?.offertenummer || ''}</a>`
         : po.status !== 'geannuleerd' ? '<button class="btn" id="maakso"><i data-lucide="file-plus"></i> Verkooporder maken</button>' : ''}
       <a class="btn" href="#/doc/po/${po.id}" target="_blank"><i data-lucide="file-text"></i> Document / PDF</a>
+      ${po.status === 'concept' && lpKan && !doorgezet ? '<button class="btn" id="lp-door" title="De leverancier ziet deze conceptorder in het portaal en kan de CAD uploaden. De order is daarmee nog niet geplaatst."><i data-lucide="share-2"></i> Doorzetten naar leveranciersportaal</button>' : ''}
       <button class="btn primary" id="mail"><i data-lucide="send"></i> Mailen naar leverancier</button>
     </div>
     <div id="ot-po"></div>
+    ${doorgezet && po.status === 'concept' ? `<div class="help">Doorgezet naar het <a href="${LP_URL}" target="_blank" rel="noopener">leveranciersportaal</a> op ${datum(doorgezet.op)}. ${esc(po.leveranciers?.naam || 'De leverancier')} ziet deze order als <b>nog niet geplaatst</b> en kan per regel de CAD uploaden. Keur je de CAD goed, zet de order dan zoals altijd op Verstuurd. <button class="btn small" id="lp-terug" style="margin-left:8px">Terughalen uit portaal</button></div>` : ''}
+    ${cads.length ? `<div class="card"><h2>CAD's van de leverancier<span class="spacer"></span><a class="btn small" href="${LP_URL}" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Open portaal</a></h2>
+      <div class="lp-cads">${cads.map((f) => { const r = regels.find((x) => x.id === f.inkoopregel_id); const [lbl, kleur] = CAD_STATUS[f.cad_status] || CAD_STATUS.pending; return `<div class="lp-cad">
+        <img data-path="${esc(f.pad)}" alt="CAD" data-lpcad-open="${esc(f.pad)}" title="Klik om groot te openen">
+        <div class="lp-cad-info"><b>${esc(r?.artikelen?.naam || (r?.omschrijving || '').split('\n')[0] || 'Regel')}</b>
+          <span class="small muted">Geüpload ${datum(f.op)}${f.bijschrift ? ' · ' + esc(f.bijschrift) : ''}</span>
+          <span><span class="badge ${kleur}">${lbl}</span></span>
+          ${f.cad_opmerking ? `<span class="small">Jouw opmerking: ${esc(f.cad_opmerking)}</span>` : ''}
+          <span class="btn-row">${f.cad_status !== 'approved' ? `<button class="btn small primary" data-cadok="${f.id}" data-regel="${f.inkoopregel_id}"><i data-lucide="check"></i> Goedkeuren</button>` : ''}
+            ${f.cad_status !== 'rejected' ? `<button class="btn small" data-cadnee="${f.id}" data-regel="${f.inkoopregel_id}">Afkeuren</button>` : ''}</span>
+        </div></div>`; }).join('')}</div>
+      <p class="small muted" style="margin-top:12px">De leverancier ziet je goedkeuring of afkeuring (met je opmerking) direct in het portaal.</p></div>` : ''}
     ${geenAanbetaling ? `<div class="warnbox">Deze inkooporder hoort bij <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a>, maar daar is <b>nog geen aanbetaling</b> ontvangen. Verstuur pas na ontvangst van de aanbetaling.</div>` : ''}
     ${po.verkooporder_id && aanbetaald ? `<div class="help">Gekoppeld aan <a href="#/verkoop/${po.verkooporder_id}">verkooporder ${po.verkooporders?.orderbev_nummer || ''}</a> · aanbetaling ontvangen: ${money(aanbetaald)}</div>` : ''}
 
@@ -376,6 +402,30 @@ export async function renderDetail(c, [id]) {
     if (!await confirmBox('Deze update verwijderen?', 'Verwijderen')) return;
     check(await sb.from('inkooporder_updates').delete().eq('id', b.dataset.delupd)); reload();
   });
+
+  // ---- leveranciersportaal: doorzetten en CAD's beoordelen ----
+  $('#lp-door', c)?.addEventListener('click', async () => {
+    if (!regels.length) return toast('Voeg eerst een regel toe aan de inkooporder', 'error');
+    if (!await confirmBox(`Conceptorder ${po.ordernummer} doorzetten naar het leveranciersportaal? ${po.leveranciers?.naam || 'De leverancier'} ziet de regels (met prijs) en kan de CAD uploaden. De order is daarmee nog niet geplaatst.`, 'Doorzetten')) return;
+    check(await sb.from('lp_doorgezet').insert({ inkooporder_id: po.id }));
+    await logboek('Doorgezet naar het leveranciersportaal (wacht op CAD)', 'notitie');
+    toast('Doorgezet naar het leveranciersportaal', 'ok'); reload();
+  });
+  $('#lp-terug', c)?.addEventListener('click', async () => {
+    if (!await confirmBox('Deze conceptorder terughalen uit het leveranciersportaal? De leverancier ziet hem dan niet meer. Geüploade CAD\'s blijven bewaard.', 'Terughalen')) return;
+    check(await sb.from('lp_doorgezet').delete().eq('inkooporder_id', po.id));
+    await logboek('Teruggehaald uit het leveranciersportaal', 'notitie');
+    toast('Teruggehaald uit het portaal', 'ok'); reload();
+  });
+  const beoordeelCad = async (b, approve) => {
+    let note;
+    if (!approve) { note = prompt('Wat moet er anders? (Engels, de leverancier leest dit in het portaal)'); if (note === null) return; }
+    check(await sb.rpc('lp_cad', { p_token: '', p_actie: 'reviewCad', p: { itemId: b.dataset.regel, photoId: approve ? b.dataset.cadok : b.dataset.cadnee, approve, note: note || undefined } }));
+    toast(approve ? 'CAD goedgekeurd' : 'CAD afgekeurd', 'ok'); reload();
+  };
+  on(c, 'click', '[data-cadok]', (_e, b) => beoordeelCad(b, true));
+  on(c, 'click', '[data-cadnee]', (_e, b) => beoordeelCad(b, false));
+  on(c, 'click', '[data-lpcad-open]', (_e, b) => { if (b.src) window.open(b.src, '_blank', 'noopener'); });
 
   // ---- status ----
   const zetStatus = async (status) => {

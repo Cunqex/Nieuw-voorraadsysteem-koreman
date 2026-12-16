@@ -1520,7 +1520,8 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 /* ---- Oordeel Google Ads: alles op één scherm, zonder opzij scrollen ---- */
 .mk-oordeel-tabel { table-layout: fixed; width: 100%; }
 .mk-oordeel-tabel th:nth-child(1) { width: 22%; } .mk-oordeel-tabel th:nth-child(2) { width: 31%; } .mk-oordeel-tabel th:nth-child(3) { width: 29%; } .mk-oordeel-tabel th:nth-child(4) { width: 18%; }
-.mk-oordeel-tabel td, .mk-md-tabel td { overflow-wrap: anywhere; }
+.mk-oordeel-tabel td { overflow-wrap: anywhere; }
+.mk-md-tabel td { overflow-wrap: break-word; }
 .mk-oordeel-tabel td { min-width: 0 !important; }
 .mk-zw-cijfers { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 12.5px; color: var(--navy-800); }
 .mk-zw-tekst { margin-top: 6px; }
@@ -1530,3 +1531,10 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .mk-door-stand details { max-width: 100%; }
 .mk-md-tabel .mk-pagina { min-width: 0; }
 @media (min-width: 900px) { .mk-md-tabel td { min-width: 0; } }
+
+/* ---- Logboek Google Ads-wijzigingen: compacte rijen, details pas na uitklappen ---- */
+.mk-wz-tabel th:nth-child(1) { width: 48px; } .mk-wz-tabel th:nth-child(3) { width: 24%; } .mk-wz-tabel th:nth-child(4) { width: 150px; }
+.mk-wz-meer { margin-top: 4px; } .mk-wz-meer summary { cursor: pointer; color: var(--muted, #6B7280); }
+.mk-wz-meer[open] > div { margin-top: 6px; }
+.mk-wz-pills { display: flex; flex-wrap: wrap; gap: 5px; }
+.mk-wz-pill { background: var(--navy-50, #f4f6f9); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; }

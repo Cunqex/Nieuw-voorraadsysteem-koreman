@@ -1,7 +1,7 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216154530';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261216155127';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -800,7 +800,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216154530');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261216155127');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -933,15 +933,17 @@ function wijzigingenBlok(log, st = { kw: [], neg: [], zt: [] }) {
       Niets wordt uitgevoerd zonder uw goedkeuring per wijziging.${laatst ? ` Laatst bijgewerkt: ${esc(tijdNL(laatst))}.` : ''}</p>
     ${standRegel(st)}
     <p class="mk-wz-tel">${Object.entries(tel).map(([t, x]) => `<span class="badge ${x.k}">${esc(t)}</span> <b>${num(x.n)}</b>`).join(' &nbsp; ')}</p>
-    <div class="table-wrap"><table class="list mk-md-tabel"><thead><tr><th>Nr</th><th>Wijziging</th><th>Status</th><th>Waar</th><th>Waarom</th><th>Datum</th><th>Terugdraaien</th></tr></thead><tbody>
+    <div class="table-wrap"><table class="list mk-md-tabel mk-wz-tabel"><thead><tr><th>Nr</th><th>Wijziging</th><th>Status</th><th>Datum</th></tr></thead><tbody>
     ${log.map((w) => `<tr>
       <td><b>${esc(w.nr)}</b></td>
-      <td><b>${esc(w.onderwerp)}</b><div class="small">${esc(w.wat || '')}</div>${lijst(w.details).length ? `<details class="small"><summary>${num(lijst(w.details).length)} onderdelen</summary>${lijst(w.details).map((d) => esc(d)).join('<br>')}</details>` : ''}${w.opmerking ? `<div class="mk-ads-let small"><i data-lucide="info"></i><span>${esc(w.opmerking)}</span></div>` : ''}</td>
+      <td><b>${esc(w.onderwerp)}</b><div class="small">${esc(w.wat || '')}</div>
+        <details class="small mk-wz-meer"><summary>Meer: waar, waarom en terugdraaien${lijst(w.details).length ? ` · ${num(lijst(w.details).length)} onderdelen` : ''}</summary>
+          <div><b>Waar:</b> ${esc(w.waar || '–')}</div><div><b>Waarom:</b> ${esc(w.waarom || '–')}</div><div><b>Terugdraaien:</b> ${esc(w.terugdraaien || '–')}</div>
+          ${w.opmerking ? `<div><b>Opmerking:</b> ${esc(w.opmerking)}</div>` : ''}
+          ${lijst(w.details).length ? `<div class="mk-wz-pills">${lijst(w.details).map((d) => `<span class="mk-wz-pill">${esc(typeof d === 'string' ? d : JSON.stringify(d))}</span>`).join('')}</div>` : ''}
+        </details></td>
       <td>${wBadge(w.status)}${w.verwacht_effect ? `<div class="muted small">${esc(w.verwacht_effect)}</div>` : ''}</td>
-      <td class="small">${esc(w.waar || '–')}</td>
-      <td class="small">${esc(w.waarom || '–')}</td>
-      <td class="small">${w.uitgevoerd_op ? `Uitgevoerd ${esc(tijdNL(w.uitgevoerd_op))}` : w.besluit_op ? `Besluit ${esc(dagNL(w.besluit_op))}` : `Voorgesteld ${esc(dagNL(w.voorgesteld_op))}`}</td>
-      <td class="small">${esc(w.terugdraaien || '–')}</td></tr>`).join('')}
+      <td class="small">${w.uitgevoerd_op ? `Uitgevoerd ${esc(dagNL(w.uitgevoerd_op))}` : w.besluit_op ? `Besluit ${esc(dagNL(w.besluit_op))}` : `Voorgesteld ${esc(dagNL(w.voorgesteld_op))}`}</td></tr>`).join('')}
     </tbody></table></div>
     <p class="muted small mk-bronregel">Bron: Google Ads-account 7395496174 (via Supermetrics), uitgelezen na elke wijziging. Het account wordt beheerd door Warketeer.</p></div>`;
 }

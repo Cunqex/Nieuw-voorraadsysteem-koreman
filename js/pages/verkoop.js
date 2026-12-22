@@ -1,16 +1,16 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222121314';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261222121314';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222121314';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222121314';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261222121314';
-import { openArtikelPopup } from './artikelen.js?v=20261222121314';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222123151';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261222123151';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222123151';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222123151';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261222123151';
+import { openArtikelPopup } from './artikelen.js?v=20261222123151';
 
-// Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
+// Openstaand = wat er GEFACTUREERD is en nog niet betaald. Een offerte of orderbevestiging telt pas mee zodra er een factuur is.
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
-const openBedrag = (r) => (OPEN_STATUS.includes(r.status) ? Math.max(0, Math.round(((Number(r._t?.totaal) || 0) - (Number(r._t?.betaald) || 0)) * 100) / 100) : 0);
+const openBedrag = (r) => (OPEN_STATUS.includes(r.status) ? Math.max(0, Math.round(((Number(r._gefact) || 0) - (Number(r._t?.betaald) || 0)) * 100) / 100) : 0);
 async function openstaandeOrders(klantId) {
   const rows = await alles(() => {
     let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, status, orderdatum, offertenummer, orderbev_nummer, factuurnummer, klanten(naam)').in('status', OPEN_STATUS);
@@ -18,6 +18,14 @@ async function openstaandeOrders(klantId) {
     return q;
   });
   await withTotals(rows, 'v_verkooporder_totalen', 'verkooporder_id');
+  // per order: hoeveel is er gefactureerd (vervallen facturen tellen niet). Eindfactuur = het hele orderbedrag; alleen aanbetalingsfacturen = die bedragen.
+  const fact = new Map();
+  for (let i = 0; i < rows.length; i += 200) {
+    check(await sb.from('verkoop_facturen').select('verkooporder_id, soort, bedrag').is('vervallen_op', null).in('verkooporder_id', rows.slice(i, i + 200).map((r) => r.id)))
+      .forEach((f) => { const x = fact.get(f.verkooporder_id) || { deel: 0, eind: false }; if (f.soort === 'deel') x.deel += Number(f.bedrag) || 0; else x.eind = true; fact.set(f.verkooporder_id, x); });
+  }
+  rows.forEach((r) => { const x = fact.get(r.id); const tot = Number(r._t?.totaal) || 0;
+    r._gefact = x ? (x.eind ? tot : Math.min(tot, x.deel)) : (r.factuurnummer ? tot : 0); });
   return rows.filter((r) => openBedrag(r) > 0.005);
 }
 
@@ -63,7 +71,7 @@ export async function renderList(c, _p, query) {
     const s = $('#q', c).value.trim().toLowerCase();
     const lijst = [...per.values()].filter((k) => !s || k.naam.toLowerCase().includes(s)).sort((a2, b2) => b2.open - a2.open);
     const tot = lijst.reduce((x, k) => x + k.open, 0);
-    $('#tbl', c).innerHTML = lijst.length ? `<p class="ord-samen"><b>${money(tot)}</b> nog te ontvangen van ${lijst.length} klant${lijst.length === 1 ? '' : 'en'} · telt bevestigde, geleverde en gefactureerde orders</p>
+    $('#tbl', c).innerHTML = lijst.length ? `<p class="ord-samen"><b>${money(tot)}</b> nog te ontvangen van ${lijst.length} klant${lijst.length === 1 ? '' : 'en'} · telt alleen wat gefactureerd is (offertes en orderbevestigingen niet)</p>
       <div class="art-grid ord-grid">${lijst.map((k) => `<a class="art-card ord-card klant-card" href="#/verkoop?klant_id=${k.id}"><div class="art-body">
         <div class="ord-top"><span class="art-nr">${k.orders} open order${k.orders === 1 ? '' : 's'}</span><i data-lucide="wallet" class="ord-ic"></i></div>
         <div class="art-naam">${esc(k.naam)}</div>

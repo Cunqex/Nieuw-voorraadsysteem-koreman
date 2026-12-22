@@ -1,16 +1,18 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222123151';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261222123151';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222123151';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222123151';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261222123151';
-import { openArtikelPopup } from './artikelen.js?v=20261222123151';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222124714';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261222124714';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222124714';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222124714';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261222124714';
+import { openArtikelPopup } from './artikelen.js?v=20261222124714';
 
 // Openstaand = wat er GEFACTUREERD is en nog niet betaald. Een offerte of orderbevestiging telt pas mee zodra er een factuur is.
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
 const openBedrag = (r) => (OPEN_STATUS.includes(r.status) ? Math.max(0, Math.round(((Number(r._gefact) || 0) - (Number(r._t?.betaald) || 0)) * 100) / 100) : 0);
+const restBedrag = (r) => (OPEN_STATUS.includes(r.status) ? Math.max(0, Math.round(((Number(r._t?.totaal) || 0) - (Number(r._t?.betaald) || 0)) * 100) / 100) : 0);
+const nogNietGefact = (r) => Math.max(0, Math.round((restBedrag(r) - openBedrag(r)) * 100) / 100);
 async function openstaandeOrders(klantId) {
   const rows = await alles(() => {
     let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, status, orderdatum, offertenummer, orderbev_nummer, factuurnummer, klanten(naam)').in('status', OPEN_STATUS);
@@ -26,7 +28,8 @@ async function openstaandeOrders(klantId) {
   }
   rows.forEach((r) => { const x = fact.get(r.id); const tot = Number(r._t?.totaal) || 0;
     r._gefact = x ? (x.eind ? tot : Math.min(tot, x.deel)) : (r.factuurnummer ? tot : 0); });
-  return rows.filter((r) => openBedrag(r) > 0.005);
+  // alle orders die nog niet helemaal betaald zijn blijven in beeld; alleen het gefactureerde deel telt als 'nog te betalen'
+  return rows.filter((r) => restBedrag(r) > 0.005);
 }
 
 const nrLabel = (s) => `Order ${s.verkoopnummer}`;
@@ -64,19 +67,19 @@ export async function renderList(c, _p, query) {
     const rows = await openstaandeOrders();
     const per = new Map();
     rows.forEach((r) => {
-      const k = per.get(r.klant_id) || { id: r.klant_id, naam: r.klanten?.naam || '(onbekend)', orders: 0, open: 0, oudste: r.orderdatum };
-      k.orders += 1; k.open += openBedrag(r); if (r.orderdatum && (!k.oudste || r.orderdatum < k.oudste)) k.oudste = r.orderdatum;
+      const k = per.get(r.klant_id) || { id: r.klant_id, naam: r.klanten?.naam || '(onbekend)', orders: 0, open: 0, later: 0, oudste: r.orderdatum };
+      k.orders += 1; k.open += openBedrag(r); k.later += nogNietGefact(r); if (r.orderdatum && (!k.oudste || r.orderdatum < k.oudste)) k.oudste = r.orderdatum;
       per.set(r.klant_id, k);
     });
     const s = $('#q', c).value.trim().toLowerCase();
-    const lijst = [...per.values()].filter((k) => !s || k.naam.toLowerCase().includes(s)).sort((a2, b2) => b2.open - a2.open);
-    const tot = lijst.reduce((x, k) => x + k.open, 0);
-    $('#tbl', c).innerHTML = lijst.length ? `<p class="ord-samen"><b>${money(tot)}</b> nog te ontvangen van ${lijst.length} klant${lijst.length === 1 ? '' : 'en'} · telt alleen wat gefactureerd is (offertes en orderbevestigingen niet)</p>
+    const lijst = [...per.values()].filter((k) => !s || k.naam.toLowerCase().includes(s)).sort((a2, b2) => (b2.open - a2.open) || (b2.later - a2.later));
+    const tot = lijst.reduce((x, k) => x + k.open, 0); const totLater = lijst.reduce((x, k) => x + k.later, 0);
+    $('#tbl', c).innerHTML = lijst.length ? `<p class="ord-samen"><b>${money(tot)}</b> nog te betalen (gefactureerd) · ${money(totLater)} in lopende orders, nog niet gefactureerd · ${lijst.length} klant${lijst.length === 1 ? '' : 'en'}</p>
       <div class="art-grid ord-grid">${lijst.map((k) => `<a class="art-card ord-card klant-card" href="#/verkoop?klant_id=${k.id}"><div class="art-body">
         <div class="ord-top"><span class="art-nr">${k.orders} open order${k.orders === 1 ? '' : 's'}</span><i data-lucide="wallet" class="ord-ic"></i></div>
         <div class="art-naam">${esc(k.naam)}</div>
         <div class="art-meta">Oudste order ${datum(k.oudste)}</div>
-        <div class="art-foot ord-foot"><div><span class="art-prijs open-bedrag">${money(k.open)}</span><small class="muted">nog te betalen</small></div></div>
+        <div class="art-foot ord-foot"><div><span class="art-prijs ${k.open > 0.005 ? 'open-bedrag' : ''}">${money(k.open)}</span><small class="muted">nog te betalen${k.later > 0.005 ? ` · ${money(k.later)} nog niet gefactureerd` : ''}</small></div></div>
       </div></a>`).join('')}</div>`
       : '<div class="card"><p class="empty">Er staat bij geen enkele klant nog iets open.</p></div>';
   };
@@ -156,9 +159,8 @@ export async function renderList(c, _p, query) {
   if (klantFilter) {
     const open = await openstaandeOrders(klantFilter);
     const kn = check(await sb.from('klanten').select('naam').eq('id', klantFilter).single()).naam;
-    const som = open.reduce((x, r) => x + openBedrag(r), 0);
-    $('#klantfilter', c).innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div>Orders van <b>${esc(kn)}</b> · nog te betalen: <b class="open-bedrag">${money(som)}</b>${open.length ? ` over ${open.length} order${open.length === 1 ? '' : 's'}` : ''}</div><span class="spacer"></span><a class="btn small" href="#/klant/${klantFilter}">Klantkaart</a><a class="btn small" href="#/verkoop">Alle klanten</a></div>`;
-    $('#status', c).value = '';
+    const som = open.reduce((x, r) => x + openBedrag(r), 0); const later = open.reduce((x, r) => x + nogNietGefact(r), 0);
+    $('#klantfilter', c).innerHTML = `<div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><div>Orders van <b>${esc(kn)}</b> · nog te betalen: <b class="open-bedrag">${money(som)}</b>${later > 0.005 ? ` · ${money(later)} nog niet gefactureerd` : ''}${open.length ? ` · ${open.length} open order${open.length === 1 ? '' : 's'}` : ''}</div><span class="spacer"></span><a class="btn small" href="#/klant/${klantFilter}">Klantkaart</a><a class="btn small" href="#/verkoop">Alle klanten</a></div>`;
   }
   zetModus();
   let t; $('#q', c).addEventListener('input', () => { clearTimeout(t); t = setTimeout(load, 250); });
@@ -459,7 +461,9 @@ export async function renderDetail(c, [id]) {
   if (so.klant_id) openstaandeOrders(so.klant_id).then((open) => {
     const el = $('#klant-open', c); if (!el) return;
     const som = open.reduce((x, r) => x + openBedrag(r), 0);
-    el.innerHTML = som > 0.005 ? `Klant moet in totaal nog <b class="open-bedrag">${money(som)}</b> betalen (${open.length} order${open.length === 1 ? '' : 's'}) ›` : 'Klant heeft verder niets openstaan';
+    const later = open.reduce((x, r) => x + nogNietGefact(r), 0);
+    el.innerHTML = som > 0.005 ? `Klant moet in totaal nog <b class="open-bedrag">${money(som)}</b> betalen${later > 0.005 ? ` · ${money(later)} nog niet gefactureerd` : ''} (${open.length} open order${open.length === 1 ? '' : 's'}) ›`
+      : later > 0.005 ? `Nog niets gefactureerd · ${money(later)} in lopende orders (${open.length} open order${open.length === 1 ? '' : 's'}) ›` : 'Klant heeft verder niets openstaan';
   }).catch(() => {});
 
   // ---- documenten ----

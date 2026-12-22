@@ -1,7 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261222130421';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261222130126';
+import { accountStand, keur, keurAlternatieven, losseWoorden } from '../zoekwoordkeuze.js?v=20261222130126';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -800,7 +801,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261222130421');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261222130126');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1064,19 +1065,6 @@ const oFilter = { oordeel: '', campagne: '' };
 // ---------- Doorvoeren vanaf de oordeelpagina ----------
 // Een klik maakt (via de databasefunctie oordeel_doorvoeren) een goedgekeurde aanbeveling met een vast plan.
 // De Claude-taak "goedgekeurde aanbevelingen uitvoeren" voert precies dat plan uit in Google Ads.
-// Alleen echte alternatieven: niet als de aanbeveling "Geen …" is, en niet de woorden die al in het account staan of juist uitgesloten moeten worden
-const altWoorden = (z) => {
-  const t = String(z.alternatief || '');
-  if (/^\s*(geen|alleen|niets)\b/i.test(t)) return [];
-  const uit = [];
-  for (const m of t.matchAll(/"([^"]{3,60})"/g)) {
-    const w = m[1].trim(); const erna = t.slice(m.index + m[0].length, m.index + m[0].length + 90).split(/"/)[0];
-    if (/[()/]/.test(w) || w.toLowerCase() === String(z.zoekwoord || '').toLowerCase()) continue;
-    if (/staat er al|uitsluiten|uitsluitingswoord|zelfde reden/i.test(erna)) continue;
-    if (!uit.includes(w)) uit.push(w);
-  }
-  return uit;
-};
 const uitsWoorden = (u) => String(u.woord || '').split(',').map((w) => w.replace(/\s*\(.*$/, '').trim()).filter((w) => w.length >= 2);
 // Moet de pagina waar het zoekwoord naartoe linkt anders? (staat in het oordeel of de aanbeveling)
 const paginaAanpassen = (z) => /^\/[a-z0-9/_-]+$/.test(z.pagina || '') && /enabled/i.test(z.status || '')
@@ -1094,6 +1082,13 @@ const bezig = (a) => a && a.status === 'goedgekeurd' && ['wacht', 'bezig'].inclu
 function doorKnop(acties, actie, id, label, icoon = 'zap') {
   const a = acties.get(`oordeel:${actie}:${id}`);
   return `<div class="mk-door-cel">${bezig(a) ? '' : `<button type="button" class="btn small mk-door-knop" data-door="${actie}" data-id="${id}"><i data-lucide="${icoon}"></i> ${esc(a ? `${label} (opnieuw)` : label)}</button>`}${doorStand(a)}</div>`;
+}
+// Waarom een genoemd woord niet (meer) als nieuw zoekwoord wordt voorgesteld
+const redenen = (keuring) => { const af = keuring.filter((k) => !k.ok); return af.length ? `<div class="muted small mk-door-af">${af.map((k) => `"${esc(k.woord)}" ${esc(k.reden)}`).join('<br>')}</div>` : ''; };
+// Knop alleen als er nog minstens één woord toe te voegen is; anders de reden (en wat er eerder is gedaan)
+function doorKnopWoorden(acties, actie, id, label, icoon, keuring) {
+  if (!keuring.length || keuring.some((k) => k.ok)) return doorKnop(acties, actie, id, label, icoon);
+  return `<div class="mk-door-cel">${redenen(keuring)}${doorStand(acties.get(`oordeel:${actie}:${id}`))}</div>`;
 }
 async function doorvoerModal({ titel, gebeurt, waarom, extra = '', lees = () => ({}) }) {
   return modal({ title: titel, submitLabel: 'Goedkeuren en doorvoeren',
@@ -1120,6 +1115,9 @@ export async function renderOordeel(c) {
     allesVeilig(() => sb.from('marketing_ads_zoektermen_90d').select('*').order('id')),
   ]);
   const st = { kw: stKw, neg: stNeg, zt: stZt };
+  const stand = accountStand({ kw: stKw, neg: stNeg, oordeel: zw, log });
+  const altKeuring = new Map(zw.map((z) => [z.id, keurAlternatieven(stand, z)]));
+  const keurLos = (tekst) => losseWoorden(tekst).map((w) => keur(stand, w));
   const doorRijen = await veilig(sb.from('marketing_aanbevelingen').select('id, bron, status, uitvoer_status, uitvoer_resultaat, uitvoer_klaar_op').like('bron', 'oordeel:%').order('id'));
   const acties = new Map(doorRijen.map((a) => [a.bron, a]));   // laatste per voorstel
   const laatstBij = [...zw.map((z) => z.bijgewerkt), ...bev.map((b) => b.bijgewerkt)].filter(Boolean).sort().pop();
@@ -1167,12 +1165,12 @@ export async function renderOordeel(c) {
 
   const blokVerv = verv.length ? `<div class="card"><h2>Vervang dit door dat <span class="spacer"></span>${KLIK}</h2>
       <p class="muted small">De 10 belangrijkste vervangingen. Volumes en biedingen: Google Keyword Planner (Nederland), tenzij er Semrush (schatting) staat.</p>
-      ${tabel(['#Nr', 'Vervang', 'Door', 'Waarom', 'Pagina', 'Doorvoeren'], verv.map((v) => `<tr><td class="num">${esc(v.nr)}</td><td><b>${esc(v.van)}</b></td><td><span class="mk-door">${esc(v.naar)}</span></td><td>${metSchat(v.bewijs)}</td><td class="mk-pagina">${esc(v.pagina || '–')}</td><td>${doorKnop(acties, 'vervangen', v._id, 'Vervangen', 'replace')}</td></tr>`))}
+      ${tabel(['#Nr', 'Vervang', 'Door', 'Waarom', 'Pagina', 'Doorvoeren'], verv.map((v) => `<tr><td class="num">${esc(v.nr)}</td><td><b>${esc(v.van)}</b></td><td><span class="mk-door">${esc(v.naar)}</span></td><td>${metSchat(v.bewijs)}</td><td class="mk-pagina">${esc(v.pagina || '–')}</td><td>${doorKnopWoorden(acties, 'vervangen', v._id, 'Vervangen', 'replace', keurLos(v.naar))}</td></tr>`))}
       ${bronRegel(bronVan('vervanging'), perVan('vervanging'))}</div>` : '';
 
   const blokKand = kand.length ? `<div class="card"><h2>Nieuwe zoekwoorden die concurrenten wél hebben <span class="spacer"></span>${SCHAT}${KLIK}</h2>
       <p class="muted small">Posities van concurrenten zijn organisch (gratis resultaten), tenzij er "adverteert" staat. Alle Semrush-cijfers zijn schattingen; "KP" = Google Keyword Planner.</p>
-      ${tabel(['Zoekwoord', 'Volume', 'Klikprijs', 'Concurrenten', 'Past bij Koreman?', 'Bestaande pagina', 'Doorvoeren'], kand.map((k) => `<tr><td><b>${esc(k.zoekwoord)}</b></td><td>${esc(k.volume || '–')}</td><td>${esc(k.cpc || '–')}</td><td>${esc(k.concurrenten || '–')}</td><td>${esc(k.past || '–')}</td><td class="mk-pagina">${esc(k.pagina || '–')}</td><td>${doorKnop(acties, 'kandidaat', k._id, 'Toevoegen', 'plus')}</td></tr>`))}
+      ${tabel(['Zoekwoord', 'Volume', 'Klikprijs', 'Concurrenten', 'Past bij Koreman?', 'Bestaande pagina', 'Doorvoeren'], kand.map((k) => `<tr><td><b>${esc(k.zoekwoord)}</b></td><td>${esc(k.volume || '–')}</td><td>${esc(k.cpc || '–')}</td><td>${esc(k.concurrenten || '–')}</td><td>${esc(k.past || '–')}</td><td class="mk-pagina">${esc(k.pagina || '–')}</td><td>${doorKnopWoorden(acties, 'kandidaat', k._id, 'Toevoegen', 'plus', keurLos(k.zoekwoord))}</td></tr>`))}
       ${bronRegel(bronVan('nieuwe_kandidaat'), perVan('nieuwe_kandidaat'))}</div>` : '';
 
   const blokUits = uits.length ? `<div class="card"><h2>Uitsluitingswoorden <span class="spacer"></span>${KLIK}</h2>
@@ -1236,6 +1234,9 @@ export async function renderOordeel(c) {
     const actie = knop.dataset.door; const id = Number(knop.dataset.id);
     const z = zw.find((x) => x.id === id); const b = (bev.find((x) => x.id === id) || {}).data || {};
     const vink = (woorden, aan = true) => `<div class="mk-door-keuze">${woorden.map((w) => `<label class="check"><input type="checkbox" name="w" value="${esc(w)}" ${aan ? 'checked' : ''}> ${esc(w)}</label>`).join('')}</div>`;
+    // Een woord dat bewust gepauzeerd is, staat er wel bij maar niet vooraf aangevinkt
+    const vinkKeuring = (keuring) => `<div class="mk-door-keuze">${keuring.filter((k) => k.ok).map((k) => `<label class="check"><input type="checkbox" name="w" value="${esc(k.woord)}" ${k.gepauzeerd ? '' : 'checked'}> ${esc(k.woord)}${k.gepauzeerd ? ' <span class="muted small">(staat nu gepauzeerd)</span>' : ''}</label>`).join('')}</div>
+      ${keuring.some((k) => !k.ok) ? `<div style="margin-top:8px"><span class="mk-lbl">Niet voorgesteld</span>${redenen(keuring)}</div>` : ''}`;
     const gekozen = (form) => { const l = [...form.querySelectorAll('input[name=w]:checked')].map((i) => i.value); if (!l.length) { toast('Kies minstens één woord', 'error'); return false; } return l; };
     let uit = null;
     if (actie === 'zw_pauzeer' && z) uit = await doorvoerModal({ titel: `Zoekwoord pauzeren: ${z.zoekwoord}`,
@@ -1246,7 +1247,7 @@ export async function renderOordeel(c) {
       waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')}<div style="margin-top:6px"><b>Aanbeveling:</b> ${esc(z.alternatief || '')}</div>` });
     else if (actie === 'zw_toevoegen' && z) uit = await doorvoerModal({ titel: `Beter zoekwoord toevoegen voor: ${z.zoekwoord}`,
       gebeurt: `De aangevinkte zoekwoorden worden als <b>exact zoekwoord</b> toegevoegd in de advertentiegroep van "${esc(z.zoekwoord)}" (${esc(z.campagne || '')}). Ze gaan meteen aan; het dagbudget van de campagne blijft gelijk.`,
-      extra: `<div style="margin-top:12px"><span class="mk-lbl">Nieuwe zoekwoorden</span>${vink(altWoorden(z))}</div>
+      extra: `<div style="margin-top:12px"><span class="mk-lbl">Nieuwe zoekwoorden</span>${vinkKeuring(altKeuring.get(z.id))}</div>
         ${staatAan(z) ? `<label class="check" style="margin-top:8px"><input type="checkbox" name="pauzeer" ${/^Slecht/.test(z.oordeel) ? 'checked' : ''}> Het oude zoekwoord "${esc(z.zoekwoord)}" daarna pauzeren</label>` : ''}`,
       waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')}<div style="margin-top:6px"><b>Aanbeveling:</b> ${esc(z.alternatief || '')}</div>`,
       lees: (form) => { const w = gekozen(form); return w === false ? false : { woorden: w, pauzeer: !!form.querySelector('input[name=pauzeer]')?.checked }; } });
@@ -1292,7 +1293,7 @@ export async function renderOordeel(c) {
           <div class="mk-zw-cijfers"><span><b>${money(z.kosten_90d)}</b> kosten</span><span><b>${num(z.klikken_90d)}</b> klikken</span><span>QS <b>${esc(z.qs || '–')}</b></span></div></td>
         <td>${oordeelBadge(z.oordeel)}<div class="mk-zw-tekst">${metSchat(z.onderbouwing)}</div></td>
         <td><div>${metSchat(z.alternatief)}</div>${z.pagina ? `<div class="muted small mk-zw-pag">Pagina: <span class="mk-pagina">${esc(z.pagina)}</span></div>` : ''}</td>
-        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${paginaAanpassen(z) ? doorKnop(acties, 'zw_pagina', z.id, 'Pagina aanpassen', 'link') : ''}${altWoorden(z).length ? doorKnop(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus') : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altWoorden(z).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
+        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${paginaAanpassen(z) ? doorKnop(acties, 'zw_pagina', z.id, 'Pagina aanpassen', 'link') : ''}${altKeuring.get(z.id).length ? doorKnopWoorden(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus', altKeuring.get(z.id)) : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altKeuring.get(z.id).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
       </tbody></table></div></div>` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
     window.lucide?.createIcons();
   };

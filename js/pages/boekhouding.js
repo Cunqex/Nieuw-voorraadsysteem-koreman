@@ -1,7 +1,7 @@
 // Kasboek, de extra tabbladen: bonnetjes en kosten, bankafschrift controleren en het totaaloverzicht voor de accountant.
-import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261222124714';
-import { aanbiederVan, isCreditcard, laadKoppelGegevens, voorstelUitbetaling, voorstelCreditcard, uitTekst, ccTekst, koppelUitbetaling, koppelCreditcard, kiesUitbetaling, kiesCreditcard, ontkoppel } from '../uitbetalingen.js?v=20261222124714';
-import { iso } from './rapportage.js?v=20261222124714';
+import { sb, check, esc, money, $, setTitle, alles, vandaag, datum, toast, modal, confirmBox, formFields, mediaUrl, on } from '../ui.js?v=20261222130421';
+import { aanbiederVan, isCreditcard, laadKoppelGegevens, voorstelUitbetaling, voorstelCreditcard, uitTekst, ccTekst, koppelUitbetaling, koppelCreditcard, kiesUitbetaling, kiesCreditcard, ontkoppel } from '../uitbetalingen.js?v=20261222130421';
+import { iso } from './rapportage.js?v=20261222130421';
 
 export const CATEGORIEEN = ['Brandstof', 'Auto en parkeren', 'Eten en representatie', 'Bedrijfsuitje en personeel', 'Reizen en verblijf', 'Kantoor en benodigdheden',
   'Huur en gebouw', 'Energie', 'Telefoon en internet', 'Software en abonnementen', 'Marketing en beurzen', 'Verzekeringen', 'Bankkosten', 'Transactiekosten', 'Inkoop tapijten', 'Belastingen', 'Onderhoud en reparatie', 'Overig'];
@@ -418,4 +418,4 @@ export async function renderBank(c) {
 // ====================== Totaaloverzicht ======================
 
 // Het totaaloverzicht staat in totaaloverzicht.js
-export { render as renderTotaal } from './totaaloverzicht.js?v=20261222124714';
+export { render as renderTotaal } from './totaaloverzicht.js?v=20261222130421';

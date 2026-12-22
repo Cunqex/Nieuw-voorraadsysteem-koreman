@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261222124714';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261222124714';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261222130421';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261222130421';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -25,6 +25,24 @@ export async function inkoopInfo(a) {
   return { m2: p, bron: p == null ? 'geen inkoopprijs bekend' : 'inkoopprijs per stuk (geen maat bekend)' };
 }
 export async function inkoopPerM2(a) { return (await inkoopInfo(a)).m2; }
+// Inkoopprijs van het hele tapijt (stukprijs): uit de inkooporder, anders de inkoopprijs per stuk van het artikel, anders m²-prijs × oppervlak
+export async function inkoopStuk(a) {
+  try {
+    const { data } = await sb.from('v_inkoopregel_kostprijs').select('inkoopregel_id, kostprijs_eur_stuk').eq('artikel_id', a.id).order('inkoopregel_id', { ascending: false }).limit(1);
+    if (Number(data?.[0]?.kostprijs_eur_stuk) > 0) return { stuk: Number(data[0].kostprijs_eur_stuk), bron: 'kostprijs per stuk uit de inkooporder' };
+  } catch { /* geen inkooporder */ }
+  if (Number(a.inkoopprijs) > 0) return { stuk: Number(a.inkoopprijs), bron: 'inkoopprijs per stuk van het artikel' };
+  const opp = a.lengte_cm && a.breedte_cm ? (Number(a.lengte_cm) * Number(a.breedte_cm)) / 10000 : null;
+  if (Number(a.inkoopprijs_m2) > 0 && opp) return { stuk: Number(a.inkoopprijs_m2) * opp, bron: `inkoopprijs per m² × ${opp.toLocaleString('nl-NL', { maximumFractionDigits: 3 })} m²` };
+  return { stuk: null, bron: 'geen inkoopprijs bekend' };
+}
+// Afkorting van de leverancier voor op het prijskaartje (eerste 4 letters, bv. Shivam Carpets -> shiv): wij herkennen hem, de klant niet
+export async function levNaam(a) {
+  if (a.leveranciers?.naam) return a.leveranciers.naam;
+  if (!a.leverancier_id) return '';
+  return (await sb.from('leveranciers').select('naam').eq('id', a.leverancier_id).maybeSingle()).data?.naam || '';
+}
+export const levAfkorting = (naam) => String(naam || '').normalize('NFD').replace(/[^a-zA-Z]/g, '').slice(0, 4).toLowerCase();
 export const inkoopcode = (p) => (!(Number(p) > 0) ? '' : `60${Math.round(Number(p))}4`);
 // Nummer van de leverancier vóór de code: het kaartnummer bij de leverancier, anders het gewone leveranciersnummer
 export async function levNummer(a) {
@@ -178,7 +196,7 @@ export function staalkaart(k, logoUrl, qr) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261222124714');
+  const { mediaUrl } = await import('./ui.js?v=20261222130421');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -367,14 +385,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222124714');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222130421');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222124714');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222130421');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261222124714');
-  const { printHtml } = await import('./kaarten.js?v=20261222124714');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261222130421');
+  const { printHtml } = await import('./kaarten.js?v=20261222130421');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({

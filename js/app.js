@@ -1,25 +1,25 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261222131642';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222131642';
-import * as dashboard from './pages/dashboard.js?v=20261222131642';
-import * as artikelen from './pages/artikelen.js?v=20261222131642';
-import * as designs from './pages/designs.js?v=20261222131642';
-import * as relaties from './pages/relaties.js?v=20261222131642';
-import * as inkoop from './pages/inkoop.js?v=20261222131642';
-import * as verkoop from './pages/verkoop.js?v=20261222131642';
-import * as stalen from './pages/stalen.js?v=20261222131642';
-import * as instellingen from './pages/instellingen.js?v=20261222131642';
-import * as importeren from './pages/importeren.js?v=20261222131642';
-import * as rapportage from './pages/rapportage.js?v=20261222131642';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261222131642';
-import * as reiniging from './pages/reiniging.js?v=20261222131642';
-import * as reviews from './pages/reviews.js?v=20261222131642';
-import * as telling from './pages/telling.js?v=20261222131642';
-import * as kasboek from './pages/kasboek.js?v=20261222131642';
-import * as boekhouding from './pages/boekhouding.js?v=20261222131642';
-import * as marketing from './pages/marketing.js?v=20261222131642';
-import * as docs from './docs.js?v=20261222131642';
-import { prodMeldingen } from './orderkaart.js?v=20261222131642';
-import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261222131642';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261222164841';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222164841';
+import * as dashboard from './pages/dashboard.js?v=20261222164841';
+import * as artikelen from './pages/artikelen.js?v=20261222164841';
+import * as designs from './pages/designs.js?v=20261222164841';
+import * as relaties from './pages/relaties.js?v=20261222164841';
+import * as inkoop from './pages/inkoop.js?v=20261222164841';
+import * as verkoop from './pages/verkoop.js?v=20261222164841';
+import * as stalen from './pages/stalen.js?v=20261222164841';
+import * as instellingen from './pages/instellingen.js?v=20261222164841';
+import * as importeren from './pages/importeren.js?v=20261222164841';
+import * as rapportage from './pages/rapportage.js?v=20261222164841';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261222164841';
+import * as reiniging from './pages/reiniging.js?v=20261222164841';
+import * as reviews from './pages/reviews.js?v=20261222164841';
+import * as telling from './pages/telling.js?v=20261222164841';
+import * as kasboek from './pages/kasboek.js?v=20261222164841';
+import * as boekhouding from './pages/boekhouding.js?v=20261222164841';
+import * as marketing from './pages/marketing.js?v=20261222164841';
+import * as docs from './docs.js?v=20261222164841';
+import { prodMeldingen } from './orderkaart.js?v=20261222164841';
+import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261222164841';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -220,7 +220,7 @@ if (SUPABASE_URL.includes('JOUW-PROJECT') || SUPABASE_ANON_KEY.includes('JOUW-')
     const { error } = await sb.auth.signInWithPassword({ email: f.email.value, password: f.password.value });
     $('#login-msg').textContent = error ? 'Inloggen mislukt: ' + error.message : '';
   };
-  $('#logout').onclick = async () => { await sb.auth.signOut(); };
+  $('#logout').onclick = async () => { try { localStorage.removeItem('media-urls-v1'); } catch { /* geen opslag */ } await sb.auth.signOut(); };
   $('#menu-toggle').onclick = () => { $('#sidebar').classList.add('open'); $('#backdrop').classList.add('open'); };
   $('#backdrop').onclick = closeMenu;
   initZoeken();

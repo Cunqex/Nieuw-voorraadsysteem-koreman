@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222131642';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261222164841';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -174,14 +174,25 @@ export function readForm(form) {
 }
 
 // ---------- Storage (foto's / CAD's) ----------
+// De link naar een foto blijft een week dezelfde en wordt in de browser onthouden. Daardoor haalt de browser een foto
+// maar één keer op (uit zijn eigen cache) in plaats van bij elk bezoek opnieuw: dat scheelt veel dataverkeer bij Supabase.
+const URL_GELDIG = 7 * 24 * 3600;            // seconden dat een link werkt
+const URL_HERGEBRUIK = 6 * 24 * 3600 * 1000; // zo lang gebruiken we dezelfde link opnieuw
+const URL_SLEUTEL = 'media-urls-v1';
 const urlCache = new Map();
+try { Object.entries(JSON.parse(localStorage.getItem(URL_SLEUTEL) || '{}')).forEach(([p, [url, exp]]) => { if (exp > Date.now()) urlCache.set(p, { url, exp }); }); } catch { /* geen opslag */ }
+let urlTimer = null;
+const bewaarUrls = () => { clearTimeout(urlTimer); urlTimer = setTimeout(() => {
+  try { const o = {}; const nu = Date.now(); urlCache.forEach((v, p) => { if (v.exp > nu) o[p] = [v.url, v.exp]; }); localStorage.setItem(URL_SLEUTEL, JSON.stringify(o)); } catch { /* opslag vol: dan alleen in het geheugen */ }
+}, 400); };
+export function wisMediaUrls() { urlCache.clear(); try { localStorage.removeItem(URL_SLEUTEL); } catch { /* geen opslag */ } }
 export async function mediaUrl(path) {
   if (!path) return null;
   const c = urlCache.get(path);
   if (c && c.exp > Date.now()) return c.url;
-  const { data } = await sb.storage.from('media').createSignedUrl(path, 3600);
+  const { data } = await sb.storage.from('media').createSignedUrl(path, URL_GELDIG);
   if (!data) return null;
-  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + 50 * 60 * 1000 });
+  urlCache.set(path, { url: data.signedUrl, exp: Date.now() + URL_HERGEBRUIK }); bewaarUrls();
   return data.signedUrl;
 }
 // Vul alle <img data-path="..."> in een container (alle links in één verzoek)
@@ -190,12 +201,20 @@ export async function loadImages(root) {
   const now = Date.now();
   const need = [...new Set(imgs.map((i) => i.dataset.path))].filter((p) => !(urlCache.get(p)?.exp > now));
   for (let i = 0; i < need.length; i += 100) {
-    const { data } = await sb.storage.from('media').createSignedUrls(need.slice(i, i + 100), 3600);
-    (data || []).forEach((d) => { if (d.signedUrl) urlCache.set(d.path, { url: d.signedUrl, exp: now + 50 * 60 * 1000 }); });
+    const { data } = await sb.storage.from('media').createSignedUrls(need.slice(i, i + 100), URL_GELDIG);
+    (data || []).forEach((d) => { if (d.signedUrl) urlCache.set(d.path, { url: d.signedUrl, exp: now + URL_HERGEBRUIK }); });
   }
+  if (need.length) bewaarUrls();
   imgs.forEach((img) => {
     const u = urlCache.get(img.dataset.path)?.url;
-    img.onerror = () => { img.removeAttribute('src'); img.classList.add('img-fout'); };
+    // lukt een onthouden link niet meer (foto vervangen of verwijderd): één keer een verse link proberen
+    img.onerror = () => {
+      if (!img.dataset.opnieuw && urlCache.has(img.dataset.path)) { img.dataset.opnieuw = '1'; urlCache.delete(img.dataset.path); bewaarUrls();
+        mediaUrl(img.dataset.path).then((v) => { if (v) img.src = v; else { img.removeAttribute('src'); img.classList.add('img-fout'); } }); return; }
+      img.removeAttribute('src'); img.classList.add('img-fout'); };
+    // foto's buiten beeld pas ophalen als je ernaartoe scrolt
+    if (!img.hasAttribute('loading') && !location.hash.startsWith('#/doc') && !img.closest('.modal, .vel, .print')) img.loading = 'lazy'; // niet op documenten die geprint worden
+    img.decoding = 'async';
     if (u) img.src = u; else img.classList.add('img-fout');
   });
 }
@@ -219,7 +238,7 @@ export async function uploadFile(folder, file) {
   file = await verkleinFoto(file);
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, '_');
   const path = `${folder}/${Date.now()}-${safe}`;
-  check(await sb.storage.from('media').upload(path, file, { upsert: false }));
+  check(await sb.storage.from('media').upload(path, file, { upsert: false, cacheControl: '31536000' }));
   return path;
 }
 

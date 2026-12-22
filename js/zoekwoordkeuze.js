@@ -57,6 +57,8 @@ export function accountStand({ kw = [], neg = [], oordeel = [], log = [] }) {
     if (k.status === 'aan') staat.set(s, 'aan');
     else if (k.status === 'gepauzeerd' && !staat.has(s)) staat.set(s, 'gepauzeerd');
   }
+  // Alles van vóór de uitlezing zit er al in: alleen latere gebeurtenissen leggen we eroverheen.
+  const standOp = kw.map((k) => String(k.stand_op || '')).sort().pop() || '';
   const campagnes = [...new Set([...kw, ...oordeel].map((r) => r.campagne).filter(Boolean))];
   const later = [];
   for (const z of oordeel) {
@@ -72,7 +74,8 @@ export function accountStand({ kw = [], neg = [], oordeel = [], log = [] }) {
     const campagne = campagnes.find((c) => String(w.waar || '').startsWith(c));
     if (st && campagne) later.push({ op: w.uitgevoerd_op, campagne, woorden, st });
   }
-  later.sort((a, b) => new Date(a.op || 0) - new Date(b.op || 0))
+  later.filter((x) => String(x.op || '').slice(0, 10) >= standOp)
+    .sort((a, b) => new Date(a.op || 0) - new Date(b.op || 0))
     .forEach((x) => x.woorden.forEach((w) => staat.set(sleutel(x.campagne, w), x.st)));
   return { kw, neg: neg.filter((n) => n.niveau !== 'opmerking'), staat, campagnes };
 }
@@ -107,4 +110,33 @@ export function keur(stand, woord, { campagne = null, groep = null } = {}) {
 export function keurAlternatieven(stand, z) {
   const plek = { campagne: z.campagne, groep: groepVan(stand, z.campagne, z.zoekwoord) };
   return alternatieven(z.alternatief, z.zoekwoord).map((w) => keur(stand, w, plek));
+}
+
+// ---------- Uitsluitingen: wat staat er al? ----------
+// De voorstellen noemen campagnes kort ("Afspraken + Reinigen"); hier de campagnes uit de uitlezing die daarbij horen.
+export function uitsluitCampagnes(stand, tekst) {
+  const t = norm(tekst);
+  const alle = [...new Set([...stand.campagnes, ...stand.neg.map((n) => n.campagne)])];
+  if (t.includes('alle zoekcampagnes')) return alle.filter((c) => !/shopping|performance max|deutschland/i.test(c));
+  const DELEN = [['afspraken', /afspraken/i], ['reinigen', /reinigen/i], ['branding', /branding/i], ['shopping', /shopping/i], ['performance max', /performance max/i], ['deutschland', /deutschland/i]];
+  return alle.filter((c) => DELEN.some(([kort, re]) => t.replace(/\(.*$/, '').includes(kort) && re.test(c)));
+}
+
+// "beste/goede tapijtreiniger" -> beide woorden voluit; "vlek/vlekken" -> elk apart
+function varianten(woord) {
+  const delen = woord.split('/').map((d) => d.trim()).filter(Boolean);
+  const staart = delen[delen.length - 1].split(' ').slice(1).join(' ');
+  return delen.map((d) => (staart && !d.includes(' ') ? `${d} ${staart}` : d));
+}
+
+// Per voorgesteld uitsluitingswoord: in welke campagnes ontbreekt het nog? ("[woord]" = exact, anders woordgroep)
+export function keurUitsluitingen(stand, woorden, campagneTekst) {
+  const camps = uitsluitCampagnes(stand, campagneTekst);
+  const staatEr = (c, w, exact) => stand.neg.some((n) => n.campagne === c && n.niveau === 'campagne'
+    && (exact || matchNorm(n.match) !== 'exact') && houdtTegen(n, w));
+  return woorden.map((woord) => {
+    const exact = /^\[.*\]$/.test(woord.trim());
+    const ontbreekt = camps.filter((c) => !varianten(woord).every((w) => staatEr(c, w, exact)));
+    return { woord, ok: !camps.length || ontbreekt.length > 0, ontbreekt };
+  });
 }

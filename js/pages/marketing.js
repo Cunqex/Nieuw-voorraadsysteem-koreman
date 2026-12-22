@@ -1,8 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261222130126';
-import { accountStand, keur, keurAlternatieven, losseWoorden } from '../zoekwoordkeuze.js?v=20261222130126';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261222131642';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden } from '../zoekwoordkeuze.js?v=20261222131642';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -801,7 +801,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261222130126');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261222131642');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -913,14 +913,21 @@ function zwMetOordeel(stand, zw) {
 }
 const euro2 = (n) => `€ ${Number(n || 0).toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const somKosten = (rows) => rows.reduce((t, r) => t + Number(r.kosten_90d ?? r.kosten ?? 0), 0);
-const STAND_NOOT = 'Stand van 5 december 2026, na de goedgekeurde wijzigingen. Cijfers: laatste 90 dagen (6 sep t/m 4 dec 2026), bron Google Ads via Supermetrics.';
+// Datum van de laatste uitlezing; zoektermen worden apart ververst en houden hun eigen datum
+const standOp = (rows) => rows.map((r) => r.stand_op).filter(Boolean).sort().pop() || '';
+function standNoot(rows) {
+  const op = standOp(rows); if (!op) return 'Bron: Google Ads via Supermetrics.';
+  const dag = (n) => { const d = new Date(`${op}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - n); return dagNL(d); };
+  return `Stand van ${dag(0)}. Cijfers: laatste 90 dagen (${dag(90)} t/m ${dag(1)}), bron Google Ads via Supermetrics.`;
+}
 const sorteerKosten = (rows, veld) => [...rows].sort((a, b) => Number(b[veld] || 0) - Number(a[veld] || 0));
 
 function standRegel(st) {
   if (!st.kw.length && !st.neg.length && !st.zt.length) return '';
   const aan = st.kw.filter((k) => k.status === 'aan').length;
   return `<p class="small">De export bevat ook de volledige lijsten uit het account: <b>${num(st.kw.length)}</b> zoekwoorden (${num(aan)} aan),
-    <b>${num(st.neg.filter((n) => n.niveau !== 'opmerking').length)}</b> uitsluitingen en <b>${num(st.zt.length)}</b> zoektermen waarop geklikt is (90 dagen).</p>`;
+    <b>${num(st.neg.filter((n) => n.niveau !== 'opmerking').length)}</b> uitsluitingen en <b>${num(st.zt.length)}</b> zoektermen waarop geklikt is (90 dagen).
+    ${standOp(st.kw) ? `Uitgelezen op ${esc(dagNL(standOp(st.kw)))}${standOp(st.zt) && standOp(st.zt) !== standOp(st.kw) ? `; de zoektermen op ${esc(dagNL(standOp(st.zt)))}` : ''}.` : ''}</p>`;
 }
 
 function wijzigingenBlok(log, st = { kw: [], neg: [], zt: [] }) {
@@ -965,18 +972,18 @@ async function wijzigingenExcel(log, zw, st = { kw: [], neg: [], zt: [] }) {
   const ZW_KOP = ['Campagne', 'Advertentiegroep', 'Groep staat', 'Zoekwoord', 'Match', 'Status', 'Vertoningen 90d', 'Klikken 90d', 'Kosten 90d (€)', 'Kwaliteitsscore', 'Oordeel', 'Waarom (oordeel)', 'Wijziging'];
   const kwRijen = zwMetOordeel(st.kw, zw).map((k) => [k.campagne, k.groep, k.groep_status, k.zoekwoord, k.match, k.status, Number(k.impr_90d || 0), Number(k.klikken_90d || 0), Number(k.kosten_90d || 0), k.qs || '',
     k._o?.oordeel || '', k._o?.onderbouwing || '', (String(k._o?.status || '').split('→')[1] || '').trim()]);
-  const NEG_KOP = ['Campagne', 'Niveau', 'Advertentiegroep', 'Uitgesloten woord', 'Match'];
+  const NEG_KOP = ['Campagne', 'Niveau', 'Advertentiegroep of gedeelde lijst', 'Uitgesloten woord', 'Match'];
   const negRijen = st.neg.map((n) => [n.campagne, n.niveau, n.groep || '', n.woord, n.match || '']);
   const ZT_KOP = ['Campagne', 'Advertentiegroep', 'Via zoekwoord', 'Zoekterm (wat de klant typte)', 'Vertoningen', 'Klikken', 'Kosten (€)', 'Soort zoekterm', 'Echte acties'];
   const ztRijen = sorteerKosten(st.zt, 'kosten').map((z) => [z.campagne, z.groep || '', z.zoekwoord || '', z.zoekterm, Number(z.impr || 0), Number(z.klikken || 0), Number(z.kosten || 0), z.categorie || '', z.echte_actie || '']);
-  const kop = (titel, extra) => [[titel], [STAND_NOOT], ...(extra ? [[extra]] : []), []];
+  const kop = (titel, rows, extra) => [[titel], [standNoot(rows)], ...(extra ? [[extra]] : []), []];
   const bladen = [
     ['Wijzigingen', ovz, [6, 30, 18, 50, 40, 60, 34, 16, 16, 22, 26, 45, 40, 10]],
     ['Details per woord', details, [6, 34, 18, 70]],
     ...(zw.length ? [['Oordeel per zoekwoord', oord, [30, 8, 26, 18, 12, 10, 6, 22, 60, 50, 34]]] : []),
-    ...(st.kw.length ? [['Alle zoekwoorden', [...kop('Alle zoekwoorden in het account', 'Groep staat "niet in huidige uitlezing": woord dat in de 90 dagen kosten had maar nu verwijderd is.'), ZW_KOP, ...kwRijen], [28, 20, 14, 34, 10, 14, 12, 10, 12, 10, 22, 60, 30]]] : []),
-    ...(st.neg.length ? [['Uitsluitingen', [...kop('Uitgesloten zoekwoorden (hierop wordt de advertentie níet getoond)'), NEG_KOP, ...negRijen], [28, 16, 20, 50, 12]]] : []),
-    ...(st.zt.length ? [['Zoektermen 90d', [...kop('Zoektermen waarop geklikt is', 'Alleen zoektermen met minimaal 1 klik. "Echte acties" = afspraak, formulier of aankoop; geen paginabezoek.'), ZT_KOP, ...ztRijen], [28, 20, 26, 44, 12, 10, 12, 34, 40]]] : []),
+    ...(st.kw.length ? [['Alle zoekwoorden', [...kop('Alle zoekwoorden in het account', st.kw, 'Groep staat "niet in huidige uitlezing": woord dat in de 90 dagen kosten had maar nu verwijderd is.'), ZW_KOP, ...kwRijen], [28, 20, 14, 34, 10, 14, 12, 10, 12, 10, 22, 60, 30]]] : []),
+    ...(st.neg.length ? [['Uitsluitingen', [...kop('Uitgesloten zoekwoorden (hierop wordt de advertentie níet getoond)', st.neg), NEG_KOP, ...negRijen], [28, 16, 20, 50, 12]]] : []),
+    ...(st.zt.length ? [['Zoektermen 90d', [...kop('Zoektermen waarop geklikt is', st.zt, 'Alleen zoektermen met minimaal 1 klik. "Echte acties" = afspraak, formulier of aankoop; geen paginabezoek.'), ZT_KOP, ...ztRijen], [28, 20, 26, 44, 12, 10, 12, 34, 40]]] : []),
   ];
   try {
     const X = await import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs');
@@ -1040,13 +1047,13 @@ function standPrint(zw, st) {
     ${rows.map((k) => `<tr><td><b>${esc(k.zoekwoord)}</b></td><td>${esc(k.match)}</td><td>${esc(k.campagne)} · ${esc(k.groep)}</td><td>${esc(k.status)}</td><td class="r">${num(k.impr_90d)}</td><td class="r">${num(k.klikken_90d)}</td><td class="r">${euro2(k.kosten_90d)}</td><td class="r">${esc(k.qs || '–')}</td><td>${esc(k._o?.oordeel || '–')}</td></tr>`).join('')}
     </tbody></table>`;
   const negGroep = {};
-  st.neg.forEach((n) => { const s = n.niveau === 'opmerking' ? `${n.campagne} · opmerking` : `${n.campagne} · ${n.niveau === 'campagne' ? 'hele campagne' : `groep ${n.groep}`}`; (negGroep[s] = negGroep[s] || []).push(n); });
+  st.neg.forEach((n) => { const s = n.niveau === 'opmerking' ? `${n.campagne} · opmerking` : `${n.campagne} · ${n.niveau === 'campagne' ? n.groep || 'hele campagne' : `groep ${n.groep}`}`; (negGroep[s] = negGroep[s] || []).push(n); });
   const cat = {};
   st.zt.forEach((z) => { const k = z.categorie || 'onbekend'; cat[k] = cat[k] || { n: 0, kl: 0, k: 0 }; cat[k].n++; cat[k].kl += Number(z.klikken || 0); cat[k].k += Number(z.kosten || 0); });
   const topZt = sorteerKosten(st.zt, 'kosten').slice(0, 60);
   return `
     <h2 class="nieuw">Alle zoekwoorden in het account</h2>
-    <p class="sub">${esc(STAND_NOOT)} In totaal ${num(kw.length)} zoekwoorden: ${num(aan.length)} staan aan, ${num(uitMet.length)} staan uit of zijn verwijderd maar hadden wel kosten, ${num(uitZonder)} staan uit zonder kosten (die staan alleen in de Excel).</p>
+    <p class="sub">${esc(standNoot(kw))} In totaal ${num(kw.length)} zoekwoorden: ${num(aan.length)} staan aan, ${num(uitMet.length)} staan uit of zijn verwijderd maar hadden wel kosten, ${num(uitZonder)} staan uit zonder kosten (die staan alleen in de Excel).</p>
     <h2>Zoekwoorden die aan staan (${num(aan.length)}, samen ${euro2(somKosten(aan))} in 90 dagen)</h2>${kwTabel(aan)}
     ${uitMet.length ? `<h2>Uitgezet of verwijderd, wel kosten in 90 dagen (${num(uitMet.length)}, samen ${euro2(somKosten(uitMet))})</h2>${kwTabel(uitMet)}` : ''}
     ${st.neg.length ? `<h2 class="nieuw">Uitsluitingen (${num(st.neg.filter((n) => n.niveau !== 'opmerking').length)})</h2>
@@ -1065,10 +1072,13 @@ const oFilter = { oordeel: '', campagne: '' };
 // ---------- Doorvoeren vanaf de oordeelpagina ----------
 // Een klik maakt (via de databasefunctie oordeel_doorvoeren) een goedgekeurde aanbeveling met een vast plan.
 // De Claude-taak "goedgekeurde aanbevelingen uitvoeren" voert precies dat plan uit in Google Ads.
-const uitsWoorden = (u) => String(u.woord || '').split(',').map((w) => w.replace(/\s*\(.*$/, '').trim()).filter((w) => w.length >= 2);
+const uitsWoorden = (u) => String(u.woord || '').replace(/\s*\([^)]*\)/g, '').split(',').map((w) => w.trim()).filter((w) => w.length >= 2);
 // Moet de pagina waar het zoekwoord naartoe linkt anders? (staat in het oordeel of de aanbeveling)
 const paginaAanpassen = (z) => /^\/[a-z0-9/_-]+$/.test(z.pagina || '') && /enabled/i.test(z.status || '')
   && /eind-?url|url aanpassen|homepage|oude? adres|linkt naar|gaat naar|pagina-ervaring|landingspagina|juiste pagina/i.test(`${z.onderbouwing || ''} ${z.alternatief || ''}`);
+// Een pagina per zoekwoord instellen kan Claude niet (gebleken op 16 december 2026): dus geen knop, wel wat er met de hand moet
+const paginaHand = (acties, z) => `<div class="mk-door-cel"><span class="badge"><i data-lucide="hand"></i> Pagina: met de hand</span>
+  <div class="muted small">Google Ads › Zoekwoorden › "${esc(z.zoekwoord)}" › Uiteindelijke URL › koremanmaastricht.nl${esc(z.pagina)}</div>${doorStand(acties.get(`oordeel:zw_pagina:${z.id}`))}</div>`;
 const staatAan = (z) => /enabled/i.test(z.status || '');
 function doorStand(a) {
   if (!a) return '';
@@ -1089,6 +1099,20 @@ const redenen = (keuring) => { const af = keuring.filter((k) => !k.ok); return a
 function doorKnopWoorden(acties, actie, id, label, icoon, keuring) {
   if (!keuring.length || keuring.some((k) => k.ok)) return doorKnop(acties, actie, id, label, icoon);
   return `<div class="mk-door-cel">${redenen(keuring)}${doorStand(acties.get(`oordeel:${actie}:${id}`))}</div>`;
+}
+// Uitsluitingswoorden: knop alleen als er nog iets ontbreekt
+function doorKnopUitsluiten(acties, id, keuring) {
+  const klaar = keuring.filter((k) => !k.ok);
+  const af = klaar.length ? `<div class="muted small mk-door-af">${klaar.length === keuring.length ? '' : `Staat er al: ${klaar.map((k) => esc(k.woord)).join(', ')}`}</div>` : '';
+  if (keuring.length && klaar.length === keuring.length) return `<div class="mk-door-cel">${AL_GEDAAN}${doorStand(acties.get(`oordeel:uitsluiten:${id}`))}</div>`;
+  return `${doorKnop(acties, 'uitsluiten', id, 'Uitsluiten', 'ban')}${af}`;
+}
+const AL_GEDAAN = '<span class="badge green"><i data-lucide="check"></i> Al gedaan</span>';
+// Advertentiebevinding: de wekelijkse scan zet in data.stand wat er al gedaan of besloten is
+const ADV_STAND = { gedaan: AL_GEDAAN, afgewezen: '<span class="badge red">Afgewezen</span>', niets_nodig: '<span class="badge green">Niets nodig</span>', deels: '<span class="badge orange">Deels gedaan</span>' };
+function advStand(a) {
+  const st = a.stand; if (!st || !ADV_STAND[st.status]) return '';
+  return `<div class="mk-door-stand">${ADV_STAND[st.status]}${st.datum ? ` <span class="muted small">nagekeken ${esc(dagNL(st.datum))}</span>` : ''}${st.uitleg ? `<div class="small">${esc(st.uitleg)}</div>` : ''}</div>`;
 }
 async function doorvoerModal({ titel, gebeurt, waarom, extra = '', lees = () => ({}) }) {
   return modal({ title: titel, submitLabel: 'Goedkeuren en doorvoeren',
@@ -1118,6 +1142,7 @@ export async function renderOordeel(c) {
   const stand = accountStand({ kw: stKw, neg: stNeg, oordeel: zw, log });
   const altKeuring = new Map(zw.map((z) => [z.id, keurAlternatieven(stand, z)]));
   const keurLos = (tekst) => losseWoorden(tekst).map((w) => keur(stand, w));
+  const keurUits = (u) => keurUitsluitingen(stand, uitsWoorden(u), u.campagne);
   const doorRijen = await veilig(sb.from('marketing_aanbevelingen').select('id, bron, status, uitvoer_status, uitvoer_resultaat, uitvoer_klaar_op').like('bron', 'oordeel:%').order('id'));
   const acties = new Map(doorRijen.map((a) => [a.bron, a]));   // laatste per voorstel
   const laatstBij = [...zw.map((z) => z.bijgewerkt), ...bev.map((b) => b.bijgewerkt)].filter(Boolean).sort().pop();
@@ -1174,22 +1199,22 @@ export async function renderOordeel(c) {
       ${bronRegel(bronVan('nieuwe_kandidaat'), perVan('nieuwe_kandidaat'))}</div>` : '';
 
   const blokUits = uits.length ? `<div class="card"><h2>Uitsluitingswoorden <span class="spacer"></span>${KLIK}</h2>
-      <p class="muted small">Woorden waarbij de advertentie juist níet getoond moet worden. Bedrag = wat zoektermen met dit woord in 90 dagen kostten. Per regel door te voeren; woorden die al uitgesloten zijn, slaat Claude over.</p>
-      ${tabel(['Uitsluiten', 'Campagne', 'Kosten 90d', 'Waarom', 'Doorvoeren'], uits.map((u) => `<tr><td><b>${esc(u.woord)}</b></td><td>${esc(u.campagne || '–')}</td><td>${esc(u.bedrag || '–')}</td><td>${esc(u.toelichting || '')}${u.bron ? `<div class="muted small">Bron: ${esc(u.bron)}</div>` : ''}</td><td>${doorKnop(acties, 'uitsluiten', u._id, 'Uitsluiten', 'ban')}</td></tr>`))}
+      <p class="muted small">Woorden waarbij de advertentie juist níet getoond moet worden. Bedrag = wat zoektermen met dit woord in 90 dagen kostten. Staat een woord al uitgesloten in Google Ads, dan staat er "Al gedaan".</p>
+      ${tabel(['Uitsluiten', 'Campagne', 'Kosten 90d', 'Waarom', 'Doorvoeren'], uits.map((u) => `<tr><td><b>${esc(u.woord)}</b></td><td>${esc(u.campagne || '–')}</td><td>${esc(u.bedrag || '–')}</td><td>${esc(u.toelichting || '')}${u.bron ? `<div class="muted small">Bron: ${esc(u.bron)}</div>` : ''}</td><td>${doorKnopUitsluiten(acties, u._id, keurUits(u))}</td></tr>`))}
       ${bronRegel(bronVan('uitsluiting'), perVan('uitsluiting'))}</div>` : '';
 
   const blokAdv = adv.length ? `<div class="card"><h2>Advertenties, Performance Max en Shopping <span class="spacer"></span><span class="mk-echt">Google Ads + Google Analytics</span></h2>
       <div class="mk-bev">${adv.map((a) => `<div class="mk-bev-kaart">
         <div class="mk-bev-kop"><b>${esc(a.onderwerp)}</b>${bevBadge(a.oordeel)}</div>
         <p>${esc(a.bevinding || '')}</p>
-        ${a.voorstel ? `<div class="mk-ads-let"><i data-lucide="lightbulb"></i><span><b>Aanbeveling:</b> ${esc(a.voorstel)}</span></div>${doorKnop(acties, 'advertentie', a._id, 'Doorvoeren')}` : ''}
+        ${a.voorstel ? `<div class="mk-ads-let"><i data-lucide="lightbulb"></i><span><b>Aanbeveling:</b> ${esc(a.voorstel)}</span></div>${advStand(a)}${ADV_STAND[a.stand?.status] ? '' : doorKnop(acties, 'advertentie', a._id, 'Doorvoeren')}` : ''}
         ${a.bron ? `<span class="muted small">Bron ${esc(a.bron)}</span>` : ''}
       </div>`).join('')}</div>
       ${bronRegel(bronVan('advertentie'), perVan('advertentie'))}</div>` : '';
 
   const blokLog = log.length ? wijzigingenBlok(log, st) : '';
   const blokWijz = wijz.length && !log.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
-      <p class="muted small">Niets hiervan is uitgevoerd. Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
+      <p class="muted small">Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
       ${tabel(['Nr', 'Voorgestelde wijziging', 'Status'], wijz.map((w) => `<tr><td><b>${esc(w.id)}</b></td><td>${esc(w.wijziging)}</td><td><span class="badge orange">${esc(w.status || 'voorstel - eerst goedkeuren')}</span></td></tr>`))}
       ${bronRegel(bronVan('wijziging'), perVan('wijziging'))}</div>` : '';
 
@@ -1205,7 +1230,7 @@ export async function renderOordeel(c) {
     <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Belangrijk bij "afspraken":</b> sinds de overstap naar Shopify (juli 2026) worden formulieren en afspraken vrijwel niet meer gemeten.
       Staat er bij een zoekwoord "0 afspraken", dan betekent dat: <b>niet gemeten</b>, niet per se slecht. Wat Google "conversies" noemt is meestal "iemand bleef 3 minuten op de site", geen klant.
       Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</span></div>
-    <div class="help mk-door-uitleg"><i data-lucide="zap"></i><span><b>Dit oordeel wordt elke maandagochtend automatisch bijgewerkt</b>${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}.
+    <div class="help mk-door-uitleg"><i data-lucide="zap"></i><span><b>Dit oordeel wordt elke dinsdagochtend automatisch bijgewerkt</b>${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}.
       Bij elk voorstel staat waarom, en een knop om het door te voeren. Er verandert pas iets in Google Ads nadat u op zo'n knop klikt en het plan bevestigt. Elke wijziging komt in het logboek hieronder, met hoe u het terugdraait.</span></div>
     ${kernpunten}
     ${blokLog}
@@ -1242,9 +1267,6 @@ export async function renderOordeel(c) {
     if (actie === 'zw_pauzeer' && z) uit = await doorvoerModal({ titel: `Zoekwoord pauzeren: ${z.zoekwoord}`,
       gebeurt: `Het zoekwoord <b>${esc(z.zoekwoord)}</b> wordt gepauzeerd in campagne ${esc(z.campagne || '')}. Het wordt niet verwijderd; weer aanzetten kan altijd.`,
       waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')} <span class="muted">(${money(z.kosten_90d)} in 90 dagen, ${num(z.klikken_90d)} klikken)</span>` });
-    else if (actie === 'zw_pagina' && z) uit = await doorvoerModal({ titel: `Pagina aanpassen voor: ${z.zoekwoord}`,
-      gebeurt: `Wie op <b>${esc(z.zoekwoord)}</b> zoekt en op de advertentie klikt, komt voortaan op <b>koremanmaastricht.nl${esc(z.pagina)}</b>. Alleen de link van dit zoekwoord verandert; de advertentietekst en de andere zoekwoorden blijven zoals ze zijn. Bestaat de pagina niet, dan voert Claude het niet uit en meldt hij dat.`,
-      waarom: `${oordeelBadge(z.oordeel)} ${esc(z.onderbouwing || '')}<div style="margin-top:6px"><b>Aanbeveling:</b> ${esc(z.alternatief || '')}</div>` });
     else if (actie === 'zw_toevoegen' && z) uit = await doorvoerModal({ titel: `Beter zoekwoord toevoegen voor: ${z.zoekwoord}`,
       gebeurt: `De aangevinkte zoekwoorden worden als <b>exact zoekwoord</b> toegevoegd in de advertentiegroep van "${esc(z.zoekwoord)}" (${esc(z.campagne || '')}). Ze gaan meteen aan; het dagbudget van de campagne blijft gelijk.`,
       extra: `<div style="margin-top:12px"><span class="mk-lbl">Nieuwe zoekwoorden</span>${vinkKeuring(altKeuring.get(z.id))}</div>
@@ -1253,7 +1275,7 @@ export async function renderOordeel(c) {
       lees: (form) => { const w = gekozen(form); return w === false ? false : { woorden: w, pauzeer: !!form.querySelector('input[name=pauzeer]')?.checked }; } });
     else if (actie === 'uitsluiten') uit = await doorvoerModal({ titel: 'Uitsluitingswoorden toevoegen',
       gebeurt: `De aangevinkte woorden worden als uitsluitingswoord toegevoegd aan: <b>${esc(b.campagne || '')}</b>. De advertentie wordt dan niet meer getoond als iemand zo'n woord intypt. Woorden die er al staan, worden overgeslagen.`,
-      extra: `<div style="margin-top:12px"><span class="mk-lbl">Uitsluiten</span>${vink(uitsWoorden(b))}</div>`,
+      extra: `<div style="margin-top:12px"><span class="mk-lbl">Uitsluiten</span>${vink(keurUits(b).filter((k) => k.ok).map((k) => k.woord))}</div>`,
       waarom: `${esc(b.toelichting || '')}${b.bedrag ? ` <b>Kosten:</b> ${esc(b.bedrag)}` : ''}`,
       lees: (form) => { const w = gekozen(form); return w === false ? false : { woorden: w }; } });
     else if (actie === 'vervangen') uit = await doorvoerModal({ titel: 'Zoekwoord vervangen',
@@ -1293,7 +1315,7 @@ export async function renderOordeel(c) {
           <div class="mk-zw-cijfers"><span><b>${money(z.kosten_90d)}</b> kosten</span><span><b>${num(z.klikken_90d)}</b> klikken</span><span>QS <b>${esc(z.qs || '–')}</b></span></div></td>
         <td>${oordeelBadge(z.oordeel)}<div class="mk-zw-tekst">${metSchat(z.onderbouwing)}</div></td>
         <td><div>${metSchat(z.alternatief)}</div>${z.pagina ? `<div class="muted small mk-zw-pag">Pagina: <span class="mk-pagina">${esc(z.pagina)}</span></div>` : ''}</td>
-        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${paginaAanpassen(z) ? doorKnop(acties, 'zw_pagina', z.id, 'Pagina aanpassen', 'link') : ''}${altKeuring.get(z.id).length ? doorKnopWoorden(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus', altKeuring.get(z.id)) : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altKeuring.get(z.id).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
+        <td>${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${paginaAanpassen(z) ? paginaHand(acties, z) : ''}${altKeuring.get(z.id).length ? doorKnopWoorden(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus', altKeuring.get(z.id)) : ''}${staatAan(z) ? (z.oordeel === 'Goed' && !altKeuring.get(z.id).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '') : `<span class="badge"><i data-lucide="${/removed|verwijderd/i.test(z.status || '') ? 'trash-2' : 'pause'}"></i> ${/removed|verwijderd/i.test(z.status || '') ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}</td></tr>`).join('')}
       </tbody></table></div></div>` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
     window.lucide?.createIcons();
   };

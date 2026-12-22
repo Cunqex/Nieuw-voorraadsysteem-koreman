@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222115122';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261222115122';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222115122';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222115122';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261222115122';
-import { openArtikelPopup } from './artikelen.js?v=20261222115122';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222121314';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261222121314';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222121314';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222121314';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261222121314';
+import { openArtikelPopup } from './artikelen.js?v=20261222121314';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -45,6 +45,8 @@ export async function renderList(c, _p, query) {
   if (query.status && SO_STATUS[query.status]) $('#status', c).value = query.status;
   let modus = query.modus === 'klanten' ? 'klanten' : 'orders';
   const klantFilter = query.klant_id ? Number(query.klant_id) : null;
+  // bij de orders van één klant staat het filter standaard op Alles, maar je kunt het gewoon gebruiken
+  if (klantFilter && !(query.status && SO_STATUS[query.status])) $('#status', c).value = '';
   const zetModus = () => {
     c.querySelectorAll('[data-modus]').forEach((b) => b.classList.toggle('primary', b.dataset.modus === modus));
     $('#status', c).hidden = modus === 'klanten';
@@ -72,7 +74,7 @@ export async function renderList(c, _p, query) {
   };
   const load = async () => {
     if (modus === 'klanten') return loadKlanten();
-    const st = klantFilter ? '' : $('#status', c).value;
+    const st = $('#status', c).value;
     let rows = await alles(() => {
       let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, ondertapijt_mee, ondertapijt_klaar_op, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
       if (klantFilter) q = q.eq('klant_id', klantFilter);
@@ -198,6 +200,7 @@ export async function renderDetail(c, [id]) {
   const factLink = (f) => `#/doc/so/${so.id}/factuur?taal=${so.taal}&f=${f.id}`;
   const factNaam = (f) => (f.soort === 'deel' ? `Factuur ${f.factuurnummer} (aanbetaling ${num(f.pct)}%)` : deelFact.length ? `Factuur ${f.factuurnummer} (eindfactuur)` : `Factuur ${f.factuurnummer}`);
   const nogBestellen = regels.filter((r) => r.bestellen && !r.inkoopregel_id);
+  const kanBestellen = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst' && !r.inkoopregel_id && !r.geleverd);
   const zonderLev = nogBestellen.filter((r) => !r.artikelen?.leverancier_id);
   const allesGeleverd = regels.length && regels.every((r) => r.geleverd);
   const fysiekeRegels = regels.filter((r) => r.artikelen && r.artikelen.soort !== 'dienst');
@@ -285,7 +288,9 @@ export async function renderDetail(c, [id]) {
   c.innerHTML = `
     <div class="page-head"><a class="btn small" href="#/verkoop"><i data-lucide="arrow-left"></i> Verkooporders</a>
       <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}${docNrs(so) ? `<span class="small muted kop-docnrs">${esc(docNrs(so))}</span>` : ''}<span class="spacer"></span>
-      ${!geannuleerd ? '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>' : ''}
+      ${!geannuleerd ? (pos.length
+        ? pos.map((p) => `<a class="btn small" href="#/inkoop/${p.id}"><i data-lucide="shopping-cart"></i> Inkooporder ${p.ordernummer}</a>`).join('') + (kanBestellen.length ? '<button class="btn small" id="po-knop"><i data-lucide="plus"></i> Bijbestellen</button>' : '')
+        : '<button class="btn small" id="po-knop"><i data-lucide="shopping-cart"></i> Inkooporder</button>') : ''}
       ${!geannuleerd && regels.some((r) => r.artikelen && r.artikelen.soort !== 'dienst') ? '<button class="btn small" id="pakbon-knop" title="Pakbon maken om te laten tekenen bij afgifte"><i data-lucide="clipboard-check"></i> Pakbon</button>' : ''}
       ${!geannuleerd ? '<button class="btn danger small" id="annuleer">Annuleren</button>' : ''}
       ${geannuleerd || (!so.offertenummer && !so.orderbev_nummer && !so.factuurnummer) ? '<button class="btn danger small" id="del"><i data-lucide="trash-2"></i> Verwijderen</button>' : ''}

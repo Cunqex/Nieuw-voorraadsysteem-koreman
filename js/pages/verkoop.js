@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261216160048';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261216160048';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261216160048';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261216160048';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261216160048';
-import { openArtikelPopup } from './artikelen.js?v=20261216160048';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261222115122';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261222115122';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261222115122';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261222115122';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261222115122';
+import { openArtikelPopup } from './artikelen.js?v=20261222115122';
 
 // Orders waarvoor de klant ons nog geld schuldig kan zijn (offertes en geannuleerde/afgeronde orders tellen niet mee)
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -36,7 +36,7 @@ export async function renderList(c, _p, query) {
     <div class="toolbar">
       <div class="seg" style="display:flex;gap:4px"><button class="btn small" data-modus="orders">Orders</button><button class="btn small" data-modus="klanten"><i data-lucide="wallet"></i> Openstaand per klant</button></div>
       <input type="hidden" id="q" data-globaal="Zoek in verkooporders: nummer, klant, referentie, tapijt of maat (bv. 240x170)…" value="${esc(zoekterm())}">
-      <select id="status"><option value="open">Alle open</option><option value="" ${query.q ? 'selected' : ''}>Alles</option>
+      <select id="status"><option value="open">Alle open</option><option value="volbetaald">Volledig betaald, nog niet afgerond</option><option value="" ${query.q ? 'selected' : ''}>Alles</option>
         ${Object.entries(SO_STATUS).map(([k, [l]]) => `<option value="${k}">${l}</option>`).join('')}</select>
     </div>
     <div id="klantfilter"></div>
@@ -76,9 +76,18 @@ export async function renderList(c, _p, query) {
     let rows = await alles(() => {
       let q = sb.from('verkooporders').select('id, verkoopnummer, klant_id, offertenummer, orderbev_nummer, factuurnummer, status, orderdatum, klant_referentie, bron, ondertapijt_mee, ondertapijt_klaar_op, klanten(naam)').order('orderdatum', { ascending: false }).order('id', { ascending: false });
       if (klantFilter) q = q.eq('klant_id', klantFilter);
-      if (st === 'open') q = q.not('status', 'in', '(betaald,geannuleerd)'); else if (st) q = q.eq('status', st);
+      if (st === 'open' || st === 'volbetaald') q = q.not('status', 'in', '(betaald,geannuleerd)'); else if (st) q = q.eq('status', st);
       return q;
     });
+    // Volledig betaald = niet meer open (ook als de order nog niet als afgerond is gemarkeerd)
+    if (st === 'open' || st === 'volbetaald') {
+      const vol = new Set();
+      for (let i = 0; i < rows.length; i += 200) {
+        const t = check(await sb.from('v_verkooporder_totalen').select('verkooporder_id, totaal, betaald').in('verkooporder_id', rows.slice(i, i + 200).map((r) => r.id)));
+        t.forEach((x) => { if (Number(x.totaal) > 0 && Number(x.betaald) >= Number(x.totaal) - 0.005) vol.add(x.verkooporder_id); });
+      }
+      rows = rows.filter((r) => (st === 'open' ? !vol.has(r.id) : vol.has(r.id)));
+    }
     const s = $('#q', c).value.trim().toLowerCase();
     // een getal: nummers die ermee BEGINNEN (357 → 3570–3579); tekst: klant of referentie die het bevat
     if (s && /^\d+$/.test(s)) rows = rows.filter((r) => [r.verkoopnummer, r.offertenummer, r.orderbev_nummer, r.factuurnummer].some((x) => x != null && String(x).startsWith(s)));

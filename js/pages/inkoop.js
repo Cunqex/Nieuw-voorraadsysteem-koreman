@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261223110705';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261223110705';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261223110705';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261223110705';
-import { openArtikelPopup } from './artikelen.js?v=20261223110705';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261223102051';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261223102051';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261223102051';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261223102051';
+import { openArtikelPopup } from './artikelen.js?v=20261223102051';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -122,11 +122,13 @@ export async function renderDetail(c, [id]) {
 
   // leveranciersportaal: heeft deze leverancier een login, is dit concept doorgezet, en welke CAD's zijn er geüpload
   const stil = (q) => q.then((r) => (r.error ? null : r.data));
-  const [lpAccounts, lpDoor, lpCads] = await Promise.all([
+  const [lpAccounts, lpDoor, lpCads, lpGeenCad] = await Promise.all([
     stil(sb.from('lp_accounts').select('id, naam').eq('leverancier_id', po.leverancier_id).eq('actief', true)),
     stil(sb.from('lp_doorgezet').select('*').eq('inkooporder_id', id)),
     regels.length ? stil(sb.from('lp_fotos').select('*').eq('soort', 'cad').in('inkoopregel_id', regels.map((r) => r.id)).order('op', { ascending: false })) : [],
+    regels.length ? stil(sb.from('lp_geen_cad').select('inkoopregel_id').in('inkoopregel_id', regels.map((r) => r.id))) : [],
   ]);
+  const geenCad = lpGeenCad === null ? null : new Set(lpGeenCad.map((g) => g.inkoopregel_id));   // null = keuze nog niet in de database
   const lpKan = lpDoor !== null && (lpAccounts || []).length > 0;   // lpDoor null = koppeling nog niet in de database
   const doorgezet = (lpDoor || [])[0];
   const cads = lpCads || [];
@@ -207,7 +209,9 @@ export async function renderDetail(c, [id]) {
       <button class="btn primary" id="mail"><i data-lucide="send"></i> Mailen naar leverancier</button>
     </div>
     <div id="ot-po"></div>
-    ${doorgezet && po.status === 'concept' ? `<div class="help">Doorgezet naar het <a href="${LP_URL}" target="_blank" rel="noopener">leveranciersportaal</a> op ${datum(doorgezet.op)}. ${esc(po.leveranciers?.naam || 'De leverancier')} ziet deze order als <b>nog niet geplaatst</b> en kan per regel de CAD uploaden. Keur je de CAD goed, zet de order dan zoals altijd op Verstuurd. <button class="btn small" id="lp-terug" style="margin-left:8px">Terughalen uit portaal</button></div>` : ''}
+    ${doorgezet && po.status === 'concept' ? `<div class="help">Doorgezet naar het <a href="${LP_URL}" target="_blank" rel="noopener">leveranciersportaal</a> op ${datum(doorgezet.op)}. ${esc(po.leveranciers?.naam || 'De leverancier')} ziet deze order als <b>nog niet geplaatst</b> en kan per regel de CAD uploaden. Een CAD is niet verplicht: je kunt de order altijd zoals gewoon op Verstuurd zetten. <button class="btn small" id="lp-terug" style="margin-left:8px">Terughalen uit portaal</button>
+      ${geenCad ? `<div class="lp-cadnodig"><b>CAD nodig van de leverancier?</b> Vink uit als je voor een regel geen CAD nodig hebt of hem zelf al hebt.
+        ${regels.map((r) => `<label><input type="checkbox" data-cadnodig="${r.id}" ${geenCad.has(r.id) ? '' : 'checked'}> ${esc(r.artikelen?.naam || (r.omschrijving || '').split('\n')[0] || 'Regel')}${cads.some((f) => f.inkoopregel_id === r.id) ? ' <span class="small">(CAD geüpload)</span>' : ''}</label>`).join('')}</div>` : ''}</div>` : ''}
     ${cads.length ? `<div class="card"><h2>CAD's van de leverancier<span class="spacer"></span><a class="btn small" href="${LP_URL}" target="_blank" rel="noopener"><i data-lucide="external-link"></i> Open portaal</a></h2>
       <div class="lp-cads">${cads.map((f) => { const r = regels.find((x) => x.id === f.inkoopregel_id); const [lbl, kleur] = CAD_STATUS[f.cad_status] || CAD_STATUS.pending; return `<div class="lp-cad">
         <img data-path="${esc(f.pad)}" alt="CAD" data-lpcad-open="${esc(f.pad)}" title="Klik om groot te openen">
@@ -406,9 +410,9 @@ export async function renderDetail(c, [id]) {
   // ---- leveranciersportaal: doorzetten en CAD's beoordelen ----
   $('#lp-door', c)?.addEventListener('click', async () => {
     if (!regels.length) return toast('Voeg eerst een regel toe aan de inkooporder', 'error');
-    if (!await confirmBox(`Conceptorder ${po.ordernummer} doorzetten naar het leveranciersportaal? ${po.leveranciers?.naam || 'De leverancier'} ziet de regels (met prijs) en kan de CAD uploaden. De order is daarmee nog niet geplaatst.`, 'Doorzetten')) return;
+    if (!await confirmBox(`Conceptorder ${po.ordernummer} doorzetten naar het leveranciersportaal? ${po.leveranciers?.naam || 'De leverancier'} ziet de regels (met prijs) en kan de CAD uploaden. Daarna kun je per regel aangeven of je een CAD nodig hebt. De order is daarmee nog niet geplaatst.`, 'Doorzetten')) return;
     check(await sb.from('lp_doorgezet').insert({ inkooporder_id: po.id }));
-    await logboek('Doorgezet naar het leveranciersportaal (wacht op CAD)', 'notitie');
+    await logboek('Doorgezet naar het leveranciersportaal', 'notitie');
     toast('Doorgezet naar het leveranciersportaal', 'ok'); reload();
   });
   $('#lp-terug', c)?.addEventListener('click', async () => {
@@ -416,6 +420,11 @@ export async function renderDetail(c, [id]) {
     check(await sb.from('lp_doorgezet').delete().eq('inkooporder_id', po.id));
     await logboek('Teruggehaald uit het leveranciersportaal', 'notitie');
     toast('Teruggehaald uit het portaal', 'ok'); reload();
+  });
+  on(c, 'change', '[data-cadnodig]', async (_e, b) => {
+    const regelId = Number(b.dataset.cadnodig);
+    check(b.checked ? await sb.from('lp_geen_cad').delete().eq('inkoopregel_id', regelId) : await sb.from('lp_geen_cad').upsert({ inkoopregel_id: regelId }));
+    toast(b.checked ? 'Leverancier ziet: CAD gevraagd' : 'Leverancier ziet: geen CAD nodig', 'ok');
   });
   const beoordeelCad = async (b, approve) => {
     let note;

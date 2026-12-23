@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261222164841';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261222164841';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261223110705';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261223110705';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -196,7 +196,7 @@ export function staalkaart(k, logoUrl, qr) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261222164841');
+  const { mediaUrl } = await import('./ui.js?v=20261223110705');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -385,14 +385,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222164841');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261223110705');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261222164841');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261223110705');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261222164841');
-  const { printHtml } = await import('./kaarten.js?v=20261222164841');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261223110705');
+  const { printHtml } = await import('./kaarten.js?v=20261223110705');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({

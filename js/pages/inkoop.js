@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261222164841';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261222164841';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261222164841';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261222164841';
-import { openArtikelPopup } from './artikelen.js?v=20261222164841';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261223110705';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261223110705';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261223110705';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261223110705';
+import { openArtikelPopup } from './artikelen.js?v=20261223110705';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -471,7 +471,7 @@ export async function renderDetail(c, [id]) {
     const oms = [a.naam, a.omschrijving, a.designs?.design_code_lev ? 'Design: ' + a.designs.design_code_lev : null, kl ? 'Kleuren: ' + kl : null].filter(Boolean).join('\n');
     check(await sb.from('inkooporder_regels').insert({
       inkooporder_id: po.id, artikel_id: a.id, omschrijving: oms, aantal: 1, prijs: a.inkoopprijs || 0,
-      foto_pad: artFoto(a) || null, volgorde: regels.length,
+      foto_pad: null, volgorde: regels.length, // geen eigen keuze: de regel volgt de foto van het artikel, ook als die later verandert
     }));
     reload();
   });

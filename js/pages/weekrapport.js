@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261223141225';
+import { esc, num, money, datum } from '../ui.js?v=20261223153806';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -250,7 +250,7 @@ function actieInfo(x, ctx) {
   if (x.w) {
     const w = ctx.wijz.get(String(x.w));
     if (!w) return null;
-    return { soort: 'w', titel: w.onderwerp, label: `Ads-wijziging ${w.nr}`, status: w.status, kleur: /uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue', href: '#/marketing/oordeel?deel=logboek', linkTxt: 'Naar het logboek' };
+    return { soort: 'w', titel: w.onderwerp, label: `Ads-wijziging ${w.nr}`, status: w.status, kleur: /uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue', href: '#/marketing/oordeel?deel=logboek', linkTxt: 'Naar Historie' };
   }
   if (x.link) return { soort: 'link', titel: x.t, href: x.link, linkTxt: 'Openen' };
   return { soort: 't', titel: x.t };

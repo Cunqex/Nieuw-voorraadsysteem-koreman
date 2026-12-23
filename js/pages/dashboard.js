@@ -1,7 +1,7 @@
 // Overzicht: de lopende verkoop- en inkooporders.
-import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261223153806';
-import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261223153806';
-import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261223153806';
+import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261223155709';
+import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261223155709';
+import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261223155709';
 
 // Aantal kaartjes altijd een veelvoud van het aantal kolommen, zodat rijen vol zijn
 const kolommen = () => {

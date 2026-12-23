@@ -1,8 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223153806';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, gedaanOp } from '../zoekwoordkeuze.js?v=20261223153806';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223155709';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, gedaanOp } from '../zoekwoordkeuze.js?v=20261223155709';
 
 // Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
 const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
@@ -574,7 +574,7 @@ function uitvoerBlok(a) {
       ${a.uitvoer_plan ? `<div><span class="mk-lbl">Dit gebeurt na uw klik</span><div class="mk-uitvoer-plan">${esc(a.uitvoer_plan)}</div></div>` : ''}
       ${a.handmatig_deel ? `<div><span class="mk-lbl">Blijft handmatig</span><div>${esc(a.handmatig_deel)}</div></div>` : ''}</div>` : '';
   }
-  return `<div class="mk-uitvoer mk-uitvoer-hand"><div><span class="mk-lbl">Met de hand</span><div>${esc(a.handmatig_deel || 'De knop voert dit niet uit. Iemand van Koreman, Warketeer of de websitebouwer doet dit zelf; zet de kaart daarna op Uitgevoerd.')}</div></div></div>`;
+  return `<div class="mk-uitvoer mk-uitvoer-hand"><div><span class="mk-lbl">Met de hand</span><div>${esc(a.handmatig_deel || 'De knop voert dit niet uit. Iemand van Koreman of de websitebouwer doet dit zelf; zet de kaart daarna op Uitgevoerd.')}</div></div></div>`;
 }
 const uitvoerBadge = (a) => (isAuto(a) ? `<span class="badge blue"><i data-lucide="zap"></i> ${a.uitvoering === 'deels' ? 'Deels automatisch' : 'Automatisch'}</span>` : '<span class="badge"><i data-lucide="hand"></i> Niet automatisch</span>') + (a.google_ads_wijziging ? '<span class="badge orange">Google Ads</span>' : '');
 async function invoerLijst() {
@@ -635,7 +635,7 @@ export async function renderAanbevelingen(c) {
   c.innerHTML = `
     ${kop('Marketing · Aanbevelingen')}
     <div class="help">Voorstellen van Claude om online meer klanten te krijgen. Keur goed wat u wilt laten doen, markeer het als uitgevoerd zodra het klaar is, of wijs het af.
-      <b>Wijzigingen in Google Ads gebeuren alleen na uw goedkeuring, per aanbeveling.</b> Bij een kaart met <span class="badge blue">Automatisch</span> of <span class="badge blue">Deels automatisch</span> voert Claude na een klik op "Goedkeuren en uitvoeren" precies uit wat in het bevestigingsscherm onder "Dit gebeurt na uw klik" staat, en zet op de kaart wat er gebeurd is. Kaarten met <span class="badge">Niet automatisch</span> voert iemand zelf uit (of Warketeer).</div>
+      <b>Wijzigingen in Google Ads gebeuren alleen na uw goedkeuring, per aanbeveling.</b> Bij een kaart met <span class="badge blue">Automatisch</span> of <span class="badge blue">Deels automatisch</span> voert Claude na een klik op "Goedkeuren en uitvoeren" precies uit wat in het bevestigingsscherm onder "Dit gebeurt na uw klik" staat, en zet op de kaart wat er gebeurd is. Kaarten met <span class="badge">Niet automatisch</span> voert iemand zelf uit.</div>
     ${rows.length ? `<div class="toolbar">
       <div class="segmented" id="f-termijn"><button type="button" class="btn" data-v="">Alle termijnen</button>${Object.entries(TERMIJN).map(([k, [l]]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="segmented" id="f-status">${[['open', 'Open'], ['goedgekeurd', 'Goedgekeurd'], ['uitgevoerd', 'Uitgevoerd'], ['afgewezen', 'Afgewezen'], ['', 'Alle']].map(([k, l]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
@@ -844,7 +844,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223153806');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223155709');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1310,7 +1310,7 @@ export async function renderOordeel(c, _p, query = {}) {
       ${gesplitst(advK)}${bronRegel(bronVan('advertentie'), perVan('advertentie'))}` : '';
 
   const blokWijz = wijz.length && !log.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
-      <p class="muted small">Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
+      <p class="muted small">Per wijziging goedkeuren; daarna voert Claude alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
       ${tabel(['Nr', 'Voorgestelde wijziging', 'Status'], wijz.map((w) => `<tr><td><b>${esc(w.id)}</b></td><td>${esc(w.wijziging)}</td><td><span class="badge orange">${esc(w.status || 'voorstel - eerst goedkeuren')}</span></td></tr>`))}
       ${bronRegel(bronVan('wijziging'), perVan('wijziging'))}</div>` : '';
 
@@ -1436,7 +1436,7 @@ export async function renderOordeel(c, _p, query = {}) {
         waarom: `Concurrenten: ${esc(b.concurrenten || '–')}. Volume: ${esc(b.volume || '–')}. Past bij Koreman: ${esc(b.past || '–')}`,
         lees: (form) => groepen[Number(form.querySelector('select[name=groep]').value)] });
     } else if (actie === 'advertentie') uit = await doorvoerModal({ titel: `Advertentie verbeteren: ${b.onderwerp || ''}`,
-      gebeurt: `${esc(b.voorstel || '')}<br><br>Claude voert alleen uit wat hier letterlijk en eenduidig staat (bijvoorbeeld een link aanpassen of iets pauzeren). Nieuwe advertentieteksten schrijft hij niet zelf: dat meldt hij als werk voor Warketeer. Nieuwe advertenties worden altijd gepauzeerd aangemaakt.`,
+      gebeurt: `${esc(b.voorstel || '')}<br><br>Claude voert alleen uit wat hier letterlijk en eenduidig staat (bijvoorbeeld een link aanpassen of iets pauzeren). Nieuwe advertentieteksten schrijft hij niet zelf: dat meldt hij, zodat er een apart voorstel voor komt. Nieuwe advertenties worden altijd gepauzeerd aangemaakt.`,
       waarom: `${bevBadge(b.oordeel)} ${esc(b.bevinding || '')}` });
     if (!uit) return;
     const { data, error } = await sb.rpc('oordeel_doorvoeren', { p_actie: actie, p_id: id, p_keuzes: uit.keuzes || {}, p_opmerking: uit.opmerking });

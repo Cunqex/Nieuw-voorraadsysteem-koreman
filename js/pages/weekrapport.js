@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261223102051';
+import { esc, num, money, datum } from '../ui.js?v=20261223140157';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -198,7 +198,7 @@ function inzichten(D, nu, vw, extra) {
     add({ soort: 'neutraal', prio: 4, titel: `${grootste.k}: ${grootste.d > 0 ? 'meer' : 'minder'} uitgegeven (${pctTxt(p)})`,
       wat: `${eur(grootste.nu)} deze week tegen ${eur(grootste.was)} vorige week (${grootste.d > 0 ? '+' : '−'}${eur(Math.abs(grootste.d))}).`,
       waarom: grootste.d < 0 ? 'Zoekwoorden zijn gepauzeerd of uitgesloten, of er werd minder gezocht. Bij Branding betekent minder kosten vaak dat er minder op de naam Koreman is gezocht.' : 'Meer vertoningen of duurdere klikken. Kijk of de extra kosten ook extra afspraken of verkopen opleveren.',
-      acties: [{ link: '#/marketing/oordeel', t: 'Bekijk de wijzigingen in Google Ads' }] });
+      acties: [{ link: '#/marketing/oordeel?deel=logboek', t: 'Bekijk de wijzigingen in Google Ads' }] });
   }
 
   // Gratis Google-bezoek
@@ -252,7 +252,7 @@ function actieInfo(x, ctx) {
   if (x.w) {
     const w = ctx.wijz.get(String(x.w));
     if (!w) return null;
-    return { soort: 'w', titel: w.onderwerp, label: `Ads-wijziging ${w.nr}`, status: w.status, kleur: /uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue', href: '#/marketing/oordeel', linkTxt: 'Naar Oordeel Google Ads' };
+    return { soort: 'w', titel: w.onderwerp, label: `Ads-wijziging ${w.nr}`, status: w.status, kleur: /uitgevoerd/.test(w.status) ? 'green' : /mislukt|handmatig/.test(w.status) ? 'red' : 'blue', href: '#/marketing/oordeel?deel=logboek', linkTxt: 'Naar het logboek' };
   }
   if (x.link) return { soort: 'link', titel: x.t, href: x.link, linkTxt: 'Openen' };
   return { soort: 't', titel: x.t };

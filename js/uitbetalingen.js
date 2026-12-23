@@ -7,7 +7,7 @@
 // Creditcard-afrekening: één afschrijving per maand op de bank (bv. € 700) voor losse creditcarduitgaven (4× tanken bij Shell).
 // De losse uitgaven staan als bonnetjes (betaald met creditcard) in het kasboek; de afschrijving wordt daaraan gekoppeld en
 // telt dus niet nog een keer als kosten.
-import { sb, check, esc, money, modal, toast, datum } from './ui.js?v=20261223140157';
+import { sb, check, esc, money, modal, toast, datum } from './ui.js?v=20261223140741';
 
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
 const dagVerschil = (a, b) => (new Date(a) - new Date(b)) / 86400000;

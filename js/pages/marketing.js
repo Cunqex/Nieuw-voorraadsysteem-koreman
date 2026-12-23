@@ -1,8 +1,11 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223140741';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden } from '../zoekwoordkeuze.js?v=20261223140741';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223141225';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden } from '../zoekwoordkeuze.js?v=20261223141225';
+
+// Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
+const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
 
 const KOREMAN = 'koremanmaastricht.nl';
 // Laatste bekende Semrush-cijfers voor Koreman (2 december 2026), zolang er geen weekcijfers in marketing_historie staan.
@@ -841,7 +844,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223140741');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223141225');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1202,7 +1205,7 @@ export async function renderOordeel(c, _p, query = {}) {
 
   if (!zw.length && !bev.length) {
     c.innerHTML = `${kop('Marketing · Oordeel zoekwoorden & advertenties', terug)}
-      <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Let op:</b> formulieren en afspraken worden sinds de overstap naar Shopify (juli 2026) vrijwel niet gemeten. "0 afspraken" betekent: <b>niet gemeten</b>, niet per se slecht.</span></div>
+      <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span>${AFSPRAKEN_UITLEG}</span></div>
       ${leeg('Het oordeel over de zoekwoorden en advertenties is nog niet ingelezen.', 'scale')}`;
     return;
   }
@@ -1330,12 +1333,12 @@ export async function renderOordeel(c, _p, query = {}) {
 
   c.innerHTML = `
     ${kop('Marketing · Oordeel zoekwoorden & advertenties', terug)}
-    <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Er verandert pas iets in Google Ads nadat u op een knop klikt en het plan bevestigt.</b> Staat er "0 afspraken"? Dat betekent: <b>niet gemeten</b>, niet per se slecht.
+    <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Er verandert pas iets in Google Ads nadat u op een knop klikt en het plan bevestigt.</b> ${AFSPRAKEN_UITLEG}
       <details class="mk-klap"><summary>Hoe leest u deze pagina?</summary>
         <p>Per zoekwoord waarop Koreman in Google Ads adverteert: wat het kostte, wat het opleverde en of het goed is, beter kan, vervangen of gestopt moet worden.
           Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn ${SCHAT}. Kwaliteit gaat van 1 tot 10: 3 of lager is slecht.</p>
-        <p>Sinds de overstap naar Shopify (juli 2026) worden formulieren en afspraken vrijwel niet meer gemeten. Wat Google "conversies" noemt is meestal "iemand bleef 3 minuten op de site", geen klant.
-          Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</p>
+        <p>Testafspraken werden op 23 november en 22 december 2026 goed geteld, en reinigingsaanvragen via advertenties tellen mee sinds 29 november. Niet elke aanvraag wordt gezien, dus de mailbox en de agenda blijven leidend.
+          Wat Google "conversies" noemt is meestal een klik op "plan uw bezoek" (tot half oktober: "iemand bleef 3 minuten op de site"), nog geen afspraak. Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</p>
         <p>Dit oordeel wordt elke dinsdagochtend automatisch bijgewerkt${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}. ${log.some((w) => w.uitgevoerd_op) ? 'Een deel van de voorstellen is na uw goedkeuring uitgevoerd; elke wijziging staat in het Logboek, met hoe u het terugdraait.' : 'Er is nog niets veranderd in Google Ads.'}${kern.account ? ` Account: ${esc(kern.account)}${kern.opgesteld ? `, opgesteld ${datum(kern.opgesteld)}` : ''}.` : ''}</p>
       </details></span></div>
     <div class="mk-tabs" role="tablist">${DELEN.map(([k, naam, ic, , n]) => `<button type="button" role="tab" class="mk-tab" id="tab-${k}" aria-controls="deel-${k}" data-deel="${k}"><i data-lucide="${ic}"></i> ${naam}${n ? ` <span class="mk-tab-tel" title="Nog te beslissen">${n}</span>` : ''}</button>`).join('')}</div>

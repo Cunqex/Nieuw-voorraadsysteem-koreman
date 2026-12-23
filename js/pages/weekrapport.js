@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261223153806';
+import { esc, num, money, datum } from '../ui.js?v=20261223155709';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -233,7 +233,7 @@ function inzichten(D, nu, vw, extra) {
     add({ soort: 'let', prio: 6, titel: `${num(vs.v)} "bezoekers" uit de VS blijven gemiddeld ${String(vs.d.gem_duur_sec).replace('.', ',')} seconde`,
       wat: `Ze tellen mee in het totaal van ${num(v('actieve_gebruikers_totaal'))} gebruikers.`,
       waarom: 'Zo kort bezoek is vrijwel zeker automatisch verkeer (bots). Daarom kijkt dit rapport alleen naar Nederland, België en Duitsland.',
-      acties: [{ t: 'Laat in Google Analytics een filter op botverkeer zetten (Warketeer)' }] });
+      acties: [{ t: 'Laat in Google Analytics een filter op botverkeer zetten' }] });
   }
 
   extra.forEach((x) => add(x));

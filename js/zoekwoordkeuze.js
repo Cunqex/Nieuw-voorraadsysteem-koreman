@@ -111,7 +111,7 @@ export function keur(stand, woord, { campagne = null, groep = null } = {}) {
   const staten = camps.map((c) => stand.staat.get(sleutel(c, woord)));
   if (staten.includes('aan')) return { woord, ok: false, reden: 'staat al aan' };
   const n = blokkade(stand, woord, camps, campagne, groep);
-  if (n) return { woord, ok: false, uitgesloten: true, reden: `wordt niet aangeraden: het is uitgesloten${norm(n.woord) === norm(woord) ? '' : ` (door "${n.woord}")`}` };
+  if (n) return { woord, ok: false, uitgesloten: true, reden: `is nu uitgesloten${norm(n.woord) === norm(woord) ? '' : ` (door "${n.woord}")`}` };
   return { woord, ok: true, gepauzeerd: staten.includes('gepauzeerd') };
 }
 

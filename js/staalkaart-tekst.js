@@ -1,9 +1,9 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
 // maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261223140157';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261223140157';
-import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261223140157';
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261223140741';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261223140741';
+import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261223140741';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
@@ -145,8 +145,8 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261223140157');
-  const { printHtml } = await import('./kaarten.js?v=20261223140157');
+  const { modal, artikelPicker } = await import('./ui.js?v=20261223140741');
+  const { printHtml } = await import('./kaarten.js?v=20261223140741');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({

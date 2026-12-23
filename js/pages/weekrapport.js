@@ -1,7 +1,7 @@
 // Visueel weekrapport (#/marketing/rapport bij soort 'week').
 // Alle cijfers komen uit marketing_historie (per week, per metriek). De tekst van het rapport staat onderaan, inklapbaar.
 // Oorzaken en acties worden afgeleid uit de cijfers zelf en gekoppeld aan open aanbevelingen en Google Ads-wijzigingen.
-import { esc, num, money, datum } from '../ui.js?v=20261223140741';
+import { esc, num, money, datum } from '../ui.js?v=20261223141225';
 
 // Kleuren voor reeksen (vaste volgorde, kleurenblind-veilige set): advertenties, gratis Google, direct.
 const KL = { ads: '#2a78d6', org: '#eb6834', dir: '#1baf7a', nu: '#2a78d6', vorig: '#9ec5f4', vs: '#c6cadd' };
@@ -62,6 +62,8 @@ function sparkline(reeks, fmt) {
     <div class="wr-spark-as small muted"><span>${wkLabel(p[0].x)}</span><span>${p.length} weken</span></div>`;
 }
 
+// Eerste week waarin een (test)afspraak in Google Ads én op de bedankpagina in GA4 op dezelfde dag geteld is.
+const AFSPRAKEN_GETELD_VANAF = '2026-11-23';
 const aanvrNoot = (x) => (!x ? '' : [x.d.formulier_bezoeken ? `${num(x.d.formulier_bezoeken)} bezoekers bekeken het formulier (${Math.round((x.v / x.d.formulier_bezoeken) * 100)}% verstuurde het)` : '', x.d.let_op ? `Let op: ${x.d.let_op}` : ''].filter(Boolean).join(' · '));
 
 // ---------- Kolommen per week (meerdere reeksen naast elkaar) ----------
@@ -141,13 +143,19 @@ function inzichten(D, nu, vw, extra) {
   const afsp = D.get(nu, 'afspraken');
   if (afsp && !afsp.v) {
     const ov = afsp.d.overige_conversies || {};
-    const signalen = Object.entries(ov).filter(([, x]) => Number(x) > 0).map(([k, x]) => `${num(x)}× ${k}`).join(', ');
-    add({ soort: 'slecht', prio: 0, titel: 'Showroomafspraken worden niet gemeten',
-      wat: `Google Ads telde deze week 0 echte showroomafspraken${signalen ? `, terwijl er wel signalen waren: ${signalen}` : ''}.`,
-      waarom: D.get(nu, 'aanvragen_showroom')
-        ? `Op de website zelf zien we wel ${num(D.v(nu, 'aanvragen_showroom'))} showroomafspraken en ${num(D.v(nu, 'aanvragen_reiniging') || 0)} reinigingsaanvragen (bedankpagina's). Google Ads telt die nog niet mee, omdat de conversie nog niet op de bedankpagina's is ingesteld. Daardoor stuurt Google de advertenties blind.`
-        : 'Sinds de overstap naar Shopify (juli 2026) komen de formulieren niet meer als conversie binnen. 0 betekent dus "niet gemeten", niet "geen afspraken". Daardoor stuurt Google de advertenties nu blind.',
-      acties: [{ t: 'Warre: conversies in Google Ads en GA4 instellen op /pages/showroom-bedankt en /pages/reiniging-reparatie-bedankt' }, { a: 1 }, { a: 31 }, { w: '16' }] });
+    const signalen = Object.entries(ov).filter(([k, x]) => Number(x) > 0 && !/aankoop/i.test(k)).map(([k, x]) => `${num(x)}× ${k}`).join(', ');
+    const site = D.v(nu, 'aanvragen_showroom');
+    if (nu >= AFSPRAKEN_GETELD_VANAF) {
+      add({ soort: 'let', prio: 0, titel: 'Geen showroomafspraak via advertenties geteld',
+        wat: `Google Ads telde deze week 0 showroomafspraken${signalen ? `. Wel geteld: ${signalen}` : ''}.`,
+        waarom: `De telling werkt: testafspraken op 23 november en 22 december 2026 kwamen goed binnen. 0 betekent dus dat er geen afspraak via een advertentie is geteld.${site ? ` Op de website zelf telden we er ${num(site)}, van alle bezoekers samen.` : ''} Niet elke aanvraag wordt gezien, dus de mailbox en de agenda blijven leidend.`,
+        acties: [{ t: 'Vergelijk met de afspraken in de mailbox en de agenda' }] });
+    } else {
+      add({ soort: 'let', prio: 0, titel: 'Showroomafspraken: van deze week niet zeker',
+        wat: `Google Ads telde deze week 0 showroomafspraken${signalen ? `. Wel geteld: ${signalen}` : ''}.`,
+        waarom: 'Van weken vóór 23 november 2026 is niet zeker of alle afspraken werden geteld. 0 zegt hier dus niets over hoeveel afspraken er echt waren.',
+        acties: [] });
+    }
   }
 
   // Aanvragen via de website (bedankpagina's)
@@ -321,7 +329,7 @@ export function renderWeekRapport(r, hist, aanbLijst, wijzLijst, markdown) {
     ...(D.get(nu, 'aanvragen_showroom') ? [
       tegel({ titel: 'Showroomafspraken (website)', icoon: 'calendar-check', nu: D.v(nu, 'aanvragen_showroom'), was: D.v(vw, 'aanvragen_showroom'), gem: gem4(m('aanvragen_showroom')), richting: 1, reeks: reeks(m('aanvragen_showroom')), noot: aanvrNoot(D.get(nu, 'aanvragen_showroom')) }),
       tegel({ titel: 'Reiniging- en reparatieaanvragen', icoon: 'sparkles', nu: D.v(nu, 'aanvragen_reiniging'), was: D.v(vw, 'aanvragen_reiniging'), gem: gem4(m('aanvragen_reiniging')), richting: 1, reeks: reeks(m('aanvragen_reiniging')), noot: aanvrNoot(D.get(nu, 'aanvragen_reiniging')) }),
-    ] : [tegel({ titel: 'Afspraken via Google Ads', icoon: 'calendar-check', nu: afsp?.v ?? null, grijs: !!(afsp && !afsp.v), noot: 'Niet gemeten: de formuliermeting is kapot' })]),
+    ] : [tegel({ titel: 'Afspraken via Google Ads', icoon: 'calendar-check', nu: afsp?.v ?? null, grijs: !!(afsp && !afsp.v), noot: nu < AFSPRAKEN_GETELD_VANAF ? 'Niet zeker of alles werd geteld (vóór 23 november 2026)' : '' })]),
     tegel({ titel: 'Advertentiebezoek NL/BE/DE', icoon: 'megaphone', nu: D.v(nu, 'advertentiebezoek_nl_be_de'), was: D.v(vw, 'advertentiebezoek_nl_be_de'), gem: gem4(m('advertentiebezoek_nl_be_de')), richting: 1, reeks: reeks(m('advertentiebezoek_nl_be_de')) }),
     tegel({ titel: 'Betrokken advertentiebezoek', icoon: 'eye', nu: D.betrok(nu), was: D.betrok(vw), gem: gem4(D.betrok), fmt: (x) => `${Math.round(x)}%`, richting: 1, reeks: reeks(D.betrok), noot: 'Deel van de bezoekers dat langer dan 10 seconden blijft of verder klikt' }),
     tegel({ titel: 'Gratis Google-bezoek NL/BE/DE', icoon: 'search', nu: D.v(nu, 'organisch_bezoek_nl_be_de'), was: D.v(vw, 'organisch_bezoek_nl_be_de'), gem: gem4(m('organisch_bezoek_nl_be_de')), richting: 1, reeks: reeks(m('organisch_bezoek_nl_be_de')) }),

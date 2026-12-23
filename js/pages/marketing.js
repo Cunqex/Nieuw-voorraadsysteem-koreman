@@ -1,8 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223141225';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden } from '../zoekwoordkeuze.js?v=20261223141225';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223153806';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, gedaanOp } from '../zoekwoordkeuze.js?v=20261223153806';
 
 // Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
 const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
@@ -844,7 +844,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223141225');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223153806');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1143,10 +1143,15 @@ function doorKnop(acties, actie, id, label, icoon = 'zap') {
   return `<div class="mk-door-cel">${bezig(a) ? '' : `<button type="button" class="btn small mk-door-knop" data-door="${actie}" data-id="${id}"><i data-lucide="${icoon}"></i> ${esc(a ? `${label} (opnieuw)` : label)}</button>`}${doorStand(a)}</div>`;
 }
 // Waarom een genoemd woord niet (meer) als nieuw zoekwoord wordt voorgesteld
-const redenen = (keuring) => { const af = keuring.filter((k) => !k.ok); return af.length ? `<div class="muted small mk-door-af">${af.map((k) => `"${esc(k.woord)}" ${esc(k.reden)}`).join('<br>')}</div>` : ''; };
-// Knop alleen als er nog minstens één woord toe te voegen is; anders de reden (en wat er eerder is gedaan)
+const redenen = (keuring) => {
+  const aan = keuring.filter((k) => k.reden === 'staat al aan'); const af = keuring.filter((k) => !k.ok && !aan.includes(k));
+  const regels = [...(aan.length ? [`Staat al aan: ${aan.map((k) => `"${esc(k.woord)}"`).join(', ')}`] : []), ...af.map((k) => `"${esc(k.woord)}" ${esc(k.reden)}`)];
+  return regels.length ? `<div class="muted small mk-door-af">${regels.join('<br>')}</div>` : '';
+};
+// Knop alleen als er nog minstens één woord toe te voegen is; anders de reden (en wat er eerder is gedaan).
+// Bij Vervangen en Nieuwe woorden gaat het hele voorstel in één keer mee: daar is één uitgesloten woord genoeg om niets aan te bieden.
 function doorKnopWoorden(acties, actie, id, label, icoon, keuring) {
-  if (!keuring.length || keuring.some((k) => k.ok)) return doorKnop(acties, actie, id, label, icoon);
+  if (!keuring.length || (keuring.some((k) => k.ok) && (actie === 'zw_toevoegen' || !keuring.some((k) => k.uitgesloten)))) return doorKnop(acties, actie, id, label, icoon);
   return `<div class="mk-door-cel">${redenen(keuring)}${doorStand(acties.get(`oordeel:${actie}:${id}`))}</div>`;
 }
 // Uitsluitingswoorden: knop alleen als er nog iets ontbreekt
@@ -1156,6 +1161,7 @@ function doorKnopUitsluiten(acties, id, keuring) {
   if (keuring.length && klaar.length === keuring.length) return `<div class="mk-door-cel">${AL_GEDAAN}${doorStand(acties.get(`oordeel:uitsluiten:${id}`))}</div>`;
   return `${doorKnop(acties, 'uitsluiten', id, 'Uitsluiten', 'ban')}${af}`;
 }
+const dagSleutel = (t) => (t ? new Date(t).toLocaleDateString('sv-SE', { timeZone: 'Europe/Amsterdam' }) : '');
 const AL_GEDAAN = '<span class="badge green"><i data-lucide="check"></i> Al gedaan</span>';
 // Advertentiebevinding: de wekelijkse scan zet in data.stand wat er al gedaan of besloten is
 const ADV_STAND = { gedaan: AL_GEDAAN, afgewezen: '<span class="badge red">Afgewezen</span>', niets_nodig: '<span class="badge green">Niets nodig</span>', deels: '<span class="badge orange">Deels gedaan</span>' };
@@ -1194,7 +1200,11 @@ export async function renderOordeel(c, _p, query = {}) {
   const keurLos = (tekst) => losseWoorden(tekst).map((w) => keur(stand, w));
   const keurUits = (u) => keurUitsluitingen(stand, uitsWoorden(u), u.campagne);
   const doorRijen = await veilig(sb.from('marketing_aanbevelingen').select('id, bron, status, uitvoer_status, uitvoer_resultaat, uitvoer_klaar_op').like('bron', 'oordeel:%').order('id'));
-  const acties = new Map(doorRijen.map((a) => [a.bron, a]));   // laatste per voorstel
+  // Afgerond vóór de laatste weekanalyse: dan hoeft het niet meer in het oordeel te staan (wel onder Historie)
+  const [analyse] = await veilig(sb.from('marketing_rapporten').select('aangemaakt_op').eq('soort', 'week').order('aangemaakt_op', { ascending: false }).limit(1));
+  const isOud = (t) => !!analyse && dagSleutel(t) < dagSleutel(analyse.aangemaakt_op);
+  const alleActies = new Map(doorRijen.map((a) => [a.bron, a]));   // laatste per voorstel
+  const acties = new Map([...alleActies].filter(([, a]) => bezig(a) || !a.uitvoer_klaar_op || !isOud(a.uitvoer_klaar_op)));
   const laatstBij = [...zw.map((z) => z.bijgewerkt), ...bev.map((b) => b.bijgewerkt)].filter(Boolean).sort().pop();
   const groepen = [...new Map(stKw.filter((k) => k.status === 'aan' && k.groep && !/gepauzeerd|verwijderd|paused|removed/i.test(k.groep_status || '')).map((k) => [`${k.campagne}|${k.groep}`, { campagne: k.campagne, groep: k.groep }])).values()];
   const soort = (s) => bev.filter((b) => b.soort === s);
@@ -1210,12 +1220,25 @@ export async function renderOordeel(c, _p, query = {}) {
     return;
   }
 
+  // Knoppen en stand per zoekwoord (zelfde op de kaart en in de pop-up)
+  const zwActie = (z) => {
+    const weg = /removed|verwijderd/i.test(z.status || '');
+    return `${staatAan(z) && /^Slecht/.test(z.oordeel) ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${altKeuring.get(z.id).length ? doorKnopWoorden(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus', altKeuring.get(z.id)) : ''}${paginaAanpassen(z) ? paginaHand(acties, z) : ''}${staatAan(z)
+      ? (!/^Slecht/.test(z.oordeel) && !altKeuring.get(z.id).some((k) => k.ok) && !paginaAanpassen(z) ? `<span class="muted small">${z.oordeel === 'Goed' ? 'Loopt goed, niets nodig' : 'Laten lopen, niets nodig'}</span>` : '')
+      : `<span class="badge"><i data-lucide="${weg ? 'trash-2' : 'pause'}"></i> ${weg ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}`;
+  };
+  // Een gestopt zoekwoord waar niets meer aan te doen is, hoort na de volgende weekanalyse bij Historie
+  const stopDatum = (z) => [gedaanOp(log, [z.zoekwoord]), ...['zw_pauzeer', 'zw_toevoegen'].map((k) => alleActies.get(`oordeel:${k}:${z.id}`)?.uitvoer_klaar_op || '')].map(dagSleutel).sort().pop();
+  const isAf = (z) => !staatAan(z) && !zwActie(z).includes('data-door=') && isOud(stopDatum(z));
+  const zwNu = zw.filter((z) => !isAf(z));
+  const zwAf = zw.filter(isAf);
+
   // Tellers per oordeel (aantal + kosten), berekend uit de rijen zelf
   const telling = OORDELEN.map(([n, k, cls]) => {
-    const l = zw.filter((z) => z.oordeel === n);
+    const l = zwNu.filter((z) => z.oordeel === n);
     return { n, k, cls, aantal: l.length, kosten: l.reduce((s, z) => s + Number(z.kosten_90d || 0), 0) };
   });
-  const campagnes = [...new Set(zw.map((z) => z.campagne).filter(Boolean))];
+  const campagnes = [...new Set(zwNu.map((z) => z.campagne).filter(Boolean))];
   const k90 = kern.kosten_90d || {};
   const KAMP = { tapijten_afspraken: 'Tapijten Afspraken', performance_max: 'Performance Max', reinigen_reparatie: 'Reinigen & Reparatie', branding: 'Branding', shopping: 'Shopping' };
 
@@ -1249,23 +1272,32 @@ export async function renderOordeel(c, _p, query = {}) {
       ${meer ? `<button type="button" class="mk-k-meer" data-meer="${meer}" aria-haspopup="dialog">Alles lezen <i data-lucide="chevron-right"></i></button>` : ''}
       ${actie ? `<div class="mk-k-actie">${actie}</div>` : ''}</article>`;
   const raster = (kaarten) => `<div class="mk-kaarten">${kaarten.join('')}</div>`;
+  const naarHistorie = (n) => `<p class="muted small">${n === 1 ? '1 afgerond punt staat' : `${num(n)} afgeronde punten staan`} in <button type="button" class="mk-k-meer" data-naar="logboek">Historie</button></p>`;
   // Eerst wat nog een klik van u vraagt; wat klaar is staat ingeklapt eronder
   const openVan = (l) => l.filter((x) => x.actie.includes('data-door='));
-  const gesplitst = (l) => {
+  const afVan = (l) => l.filter((x) => x.klaar != null && !x.actie.includes('data-door=') && isOud(x.klaar));
+  const gesplitst = (alles) => {
+    const af = afVan(alles); const l = alles.filter((x) => !af.includes(x));
     const open = openVan(l); const rest = l.filter((x) => !open.includes(x));
     return `${open.length ? `<h3 class="mk-tussen">Nog te beslissen <span class="badge blue">${open.length}</span></h3>${raster(open.map(kaart))}` : `<p class="mk-klaar-regel"><i data-lucide="check-circle"></i> Hier hoeft u nu niets te beslissen.</p>`}
-      ${rest.length ? `<details class="mk-klap mk-rest"${open.length ? '' : ' open'}><summary>Al gedaan of niet nodig <span class="badge">${rest.length}</span></summary>${raster(rest.map(kaart))}</details>` : ''}`;
+      ${rest.length ? `<details class="mk-klap mk-rest"${open.length ? '' : ' open'}><summary>Al gedaan of niet nodig <span class="badge">${rest.length}</span></summary>${raster(rest.map(kaart))}</details>` : ''}
+      ${af.length ? naarHistorie(af.length) : ''}`;
   };
 
-  const vervK = verv.map((v) => ({ titel: `<span class="mk-van">${esc(v.van)}</span> <i data-lucide="arrow-right"></i> <span class="mk-door">${esc(v.naar)}</span>`,
+  // Dag waarop een voorstel klaar was; null = nog niet klaar (of uitgesloten, dan blijft de reden zichtbaar)
+  const klaarWoorden = (actie, id, keuring) => (keuring.length && keuring.every((k) => k.reden === 'staat al aan')
+    ? [gedaanOp(log, keuring.map((k) => k.woord)), alleActies.get(`oordeel:${actie}:${id}`)?.uitvoer_klaar_op || ''].map(dagSleutel).sort().pop() : null);
+  const klaarUits = (u) => (keurUits(u).some((k) => k.ok) ? null
+    : [gedaanOp(log, uitsWoorden(u)), alleActies.get(`oordeel:uitsluiten:${u._id}`)?.uitvoer_klaar_op || ''].map(dagSleutel).sort().pop());
+  const vervK = verv.map((v) => ({ klaar: klaarWoorden('vervangen', v._id, keurLos(v.naar)), titel: `<span class="mk-van">${esc(v.van)}</span> <i data-lucide="arrow-right"></i> <span class="mk-door">${esc(v.naar)}</span>`,
     tekst: metSchat(v.bewijs), pagina: v.pagina, meer: String(v.bewijs || '').length > LANG ? `verv:${v._id}` : '',
     actie: doorKnopWoorden(acties, 'vervangen', v._id, 'Vervangen', 'replace', keurLos(v.naar)) }));
-  const kandK = kand.map((k) => ({ titel: esc(k.zoekwoord), cijfers: `<span>Volume <b>${esc(k.volume || '–')}</b></span><span>Klikprijs <b>${esc(k.cpc || '–')}</b></span>`,
+  const kandK = kand.map((k) => ({ klaar: klaarWoorden('kandidaat', k._id, keurLos(k.zoekwoord)), titel: esc(k.zoekwoord), cijfers: `<span>Volume <b>${esc(k.volume || '–')}</b></span><span>Klikprijs <b>${esc(k.cpc || '–')}</b></span>`,
     tekst: `<b>Concurrenten:</b> ${esc(k.concurrenten || '–')}<br><b>Past bij Koreman:</b> ${esc(k.past || '–')}`, pagina: k.pagina,
     actie: doorKnopWoorden(acties, 'kandidaat', k._id, 'Toevoegen', 'plus', keurLos(k.zoekwoord)) }));
-  const uitsK = uits.map((u) => ({ titel: esc(u.woord), sub: `Campagne: ${esc(u.campagne || '–')}`, cijfers: `<span><b>${esc(u.bedrag || '–')}</b> in 90 dagen</span>`,
+  const uitsK = uits.map((u) => ({ klaar: klaarUits(u), titel: esc(u.woord), sub: `Campagne: ${esc(u.campagne || '–')}`, cijfers: `<span><b>${esc(u.bedrag || '–')}</b> in 90 dagen</span>`,
     tekst: `${esc(u.toelichting || '')}${u.bron ? ` <span class="muted small">Bron: ${esc(u.bron)}</span>` : ''}`, actie: doorKnopUitsluiten(acties, u._id, keurUits(u)) }));
-  const advK = adv.map((a) => ({ titel: esc(a.onderwerp), badge: bevBadge(a.oordeel), tekst: a.voorstel ? `<b>Aanbeveling:</b> ${esc(a.voorstel)}` : esc(a.bevinding || ''),
+  const advK = adv.map((a) => ({ klaar: ['gedaan', 'afgewezen'].includes(a.stand?.status) ? a.stand.datum || '' : null, titel: esc(a.onderwerp), badge: bevBadge(a.oordeel), tekst: a.voorstel ? `<b>Aanbeveling:</b> ${esc(a.voorstel)}` : esc(a.bevinding || ''),
     meer: `adv:${a._id}`, actie: a.voorstel ? `${advStand(a)}${ADV_STAND[a.stand?.status] ? '' : doorKnop(acties, 'advertentie', a._id, 'Doorvoeren')}` : '' }));
 
   const blokVerv = verv.length ? `${vakKop('Vervang dit door dat', KLIK, 'De belangrijkste vervangingen. Volumes en biedingen: Google Keyword Planner (Nederland), tenzij er Semrush (schatting) staat.')}
@@ -1277,7 +1309,6 @@ export async function renderOordeel(c, _p, query = {}) {
   const blokAdv = adv.length ? `${vakKop('Advertenties, Performance Max en Shopping', '<span class="mk-echt">Google Ads + Google Analytics</span>', 'Wat we aan de advertenties zelf zagen, met de aanbeveling erbij.')}
       ${gesplitst(advK)}${bronRegel(bronVan('advertentie'), perVan('advertentie'))}` : '';
 
-  const blokLog = log.length ? wijzigingenBlok(log, st) : '';
   const blokWijz = wijz.length && !log.length ? `<div class="card"><h2>Alle voorgestelde Google Ads-wijzigingen <span class="spacer"></span>${EERST_OK}</h2>
       <p class="muted small">Per wijziging goedkeuren; daarna voert Warketeer alleen de goedgekeurde uit. Aanbevolen volgorde: eerst W11 (meting), W1–W2 (links) en W3 (uitsluitingen).</p>
       ${tabel(['Nr', 'Voorgestelde wijziging', 'Status'], wijz.map((w) => `<tr><td><b>${esc(w.id)}</b></td><td>${esc(w.wijziging)}</td><td><span class="badge orange">${esc(w.status || 'voorstel - eerst goedkeuren')}</span></td></tr>`))}
@@ -1287,13 +1318,6 @@ export async function renderOordeel(c, _p, query = {}) {
       ${raster(nv.map((n) => kaart({ titel: esc(n.wat), tekst: `${n.waarom ? `<b>Waarom niet:</b> ${esc(n.waarom)}` : ''}${n.oplossing ? `<br><b>Oplossing:</b> ${esc(n.oplossing)}` : ''}` })))}
       ${bronRegel(bronVan('niet_vastgesteld'), perVan('niet_vastgesteld'))}</details>` : '';
 
-  // Knoppen en stand per zoekwoord (zelfde op de kaart en in de pop-up)
-  const zwActie = (z) => {
-    const weg = /removed|verwijderd/i.test(z.status || '');
-    return `${staatAan(z) && z.oordeel !== 'Goed' ? doorKnop(acties, 'zw_pauzeer', z.id, 'Pauzeren', 'pause') : ''}${altKeuring.get(z.id).length ? doorKnopWoorden(acties, 'zw_toevoegen', z.id, 'Alternatief toevoegen', 'plus', altKeuring.get(z.id)) : ''}${paginaAanpassen(z) ? paginaHand(acties, z) : ''}${staatAan(z)
-      ? (z.oordeel === 'Goed' && !altKeuring.get(z.id).length && !paginaAanpassen(z) ? '<span class="muted small">Loopt goed, niets nodig</span>' : '')
-      : `<span class="badge"><i data-lucide="${weg ? 'trash-2' : 'pause'}"></i> ${weg ? 'Is al verwijderd' : 'Staat al stop (gepauzeerd)'}</span>`}`;
-  };
   const zwStatus = (z) => String(z.status || '').replace(/enabled/g, 'aan').replace(/paused/g, 'gepauzeerd').replace(/removed/g, 'verwijderd');
   const zwCijfers = (z) => `<span><b>${money(z.kosten_90d)}</b> kosten</span><span><b>${num(z.klikken_90d)}</b> klikken</span><span>Kwaliteit <b>${esc(z.qs || '–')}</b></span>`;
 
@@ -1310,7 +1334,17 @@ export async function renderOordeel(c, _p, query = {}) {
   };
 
   // Tabbladen: één onderwerp tegelijk. Het getal is wat nog een besluit vraagt.
-  const zwOpen = zw.filter((z) => zwActie(z).includes('data-door=')).length;
+  const zwKaart = (z) => kaart({ kleur: oordeelInfo(z.oordeel)[2], titel: esc(z.zoekwoord), badge: oordeelBadge(z.oordeel),
+    sub: esc([z.match, z.campagne].filter(Boolean).join(' · ')), cijfers: zwCijfers(z), tekst: metSchat(z.onderbouwing), meer: `zw:${z.id}`, actie: zwActie(z) });
+  // Historie: wat voor de laatste weekanalyse al klaar was. Er wordt niets gewist.
+  const AF = [['Gestopte zoekwoorden', zwAf.map(zwKaart)], ['Vervangingen', afVan(vervK).map(kaart)], ['Nieuwe woorden', afVan(kandK).map(kaart)],
+    ['Uitsluitingen', afVan(uitsK).map(kaart)], ['Advertenties', afVan(advK).map(kaart)]].filter(([, l]) => l.length);
+  const blokAf = AF.length ? `<div class="card"><h2>Afgeronde punten uit het oordeel</h2>
+      <p class="muted small">Wat uitgevoerd, gestopt of afgewezen is, verhuist bij de volgende weekanalyse hierheen. Er wordt niets gewist.</p>
+      ${AF.map(([naam, l]) => `<details class="mk-klap mk-rest"><summary>${naam} <span class="badge">${l.length}</span></summary>${raster(l)}</details>`).join('')}</div>` : '';
+  const blokLog = `${log.length ? wijzigingenBlok(log, st) : ''}${blokAf}`;
+
+  const zwOpen = zwNu.filter((z) => zwActie(z).includes('data-door=')).length;
   const blokZw = zw.length ? `
     <div class="stats mk-stats mk-oordeel-tellers">${telling.map((t) => `<button type="button" class="stat mk-teller mk-o-${t.cls}" data-o="${esc(t.n)}"><div class="num">${num(t.aantal)}</div><div class="lbl"><b>${esc(t.n)}</b><br>${money(t.kosten)}</div></button>`).join('')}</div>
     <div class="toolbar mk-filters">
@@ -1319,6 +1353,7 @@ export async function renderOordeel(c, _p, query = {}) {
       <span class="muted small" id="zw-tel"></span>
     </div>
     <div id="oordeel-tabel"></div>
+    ${zwAf.length ? naarHistorie(zwAf.length) : ''}
     ${bronRegel(zw[0]?.bron ? `${zw[0].bron}; zoekvolumes Keyword Planner, concurrentieposities Semrush (schatting)` : '', periode)}` : '';
   const DELEN = [
     ['kort', 'In het kort', 'star', `${kernpunten}${blokWijz}${blokNv}`, 0],
@@ -1327,7 +1362,7 @@ export async function renderOordeel(c, _p, query = {}) {
     ['nieuw', 'Nieuwe woorden', 'plus', blokKand, openVan(kandK).length],
     ['uitsluiten', 'Uitsluiten', 'ban', blokUits, openVan(uitsK).length],
     ['advertenties', 'Advertenties', 'megaphone', blokAdv, openVan(advK).length],
-    ['logboek', 'Logboek', 'history', blokLog, 0],
+    ['logboek', 'Historie', 'history', blokLog, 0],
   ].filter(([, , , inhoud]) => inhoud);
   if (!DELEN.some(([k]) => k === oFilter.deel)) oFilter.deel = DELEN[0]?.[0];
 
@@ -1339,7 +1374,7 @@ export async function renderOordeel(c, _p, query = {}) {
           Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn ${SCHAT}. Kwaliteit gaat van 1 tot 10: 3 of lager is slecht.</p>
         <p>Testafspraken werden op 23 november en 22 december 2026 goed geteld, en reinigingsaanvragen via advertenties tellen mee sinds 29 november. Niet elke aanvraag wordt gezien, dus de mailbox en de agenda blijven leidend.
           Wat Google "conversies" noemt is meestal een klik op "plan uw bezoek" (tot half oktober: "iemand bleef 3 minuten op de site"), nog geen afspraak. Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</p>
-        <p>Dit oordeel wordt elke dinsdagochtend automatisch bijgewerkt${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}. ${log.some((w) => w.uitgevoerd_op) ? 'Een deel van de voorstellen is na uw goedkeuring uitgevoerd; elke wijziging staat in het Logboek, met hoe u het terugdraait.' : 'Er is nog niets veranderd in Google Ads.'}${kern.account ? ` Account: ${esc(kern.account)}${kern.opgesteld ? `, opgesteld ${datum(kern.opgesteld)}` : ''}.` : ''}</p>
+        <p>Dit oordeel wordt elke dinsdagochtend automatisch bijgewerkt${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}. ${log.some((w) => w.uitgevoerd_op) ? 'Een deel van de voorstellen is na uw goedkeuring uitgevoerd; elke wijziging staat onder Historie, met hoe u het terugdraait.' : 'Er is nog niets veranderd in Google Ads.'}${kern.account ? ` Account: ${esc(kern.account)}${kern.opgesteld ? `, opgesteld ${datum(kern.opgesteld)}` : ''}.` : ''}</p>
       </details></span></div>
     <div class="mk-tabs" role="tablist">${DELEN.map(([k, naam, ic, , n]) => `<button type="button" role="tab" class="mk-tab" id="tab-${k}" aria-controls="deel-${k}" data-deel="${k}"><i data-lucide="${ic}"></i> ${naam}${n ? ` <span class="mk-tab-tel" title="Nog te beslissen">${n}</span>` : ''}</button>`).join('')}</div>
     ${DELEN.map(([k, , , inhoud]) => `<section class="mk-deel" role="tabpanel" id="deel-${k}" aria-labelledby="tab-${k}">${inhoud}</section>`).join('')}`;
@@ -1356,6 +1391,8 @@ export async function renderOordeel(c, _p, query = {}) {
     const pr = $('#wz-print', c); if (pr) pr.onclick = () => wijzigingenPrint(log, zw, st);
   }
   c.onclick = (e) => {
+    const n = e.target.closest('[data-naar]');
+    if (n) { oFilter.deel = n.dataset.naar; toonDeel(); window.scrollTo(0, 0); return; }
     const m = e.target.closest('[data-meer]');
     if (m) {
       const [soortD, id] = m.dataset.meer.split(':'); const [titel, inhoud] = DETAIL[soortD](id);
@@ -1413,13 +1450,11 @@ export async function renderOordeel(c, _p, query = {}) {
   const teken = () => {
     $('#f-alles', c).classList.toggle('primary', !oFilter.oordeel);
     $$('.mk-teller', c).forEach((b) => { const aan = b.dataset.o === oFilter.oordeel; b.classList.toggle('actief', aan); b.setAttribute('aria-pressed', aan); });
-    const l = zw.filter((z) => (!oFilter.oordeel || z.oordeel === oFilter.oordeel) && (!oFilter.campagne || z.campagne === oFilter.campagne));
+    const l = zwNu.filter((z) => (!oFilter.oordeel || z.oordeel === oFilter.oordeel) && (!oFilter.campagne || z.campagne === oFilter.campagne));
     const som = l.reduce((s, z) => s + Number(z.kosten_90d || 0), 0);
     const toon = oFilter.alles ? l : l.slice(0, EERST);
     $('#zw-tel', c).textContent = `${num(l.length)} zoekwoorden · ${money(som)} in 90 dagen`;
-    $('#oordeel-tabel', c).innerHTML = l.length ? `${raster(toon.map((z) => kaart({ kleur: oordeelInfo(z.oordeel)[2], titel: esc(z.zoekwoord), badge: oordeelBadge(z.oordeel),
-      sub: esc([z.match, z.campagne].filter(Boolean).join(' · ')), cijfers: zwCijfers(z),
-      tekst: metSchat(z.onderbouwing), meer: `zw:${z.id}`, actie: zwActie(z) })))}
+    $('#oordeel-tabel', c).innerHTML = l.length ? `${raster(toon.map(zwKaart))}
       ${l.length > toon.length ? `<p class="mk-meer"><button type="button" class="btn" id="zw-alles">Toon alle ${num(l.length)} zoekwoorden</button></p>` : ''}` : leeg('Geen zoekwoorden met dit oordeel.', 'filter-x');
     const m = $('#zw-alles', c); if (m) m.onclick = () => { oFilter.alles = true; teken(); };
     window.lucide?.createIcons();

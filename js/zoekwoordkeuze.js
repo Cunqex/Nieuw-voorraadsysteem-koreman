@@ -34,7 +34,7 @@ export function alternatieven(tekst, eigenWoord = '') {
     if (t[m.index + m[0].length] === '-') continue;                              // deel van een woord: de "laten reinigen"-woorden
     if (/\bzie\s*$/i.test(t.slice(0, m.index))) continue;                       // verwijzing: (zie "Nieuwe zoekwoorden")
     if (weg.some((x) => bevat(n, x))) continue;                                 // "ikea", maar ook "perzisch tapijt ikea"
-    if (/staat er al|uitsluiten|uitsluitingswoord|zelfde reden|niet nodig/i.test(erna)) continue;
+    if (/sta(at|an) er al|sta(at|an) al aan|uitsluiten|uitgesloten|uitsluitingswoord|zelfde reden|niet nodig|niet toevoegen/i.test(erna)) continue;
     if (!uit.some((x) => norm(x) === n)) uit.push(w);
   }
   return uit;
@@ -96,14 +96,22 @@ export function groepVan(stand, campagne, woord) {
     .sort((a, b) => Number(b.kosten_90d || 0) - Number(a.kosten_90d || 0))[0]?.groep || null;
 }
 
+// Welke uitsluiting houdt dit woord tegen? Is de groep niet bekend, dan telt een groepsuitsluiting pas als elke lopende groep er een heeft.
+function blokkade(stand, woord, camps, campagne, groep) {
+  const raak = stand.neg.filter((x) => camps.includes(x.campagne) && houdtTegen(x, woord));
+  const direct = raak.find((x) => x.niveau === 'campagne' || !campagne || (groep && x.groep === groep));
+  if (direct || !campagne || groep) return direct;
+  const groepen = [...new Set(stand.kw.filter((k) => k.campagne === campagne && k.status === 'aan').map((k) => k.groep))];
+  return groepen.length && groepen.every((g) => raak.some((x) => x.groep === g)) ? raak[0] : undefined;
+}
+
 // Mag dit woord nieuw toegevoegd worden? Zonder campagne wordt het hele account bekeken.
 export function keur(stand, woord, { campagne = null, groep = null } = {}) {
   const camps = campagne ? [campagne] : stand.campagnes;
   const staten = camps.map((c) => stand.staat.get(sleutel(c, woord)));
   if (staten.includes('aan')) return { woord, ok: false, reden: 'staat al aan' };
-  const n = stand.neg.find((x) => camps.includes(x.campagne) && houdtTegen(x, woord)
-    && (x.niveau === 'campagne' || !campagne || (groep && x.groep === groep)));
-  if (n) return { woord, ok: false, reden: `wordt tegengehouden door de uitsluiting "${n.woord}"` };
+  const n = blokkade(stand, woord, camps, campagne, groep);
+  if (n) return { woord, ok: false, uitgesloten: true, reden: `wordt niet aangeraden: het is uitgesloten${norm(n.woord) === norm(woord) ? '' : ` (door "${n.woord}")`}` };
   return { woord, ok: true, gepauzeerd: staten.includes('gepauzeerd') };
 }
 
@@ -139,4 +147,19 @@ export function keurUitsluitingen(stand, woorden, campagneTekst) {
     const ontbreekt = camps.filter((c) => !varianten(woord).every((w) => staatEr(c, w, exact)));
     return { woord, ok: !camps.length || ontbreekt.length > 0, ontbreekt };
   });
+}
+
+// ---------- Wanneer is iets gedaan? ----------
+// Alle losse woorden die in een logboekregel genoemd worden: in de onderdelen en tussen aanhalingstekens in de omschrijving
+function logWoorden(w) {
+  const uit = [];
+  const loop = (d) => { if (typeof d === 'string') uit.push(norm(d.replace(/\([^)]*\)/g, ' '))); else if (d && typeof d === 'object') Object.values(d).forEach(loop); };
+  loop(w.details);
+  return [...uit, ...tussenAanhaling(String(w.wat || '')).map(norm)];
+}
+// Laatste uitgevoerde wijziging waarin een van deze woorden voorkomt (of '' als het logboek er niets over zegt)
+export function gedaanOp(log, woorden) {
+  const zoek = new Set(woorden.map(norm));
+  return log.filter((w) => /^uitgevoerd/i.test(w.status || '') && w.uitgevoerd_op && logWoorden(w).some((x) => zoek.has(x)))
+    .map((w) => String(w.uitgevoerd_op)).sort().pop() || '';
 }

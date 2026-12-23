@@ -80,6 +80,12 @@ export function accountStand({ kw = [], neg = [], oordeel = [], log = [] }) {
   return { kw, neg: neg.filter((n) => n.niveau !== 'opmerking'), staat, campagnes };
 }
 
+// Staat dit exacte zoekwoord nu aan of gepauzeerd? (undefined = niet bekend)
+export const staatVan = (stand, campagne, woord) => stand.staat.get(sleutel(campagne, woord));
+
+// Noemt deze tekst precies dit woord tussen aanhalingstekens?
+export const noemtWoord = (tekst, woord) => tussenAanhaling(String(tekst || '')).some((w) => norm(w) === norm(woord));
+
 // Houdt deze uitsluiting een exact zoekwoord tegen? (zelfde regels als Google: exact, woordgroep, breed)
 export function houdtTegen(uitsluiting, woord) {
   const u = norm(uitsluiting.woord); const w = norm(woord);
@@ -147,19 +153,4 @@ export function keurUitsluitingen(stand, woorden, campagneTekst) {
     const ontbreekt = camps.filter((c) => !varianten(woord).every((w) => staatEr(c, w, exact)));
     return { woord, ok: !camps.length || ontbreekt.length > 0, ontbreekt };
   });
-}
-
-// ---------- Wanneer is iets gedaan? ----------
-// Alle losse woorden die in een logboekregel genoemd worden: in de onderdelen en tussen aanhalingstekens in de omschrijving
-function logWoorden(w) {
-  const uit = [];
-  const loop = (d) => { if (typeof d === 'string') uit.push(norm(d.replace(/\([^)]*\)/g, ' '))); else if (d && typeof d === 'object') Object.values(d).forEach(loop); };
-  loop(w.details);
-  return [...uit, ...tussenAanhaling(String(w.wat || '')).map(norm)];
-}
-// Laatste uitgevoerde wijziging waarin een van deze woorden voorkomt (of '' als het logboek er niets over zegt)
-export function gedaanOp(log, woorden) {
-  const zoek = new Set(woorden.map(norm));
-  return log.filter((w) => /^uitgevoerd/i.test(w.status || '') && w.uitgevoerd_op && logWoorden(w).some((x) => zoek.has(x)))
-    .map((w) => String(w.uitgevoerd_op)).sort().pop() || '';
 }

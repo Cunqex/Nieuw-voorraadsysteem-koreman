@@ -1538,3 +1538,5 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .mk-wz-meer[open] > div { margin-top: 6px; }
 .mk-wz-pills { display: flex; flex-wrap: wrap; gap: 5px; }
 .mk-wz-pill { background: var(--navy-50, #f4f6f9); border: 1px solid var(--line); border-radius: 999px; padding: 2px 9px; font-size: 12px; }
+.lp-cadnodig { display: flex; flex-direction: column; gap: 4px; margin-top: 10px; }
+.lp-cadnodig label { display: flex; gap: 8px; align-items: center; font-weight: 400; }

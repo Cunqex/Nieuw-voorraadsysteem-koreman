@@ -1668,3 +1668,10 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
   .mk-deeltabs a.actief { background: var(--navy-950); border-color: var(--navy-950); color: #fff; }
   .mk-paginaknoppen { justify-content: flex-start; }
 }
+
+/* Dagelijks nagekeken: uitslag, datum en reden bij elk advies */
+.mk-nagekeken { margin: 0 0 4px; } .mk-nagekeken > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-weight: 400; }
+.mk-nagekeken p { margin: 6px 0 0; font-size: 13.5px; }
+.mk-nagekeken-som { display: flex; gap: 10px; align-items: flex-start; margin: 0 0 16px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.mk-nagekeken-som svg.lucide { flex-shrink: 0; width: 18px; height: 18px; margin-top: 2px; }
+.mk-eigenplek { font-size: 13.5px; color: var(--navy-700); }

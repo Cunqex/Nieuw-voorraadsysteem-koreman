@@ -1,7 +1,7 @@
 // Voorraad tegen inkoopwaarde op een gekozen dag. Zelfde rekenwijze als Rapportage > Voorraadwaarde:
 // aantal op voorraad (alle voorraadmutaties t/m die dag) × gemiddelde inkoopprijs per stuk in euro.
 // Vracht en invoerrechten tellen niet mee.
-import { sb, alles } from './ui.js?v=20261224120426';
+import { sb, alles } from './ui.js?v=20261224140417';
 
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const r2 = (x) => Math.round(x * 100) / 100;

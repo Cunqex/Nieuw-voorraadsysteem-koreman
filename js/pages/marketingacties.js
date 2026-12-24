@@ -1,7 +1,7 @@
 // Te doen (#/marketing/aanbevelingen): losse acties van het dagelijkse marketingteam, met daaronder de aanbevelingen.
 // Een losse actie blijft staan tot iemand hem afhandelt, ook als het team de volgende dag een nieuw bericht schrijft.
-import { sb, esc, datum, $, $$, toast, modal } from '../ui.js?v=20261224120426';
-import { renderAanbevelingen, veilig } from './marketing.js?v=20261224120426';
+import { sb, esc, datum, $, $$, toast, modal } from '../ui.js?v=20261224140417';
+import { renderAanbevelingen, veilig } from './marketing.js?v=20261224140417';
 
 const BESLUIT = { gedaan: ['Gedaan', 'green'], niet_doen: ['Niet doen', 'red'] };
 export const besluitBadge = (b) => (BESLUIT[b.besluit] ? `<span class="badge ${BESLUIT[b.besluit][1]}">${BESLUIT[b.besluit][0]}</span>` : '');

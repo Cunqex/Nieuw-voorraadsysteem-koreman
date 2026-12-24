@@ -1,7 +1,7 @@
 // Alle gegevens (#/marketing/gegevens): elke marketingtabel op één plek, met zoeken, bladeren en downloaden.
 // Leest alleen. Zo is ook te vinden wat op de andere pagina's is samengevat of ingekort.
-import { sb, esc, num, datum, $, $$, toast, setTitle } from '../ui.js?v=20261224120426';
-import { kop, laadFouten, leeg, popBlok, toonPop } from './marketing.js?v=20261224120426';
+import { sb, esc, num, datum, $, $$, toast, setTitle } from '../ui.js?v=20261224140417';
+import { kop, laadFouten, leeg, popBlok, toonPop } from './marketing.js?v=20261224140417';
 
 // [tabel, naam, uitleg, kolommen in de lijst, zoeken in, sorteren op, aflopend]
 const SETS = [
@@ -25,6 +25,7 @@ const SETS = [
     ['marketing_advertenties', 'Hun advertenties', 'Steekproef van Semrush', ['titel', 'domein', 'regio'], ['titel', 'beschrijving', 'domein'], 'domein']]],
   ['Voorstellen en aanvragen', [
     ['marketing_aanbevelingen', 'Aanbevelingen', 'Open, goedgekeurd, uitgevoerd en afgewezen', ['titel', 'status', 'impact', 'status_op'], ['titel', 'wat', 'waarom'], 'id', true],
+    ['marketing_herkeuringen', 'Dagelijks nagekeken', 'Klopt elk advies nog? Met reden, bewijs en de oude tekst', ['soort', 'uitslag', 'reden', 'op'], ['reden', 'bewijs', 'uitslag', 'soort'], 'id', true],
     ['marketing_invoer', 'Uw antwoorden en bestanden', 'Wat u bij een aanbeveling instuurde', ['soort', 'bestandsnaam', 'tekst', 'op', 'verwerkt_op'], ['bestandsnaam', 'tekst'], 'op', true, null, 'id, aanbeveling_id, soort, bestandsnaam, tekst, door, op, verwerkt_op'],
     ['marketing_aanvragen', 'Aanvragen van klanten', 'Zonder namen of adressen', ['datum', 'traject', 'herkomst', 'fase', 'land'], ['traject', 'herkomst', 'fase'], 'datum', true],
     ['marketing_effecten', 'Gemeten opbrengst', 'Kosten voor en na een wijziging', ['naam', 'status', 'uitgevoerd_op', 'gerealiseerd_eur'], ['naam'], 'id']]],

@@ -1,8 +1,9 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261224120426';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261224120426';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261224140417';
+import { eigenPlekRegel, laadEigenPlek, laadNagekeken, nagekekenRegel, nagekekenTelling, nietMeerNodig, plekBron, plekVan } from './marketingnagekeken.js?v=20261224140417';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261224140417';
 
 // Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
 const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
@@ -31,7 +32,7 @@ export async function veilig(q) {
     return data || [];
   } catch (e) { console.warn('marketing:', e); laadFouten.add(String(e)); return []; }
 }
-async function allesVeilig(maak, max = 20000) {
+export async function allesVeilig(maak, max = 20000) {
   const out = [];
   for (let van = 0; van < max; van += 1000) {
     const deel = await veilig(maak().range(van, van + 999));
@@ -58,7 +59,7 @@ function posCel(p) {
   if (p === null || p === undefined || p === '') return '<span class="mk-pos mk-p0">–</span>';
   const n = Number(p);
   const k = n <= 3 ? 'mk-p1' : n <= 10 ? 'mk-p2' : n <= 20 ? 'mk-p3' : 'mk-p4';
-  return `<span class="mk-pos ${k}">${num(n)}</span>`;
+  return `<span class="mk-pos ${k}">${num(n, Number.isInteger(n) ? 0 : 1)}</span>`;
 }
 function kv(obj) {
   const e = Object.entries(obj || {}).filter(([, v]) => v !== null && v !== undefined && v !== '' && typeof v !== 'object');
@@ -296,10 +297,10 @@ export async function renderProfiel(c, [idTxt]) {
     veilig(sb.from('marketing_paginas').select('*').order('verkeer', { ascending: false, nullsFirst: false })),
     veilig(sb.from('marketing_advertenties').select('*').order('id')),
   ]);
+  const plekken = await laadEigenPlek();
   const w = wortels(conc);
   const vanHen = (d) => w.has(wortel(d));
   const zw = alleZw.filter((r) => vanHen(r.domein));
-  const kor = alleZw.filter((r) => isKoreman(r.domein));
   const paginas = paginasAlle.filter((r) => vanHen(r.domein));
   const adv = advAlle.filter((r) => vanHen(r.domein));
   const org = p?.organisch || {}; const bet = p?.betaald || {};
@@ -308,16 +309,11 @@ export async function renderProfiel(c, [idTxt]) {
   let topZw = zw.filter((r) => r.soort === 'organisch').sort((a, b) => Number(b.verkeer_pct || 0) - Number(a.verkeer_pct || 0) || Number(b.zoekvolume || 0) - Number(a.zoekvolume || 0)).slice(0, 20)
     .map((r) => ({ kw: r.zoekwoord, pos: r.positie, vol: r.zoekvolume, regio: r.regio }));
   if (!topZw.length && Array.isArray(org.top_zoekwoorden)) topZw = org.top_zoekwoorden.slice(0, 20);
-  const korPos = new Map();
-  kor.filter((r) => r.soort === 'organisch').forEach((r) => {
-    const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`; const o = korPos.get(k);
-    if (r.positie !== null && (o === undefined || Number(r.positie) < Number(o))) korPos.set(k, r.positie);
-  });
-  const kPos = (kw, regio = 'nl') => korPos.get(`${regio}|${String(kw).toLowerCase()}`);
+  const kPos = (kw) => plekVan(plekken, kw)?.positie;
 
   // Vergelijking: zoekwoorden waar beide in Google staan
   const gezien = new Set();
-  const zelfde = zw.filter((r) => r.soort === 'organisch' && kPos(r.zoekwoord, r.regio) !== undefined && r.positie !== null)
+  const zelfde = zw.filter((r) => r.soort === 'organisch' && kPos(r.zoekwoord) !== undefined && r.positie !== null)
     .sort((a, b) => Number(a.positie) - Number(b.positie)).filter((r) => { const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`; if (gezien.has(k)) return false; gezien.add(k); return true; })
     .sort((a, b) => Number(b.zoekvolume || 0) - Number(a.zoekvolume || 0)).slice(0, 30);
 
@@ -348,8 +344,9 @@ export async function renderProfiel(c, [idTxt]) {
     </div>` : leeg('Het profiel van deze concurrent is nog niet gemaakt.', 'file-search')}
     <div class="cols-2">
       <div class="card"><h2>Top-zoekwoorden <span class="spacer"></span>${SCHAT}</h2>
+        <p class="muted small">Koreman: echt gemeten gemiddelde (${plekBron(plekken)}). Zij: schatting van Semrush.</p>
         ${topZw.length ? `<div class="table-wrap"><table class="list mk-compact"><thead><tr><th>Zoekwoord</th><th class="num">Zij</th><th class="num">Koreman</th><th class="num">Volume</th></tr></thead><tbody>
-          ${topZw.map((r) => `<tr><td>${esc(r.kw)}${r.regio && r.regio !== 'nl' ? ` <span class="badge">${esc(r.regio.toUpperCase())}</span>` : ''}</td><td class="num">${posCel(r.pos)}</td><td class="num">${posCel(kPos(r.kw, r.regio || 'nl'))}</td><td class="num">${num(r.vol)}</td></tr>`).join('')}
+          ${topZw.map((r) => `<tr><td>${esc(r.kw)}${r.regio && r.regio !== 'nl' ? ` <span class="badge">${esc(r.regio.toUpperCase())}</span>` : ''}</td><td class="num">${posCel(r.pos)}</td><td class="num">${posCel(kPos(r.kw))}</td><td class="num">${num(r.vol)}</td></tr>`).join('')}
         </tbody></table></div>` : '<p class="muted">Nog geen zoekwoorden ingelezen.</p>'}</div>
       <div class="card"><h2>Beste pagina's <span class="spacer"></span>${SCHAT}</h2>
         ${topPag.length ? `<div class="table-wrap"><table class="list mk-compact"><thead><tr><th>Pagina</th><th class="num">Bezoekers</th><th class="num">Zoekw.</th></tr></thead><tbody>
@@ -357,12 +354,12 @@ export async function renderProfiel(c, [idTxt]) {
         </tbody></table></div>` : '<p class="muted">Nog geen pagina\'s ingelezen.</p>'}</div>
     </div>
     <div class="card"><h2>Vergelijking met Koreman <span class="spacer"></span>${SCHAT}</h2>
-      ${zelfde.length ? `<p class="muted small">Zoekwoorden waarop beide in Google staan, op zoekvolume. Groen = top 3, blauw = top 10, oranje = top 20.</p>
-        <div class="mk-vs">${zelfde.map((r) => { const k = Number(kPos(r.zoekwoord, r.regio)); const z = Number(r.positie); return `
+      ${zelfde.length ? `<p class="muted small">Zoekwoorden waarop beide in Google staan, op zoekvolume. Koreman is het echt gemeten gemiddelde (${plekBron(plekken)}), zij een schatting van Semrush. Groen = top 3, blauw = top 10, oranje = top 20.</p>
+        <div class="mk-vs">${zelfde.map((r) => { const k = Number(kPos(r.zoekwoord)); const z = Number(r.positie); return `
           <div class="mk-vs-rij"><span class="mk-vs-kw">${esc(r.zoekwoord)} <span class="muted small">${num(r.zoekvolume)}/mnd</span></span>
             <span>Koreman ${posCel(k)}</span><span>${esc(conc.naam.length <= 14 ? conc.naam : conc.naam.split(' ')[0])} ${posCel(z)}</span>
             <span class="badge ${k < z ? 'green' : k > z ? 'red' : ''}">${k < z ? 'wij voor' : k > z ? 'zij voor' : 'gelijk'}</span></div>`; }).join('')}</div>`
-        : `<p class="muted">${kor.length ? 'Koreman en deze concurrent staan (in de ingelezen gegevens) nog niet op dezelfde zoekwoorden.' : 'De posities van Koreman zelf zijn nog niet ingelezen. Zodra dat gebeurd is, ziet u hier de zoekwoorden naast elkaar.'}</p>`}</div>
+        : `<p class="muted">${plekken.size ? 'Koreman en deze concurrent staan (in de ingelezen gegevens) nog niet op dezelfde zoekwoorden.' : 'De posities van Koreman zelf zijn nog niet ingelezen. Zodra dat gebeurd is, ziet u hier de zoekwoorden naast elkaar.'}</p>`}</div>
     <div class="card"><h2>Advertenties in Google <span class="spacer"></span>${SCHAT}</h2>
       ${adv.length ? `<div class="mk-advs">${adv.map(advKaart).join('')}</div>` : `<p class="muted">${bet.adverteert === false ? 'Deze concurrent adverteert niet in Google (volgens Semrush).' : 'Geen advertenties gevonden.'}</p>`}
       ${Object.keys(bet).some((k) => k !== 'adverteert') ? `<div class="mk-sub">${kv(Object.fromEntries(Object.entries(bet).filter(([k]) => k !== 'adverteert')))}</div>` : ''}</div>
@@ -391,16 +388,16 @@ export async function renderZoekwoorden(c) {
     concurrenten(),
     allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein, regio, soort, zoekwoord, positie, zoekvolume, cpc, url, bron').order('id')),
   ]);
+  const plekken = await laadEigenPlek();
   const top = topTien(conc);
   const vind = domeinZoeker(top);
   const regios = [...new Set(rows.map((r) => r.regio).filter(Boolean))].sort();
-  const korIn = rows.some((r) => isKoreman(r.domein));
 
   c.innerHTML = `
     ${kop('Marketing · Zoekwoorden', '<a class="btn small" href="#/marketing/oordeel"><i data-lucide="scale"></i> Oordeel per Ads-zoekwoord</a>')}
-    <div class="help">Per zoekwoord: de positie van Koreman in Google naast die van elke concurrent uit de top 10. Posities en zoekvolumes zijn ${SCHAT}.
+    <div class="help">Per zoekwoord: de positie van Koreman in Google naast die van elke concurrent uit de top 10. <b>Koreman</b> is echt gemeten: het gemiddelde uit ${plekBron(plekken)}, alle landen samen. De concurrenten en de zoekvolumes zijn een ${SCHAT}.
       <b>Kansen</b> zijn zoekwoorden waar Koreman niet in de top 20 staat of helemaal niet gevonden wordt.
-      ${korIn ? '' : '<br><b>Let op:</b> de posities van Koreman zelf zijn nog niet ingelezen; daarom staat Koreman nu overal op "–".'}</div>
+      ${plekken.size ? '' : '<br><b>Let op:</b> de posities van Koreman zelf zijn nog niet ingelezen; daarom staat Koreman nu overal op "–".'}</div>
     ${rows.length ? `
     <div class="toolbar mk-filters">
       <div class="segmented" id="f-soort">${[['organisch', 'Organisch'], ['betaald', 'Betaald']].map(([k, l]) => `<button type="button" class="btn${zwFilter.soort === k ? ' primary' : ''}" data-v="${k}">${l}</button>`).join('')}</div>
@@ -423,12 +420,12 @@ export async function renderZoekwoorden(c) {
       if (q && !r.zoekwoord.toLowerCase().includes(q)) return;
       const k = `${r.regio}|${r.zoekwoord.toLowerCase()}`;
       let o = g.get(k);
-      if (!o) { o = { zoekwoord: r.zoekwoord, regio: r.regio, vol: null, kor: null, korAds: null, pos: {}, eigen: false }; g.set(k, o); }
+      if (!o) { o = { zoekwoord: r.zoekwoord, regio: r.regio, vol: null, kor: null, korAds: null, pos: {}, eigen: false }; if (f.soort === 'organisch') o.kor = plekVan(plekken, r.zoekwoord)?.positie ?? null; g.set(k, o); }
       if (r.zoekvolume !== null && (o.vol === null || r.zoekvolume > o.vol)) o.vol = r.zoekvolume;
       if (r.domein === '(markt)') return;
       o.eigen = true;
       const p = r.positie === null ? null : Number(r.positie);
-      if (isKoreman(r.domein)) { if (r.bron === 'google_ads') { o.korAds = r; return; } if (p !== null && (o.kor === null || p < o.kor)) o.kor = p; return; }
+      if (isKoreman(r.domein)) { if (r.bron === 'google_ads') { o.korAds = r; } return; }
       const cc = vind(r.domein); if (!cc) return;
       if (p !== null && (o.pos[cc.id] === undefined || p < o.pos[cc.id])) o.pos[cc.id] = p;
     });
@@ -500,10 +497,22 @@ export async function renderAdvertenties(c) {
       <p class="muted small">* "Conversies" volgens Google Ads zijn onbetrouwbaar (een bot-piek op 20 oktober en klikken op een knop telden mee). Kijk naar de echte leads.</p></div>`
     : leeg('De Google Ads-campagnes zijn nog niet ingelezen.', 'megaphone');
 
+  // Per dag bijgehouden door het marketingteam: altijd t/m de laatste volledige dag
+  const dagen = await allesVeilig(() => sb.from('marketing_dagcijfers').select('datum, metriek, sleutel, waarde').eq('bron', 'google_ads').eq('dimensie', 'campagne').in('metriek', ['kosten', 'klikken']).order('datum', { ascending: false }).order('sleutel').order('metriek'), 1000);
+  const datums = [...new Set(dagen.map((d) => d.datum))].slice(0, 14);
+  const telDag = (naam, m, l) => dagen.filter((d) => (!naam || d.sleutel === naam) && d.metriek === m && l.includes(d.datum)).reduce((t, d) => t + Number(d.waarde || 0), 0);
+  const [week, ervoor] = [datums.slice(0, 7), datums.slice(7, 14)];
+  const namen = [...new Set(dagen.filter((d) => datums.includes(d.datum)).map((d) => d.sleutel))].sort((a, b) => telDag(b, 'kosten', week) - telDag(a, 'kosten', week));
+  const rij7 = (naam, label) => `<tr><td>${label}</td><td class="num" data-l="Kosten"><b>${money(telDag(naam, 'kosten', week))}</b></td><td class="num" data-l="Klikken">${num(telDag(naam, 'klikken', week))}</td><td class="num muted" data-l="7 dagen ervoor">${money(telDag(naam, 'kosten', ervoor))}</td></tr>`;
+  const blok7 = datums.length === 14 ? `<h2 class="mk-sectie">Laatste 7 dagen <span class="muted small">${datum(week[6])} t/m ${datum(week[0])}, elke dag bijgewerkt</span></h2>
+    <div class="card"><div class="table-wrap"><table class="list mk-stapel mk-cijfertabel"><thead><tr><th>Campagne</th><th class="num">Kosten</th><th class="num">Klikken</th><th class="num">7 dagen ervoor</th></tr></thead><tbody>
+      ${namen.map((n) => rij7(n, esc(n.replace(/ - (Warketeer|Koreman)$/, '')))).join('')}${rij7('', '<b>Totaal</b>')}</tbody></table></div></div>` : '';
+
   c.innerHTML = `
     ${kop('Marketing · Campagnes')}
-    <div class="help">Onze eigen Google Ads-campagnes met wat ze <b>echt</b> opleverden in de laatste week. Eerdere weken staan bij <a href="#/marketing/gegevens?set=ads_campagnes">Alle gegevens</a>.</div>
-    <h2 class="mk-sectie">Onze campagnes${laatste ? ` <span class="muted small">${datum(periode[0].periode_start)} t/m ${datum(laatste)}</span>` : ''}</h2>
+    <div class="help">Onze eigen Google Ads-campagnes met wat ze <b>echt</b> opleverden in de laatste hele week. Eerdere weken staan bij <a href="#/marketing/gegevens?set=ads_campagnes">Alle gegevens</a>.</div>
+    ${blok7}
+    <h2 class="mk-sectie">Per week${laatste ? ` <span class="muted small">${datum(periode[0].periode_start)} t/m ${datum(laatste)}</span>` : ''}</h2>
     ${wij}`;
 }
 
@@ -624,6 +633,10 @@ export async function renderAanbevelingen(c, _p, query = {}) {
   setTitle('Marketing - Aanbevelingen');
   let rows = await aanbevelingen();
   let invoer = await invoerLijst();
+  const nagekeken = await laadNagekeken();
+  const oordeelVan = (a) => nagekeken.get(`aanbeveling:${a.id}`);
+  const loopt = (a) => ['open', 'goedgekeurd'].includes(a.status);
+  const vervalt = (a) => loopt(a) && nietMeerNodig(oordeelVan(a)) && !['wacht', 'bezig'].includes(a.uitvoer_status);
   const { data: sess } = await sb.auth.getSession();
   const email = sess?.session?.user?.email || null;
 
@@ -642,6 +655,7 @@ export async function renderAanbevelingen(c, _p, query = {}) {
       <div class="mk-aanb-titel">${a.prioriteit ? `<span class="mk-prio" title="Prioriteit">${esc(a.prioriteit)}</span>` : ''}<b>${esc(a.titel)}</b></div>
       <div class="mk-badges">${bdg(A_STATUS, a.status)}${uitvoerBadge(a)}<span class="badge">${esc(TERMIJN[a.termijn]?.[0] || a.termijn || '')}</span>${a.categorie ? `<span class="badge">${esc(a.categorie)}</span>` : ''}${a.impact ? `<span class="badge ${impactKleur(a.impact)}">Impact: ${esc(a.impact)}</span>` : ''}</div>
     </div>
+    ${loopt(a) ? nagekekenRegel(oordeelVan(a)) : ''}
     <p class="mk-wat">${esc(a.wat)}</p>
     ${uitvoerStand(a)}
     ${invoerBlok(a, invoer.filter((v) => v.aanbeveling_id === a.id))}
@@ -655,7 +669,7 @@ export async function renderAanbevelingen(c, _p, query = {}) {
     <div><button class="btn small" data-st="" title="Alleen de opmerking opslaan"><i data-lucide="save"></i> Opmerking opslaan</button></div>
     </div></details>
     <div class="mk-knoppen">
-      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' && !a.invoer ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
+      ${a.status !== 'goedgekeurd' && a.status !== 'uitgevoerd' && !a.invoer && !vervalt(a) && a.uitvoer_status !== 'bezig' ? `<button class="btn small ok" data-st="goedgekeurd"><i data-lucide="${isAuto(a) ? 'play' : 'check'}"></i> ${isAuto(a) ? 'Goedkeuren en uitvoeren' : 'Goedkeuren'}</button>` : ''}
       ${a.status === 'goedgekeurd' && isAuto(a) && ['mislukt', 'overgeslagen'].includes(a.uitvoer_status) ? '<button class="btn small" data-opnieuw><i data-lucide="rotate-cw"></i> Opnieuw proberen</button>' : ''}
       ${a.status !== 'uitgevoerd' ? '<button class="btn small" data-st="uitgevoerd"><i data-lucide="check-check"></i> Uitgevoerd</button>' : ''}
       ${a.status !== 'afgewezen' ? '<button class="btn small" data-st="afgewezen"><i data-lucide="x"></i> Afwijzen</button>' : ''}
@@ -666,7 +680,12 @@ export async function renderAanbevelingen(c, _p, query = {}) {
     $$('#f-termijn .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.termijn));
     $$('#f-status .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.status));
     const lijst = aFilter.id ? rows.filter((a) => a.id === aFilter.id) : rows.filter((a) => (!aFilter.termijn || a.termijn === aFilter.termijn) && (!aFilter.status || a.status === aFilter.status));
-    $('#lijst', c).innerHTML = lijst.length ? lijst.map(kaart).join('') : leeg('Geen aanbevelingen met deze filters.', 'filter-x');
+    // Wat volgens de dagelijkse controle niet meer nodig is, staat apart; u beslist zelf of het weg mag
+    const over = aFilter.id ? [] : lijst.filter(vervalt); const nog = lijst.filter((a) => !over.includes(a));
+    const gekeken = lijst.filter(loopt).map(oordeelVan).filter(Boolean);
+    $('#lijst', c).innerHTML = `${!aFilter.id && gekeken.length ? `<p class="mk-nagekeken-som"><i data-lucide="shield-check"></i><span>Laatst nagekeken op ${datum(gekeken.map((h) => h.op).sort().pop())}: ${nagekekenTelling(gekeken)}.</span></p>` : ''}
+      ${nog.map(kaart).join('') || (over.length ? '' : leeg('Geen aanbevelingen met deze filters.', 'filter-x'))}
+      ${over.length ? `<details class="mk-klap mk-rest"><summary>Volgens de controle niet meer nodig <span class="badge">${over.length}</span></summary><p class="muted small">Deze tellen niet mee bij Te doen. Kies Uitgevoerd of Afwijzen om ze op te ruimen; laten staan mag ook.</p>${over.map(kaart).join('')}</details>` : ''}`;
     $$('#lijst [data-st]', c).forEach((b) => {
       b.onclick = async () => {
         const el = b.closest('[data-id]'); const id = Number(el.dataset.id);
@@ -678,7 +697,15 @@ export async function renderAanbevelingen(c, _p, query = {}) {
         const velden = { opmerking: opm };
         if (b.dataset.st) Object.assign(velden, { status: b.dataset.st, status_door: email, status_op: new Date().toISOString() });
         $$('button', el).forEach((x) => { x.disabled = true; });
-        const res = await sb.from('marketing_aanbevelingen').update(velden).eq('id', id).select('id');
+        // Goedkeuren geldt alleen voor de tekst die u ziet: is de kaart intussen bijgewerkt, dan eerst opnieuw lezen
+        let vraag = sb.from('marketing_aanbevelingen').update(velden).eq('id', id);
+        if (b.dataset.st === 'goedgekeurd') vraag = rij.herzien_op ? vraag.eq('herzien_op', rij.herzien_op) : vraag.is('herzien_op', null);
+        const res = await vraag.select('id');
+        if (!res.error && !res.data?.length && b.dataset.st === 'goedgekeurd') {
+          rows = await aanbevelingen(); teken();
+          toast('Deze kaart is net bijgewerkt. Lees de nieuwe tekst en keur daarna opnieuw goed.', 'error');
+          return;
+        }
         if (res.error || !res.data?.length) {
           toast(`Opslaan lukte niet${res.error ? `: ${res.error.message}` : ''}.`, 'error');
           $$('button', el).forEach((x) => { x.disabled = false; });
@@ -740,29 +767,26 @@ export async function renderAanbevelingen(c, _p, query = {}) {
 // =====================================================================
 export async function renderZoekresultaten(c) {
   setTitle('Marketing - Google-zoekresultaten');
-  const rijen = await allesVeilig(() => sb.from('marketing_search_console').select('periode, periode_van, periode_tot, soort, sleutel, klikken, vertoningen, ctr, positie').order('klikken', { ascending: false, nullsFirst: false }).order('id'));
-  const perioden = [...new Set(rijen.map((r) => r.periode))];
-  const st = { periode: perioden[0] || '' };
-  const SOORT = [['zoekwoord', 'Zoekwoorden'], ['pagina', "Pagina's"], ['land', 'Landen'], ['apparaat', 'Apparaten']];
+  const rijen = await allesVeilig(() => sb.from('marketing_search_console').select('periode, periode_van, periode_tot, soort, sleutel, klikken, vertoningen, ctr, positie, aangemaakt_op').order('klikken', { ascending: false, nullsFirst: false }).order('id'));
+  // Alleen de nieuwste export. "Vorige ..." is de periode ervoor en staat er klein bij, nooit als de positie van nu.
+  const nieuwste = rijen.map((r) => r.aangemaakt_op).sort().pop();
+  const export_ = rijen.filter((r) => r.aangemaakt_op === nieuwste);
+  const vorige = new Map(export_.filter((r) => /^vorige/i.test(r.periode)).map((r) => [`${r.soort}|${r.sleutel}`, r]));
+  const nu = export_.filter((r) => !/^vorige/i.test(r.periode));
+  const SOORT = [['zoekwoord', 'Zoekwoorden', 'Zoekwoord'], ['pagina', "Pagina's", 'Pagina'], ['land', 'Landen', 'Land'], ['apparaat', 'Apparaten', 'Apparaat']];
+  const ctr = (x) => (x.ctr == null ? '–' : `${num(Number(x.ctr) * (Number(x.ctr) <= 1 ? 100 : 1), 1)}%`);
+  const blok = ([k, l, een]) => {
+    const alle = nu.filter((x) => x.soort === k); const l2 = alle.slice(0, 50); const meer = alle.length - l2.length;
+    if (!l2.length) return '';
+    return `<div class="card"><h2>${l}</h2>${meer > 0 ? `<p class="muted small">De 50 met de meeste klikken. De andere ${num(meer)} staan bij <a href="#/marketing/gegevens?set=search_console">Alle gegevens</a>.</p>` : ''}<div class="table-wrap"><table class="list mk-stapel mk-cijfertabel"><thead><tr><th>${een}</th><th class="num">Klikken</th><th class="num">Vertoningen</th><th class="num">CTR</th><th class="num">Positie nu</th><th class="num">Periode ervoor</th></tr></thead><tbody>${l2.map((x) => { const v = vorige.get(`${k}|${x.sleutel}`); return `<tr><td>${k === 'pagina' ? linkUrl(x.sleutel) : esc(x.sleutel)}</td><td class="num" data-l="Klikken">${x.klikken == null ? '–' : num(x.klikken)}</td><td class="num" data-l="Vertoningen">${x.vertoningen == null ? '–' : num(x.vertoningen)}</td><td class="num" data-l="CTR">${ctr(x)}</td><td class="num" data-l="Positie nu"><b>${x.positie == null ? '–' : num(x.positie, 1)}</b></td><td class="num muted" data-l="Periode ervoor">${v?.positie == null ? '–' : num(v.positie, 1)}</td></tr>`; }).join('')}</tbody></table></div></div>`;
+  };
+  const p = nu[0];
   c.innerHTML = `
     ${kop('Marketing · Google-zoekresultaten')}
-    <div class="help">Echte cijfers uit Google Search Console: hoe vaak Koreman gratis in Google verscheen (vertoningen), hoe vaak erop geklikt werd en op welke gemiddelde positie. <span class="mk-echt">echt, Google Search Console</span>. Nieuwe cijfers voegt u toe door op de aanbeveling "Search Console-gegevens exporteren" een export te uploaden.</div>
-    ${rijen.length ? `<div class="toolbar"><div class="segmented" id="f-per">${perioden.map((p) => `<button type="button" class="btn" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div><div id="sc"></div>` : leeg('Nog geen Search Console-cijfers. Upload een export op de aanbeveling "Search Console-gegevens exporteren"; Claude zet de cijfers dan hier.', 'search')}`;
-  if (!rijen.length) return;
-  const teken = () => {
-    $$('#f-per .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === st.periode));
-    const r = rijen.filter((x) => x.periode === st.periode);
-    const voorbeeld = r.find((x) => x.periode_van);
-    const blok = ([k, l]) => {
-      const l2 = r.filter((x) => x.soort === k).slice(0, 50);
-      if (!l2.length) return '';
-      const meer = r.filter((x) => x.soort === k).length - l2.length;
-      return `<div class="card"><h2>${l}</h2>${meer > 0 ? `<p class="muted small">De 50 met de meeste klikken. De andere ${num(meer)} staan bij <a href="#/marketing/gegevens?set=search_console">Alle gegevens</a>.</p>` : ''}<div class="table-wrap"><table class="list mk-stapel mk-cijfertabel"><thead><tr><th>${l.replace(/en$|'s$/, '')}</th><th class="num">Klikken</th><th class="num">Vertoningen</th><th class="num">CTR</th><th class="num">Positie</th></tr></thead><tbody>${l2.map((x) => `<tr><td>${k === 'pagina' ? linkUrl(x.sleutel) : esc(x.sleutel)}</td><td class="num" data-l="Klikken">${x.klikken == null ? '–' : num(x.klikken)}</td><td class="num" data-l="Vertoningen">${x.vertoningen == null ? '–' : num(x.vertoningen)}</td><td class="num" data-l="CTR">${x.ctr == null ? '–' : `${num(Number(x.ctr) * (Number(x.ctr) <= 1 ? 100 : 1), 1)}%`}</td><td class="num" data-l="Positie">${x.positie == null ? '–' : num(x.positie, 1)}</td></tr>`).join('')}</tbody></table></div></div>`;
-    };
-    $('#sc', c).innerHTML = `${voorbeeld ? `<p class="muted small">Periode: ${datum(voorbeeld.periode_van)} t/m ${datum(voorbeeld.periode_tot)}</p>` : ''}${SOORT.map(blok).join('')}`;
-  };
-  $$('#f-per .btn', c).forEach((b) => { b.onclick = () => { st.periode = b.dataset.v; teken(); }; });
-  teken();
+    <div class="help">Echte cijfers uit Google Search Console: hoe vaak Koreman gratis in Google verscheen (vertoningen), hoe vaak erop geklikt werd en op welke gemiddelde positie. <span class="mk-echt">echt, Google Search Console</span>. Een lager getal is beter: plek 1 staat bovenaan.
+      <b>Dit is op elke pagina de positie van Koreman.</b> Nieuwe cijfers voegt u toe door op de aanbeveling "Search Console-gegevens exporteren" een export te uploaden.</div>
+    ${nu.length ? `<p class="muted small">Periode: <b>${p.periode_van ? `${datum(p.periode_van)} t/m ${datum(p.periode_tot)}` : `${esc(p.periode)}, ingelezen op ${datum(p.aangemaakt_op)}`}</b>. In de laatste kolom staat de positie in de periode daarvoor.</p>${SOORT.map(blok).join('')}`
+    : leeg('Nog geen Search Console-cijfers. Upload een export op de aanbeveling "Search Console-gegevens exporteren"; Claude zet de cijfers dan hier.', 'search')}`;
 }
 
 // =====================================================================
@@ -844,7 +868,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261224120426');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261224140417');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),
@@ -1196,6 +1220,9 @@ export async function renderOordeel(c, _p, query = {}) {
     allesVeilig(() => sb.from('marketing_ads_zoektermen_90d').select('*').order('id')),
   ]);
   const st = { kw: stKw, neg: stNeg, zt: stZt };
+  const [nagekeken, plekken] = await Promise.all([laadNagekeken(), laadEigenPlek()]);
+  const gekekenBev = (id) => nagekeken.get(`adsbevinding:${id}`);
+  const isVervallen = (id) => nietMeerNodig(gekekenBev(id));
   const stand = accountStand({ kw: stKw, neg: stNeg, oordeel: zwRijen, log });
   const keurLos = (tekst) => losseWoorden(tekst).map((w) => keur(stand, w));
   const keurUits = (u) => keurUitsluitingen(stand, uitsWoorden(u), u.campagne);
@@ -1273,13 +1300,15 @@ export async function renderOordeel(c, _p, query = {}) {
 
   // Eén kaart: kop, cijfers, korte tekst, en onderaan wat u kunt doen. Lange tekst staat helemaal in de pop-up.
   const LANG = 150;
-  const kaart = ({ kleur = '', titel, badge = '', sub = '', cijfers = '', tekst = '', pagina = '', meer = '', actie = '' }) => `<article class="mk-k${kleur ? ` mk-o-${kleur}` : ''}">
+  const kaart = ({ kleur = '', titel, badge = '', sub = '', cijfers = '', tekst = '', pagina = '', meer = '', actie = '', gekeken = '', plek = '' }) => `<article class="mk-k${kleur ? ` mk-o-${kleur}` : ''}">
       <div class="mk-k-kop"><h3>${titel}</h3>${badge}</div>
       ${sub ? `<div class="muted small">${sub}</div>` : ''}
       ${cijfers ? `<div class="mk-zw-cijfers">${cijfers}</div>` : ''}
+      ${plek}
       ${tekst ? `<p class="mk-k-tekst${meer ? ' mk-k-kort' : ''}">${tekst}</p>` : ''}
       ${pagina ? `<div class="mk-k-pag"><i data-lucide="link"></i> <span>${esc(pagina)}</span></div>` : ''}
       ${meer ? `<button type="button" class="mk-k-meer" data-meer="${meer}" aria-haspopup="dialog">Alles lezen <i data-lucide="chevron-right"></i></button>` : ''}
+      ${gekeken}
       ${actie ? `<div class="mk-k-actie">${actie}</div>` : ''}</article>`;
   const raster = (kaarten) => `<div class="mk-kaarten">${kaarten.join('')}</div>`;
   const naarHistorie = (n) => `<p class="muted small">${n === 1 ? '1 afgerond punt staat' : `${num(n)} afgeronde punten staan`} in <button type="button" class="mk-k-meer" data-naar="logboek">Historie</button></p>`;
@@ -1303,20 +1332,20 @@ export async function renderOordeel(c, _p, query = {}) {
   const metKlaar = (actie, id, knop) => (!isBezig(actie, id) && isKlaar(actie, id, bijgewerktOp(id))
     ? `<div class="mk-door-cel">${AL_GEDAAN}${doorStand(alleActies.get(`oordeel:${actie}:${id}`))}</div>` : knop);
   const keuzeLink = (keuring) => (keuring.some((k) => k.uitgesloten && heeftOpenKeuze(k.woord)) ? KEUZE_LINK : '');
-  const vervK = verv.map((v) => ({ klaar: klaarWoorden('vervangen', v._id, keurLos(v.naar)), titel: `<span class="mk-van">${esc(v.van)}</span> <i data-lucide="arrow-right"></i> <span class="mk-door">${esc(v.naar)}</span>`,
+  const vervK = verv.map((v) => ({ gekeken: nagekekenRegel(gekekenBev(v._id)), klaar: isVervallen(v._id) || klaarWoorden('vervangen', v._id, keurLos(v.naar)), titel: `<span class="mk-van">${esc(v.van)}</span> <i data-lucide="arrow-right"></i> <span class="mk-door">${esc(v.naar)}</span>`,
     tekst: metSchat(v.bewijs), pagina: v.pagina, meer: String(v.bewijs || '').length > LANG ? `verv:${v._id}` : '',
     actie: metKlaar('vervangen', v._id, doorKnopWoorden(acties, 'vervangen', v._id, 'Vervangen', 'replace', keurLos(v.naar))) + keuzeLink(keurLos(v.naar)) }));
-  const kandK = kand.map((k) => ({ klaar: klaarWoorden('kandidaat', k._id, keurLos(k.zoekwoord)), titel: esc(k.zoekwoord), cijfers: `<span>Volume <b>${esc(k.volume || '–')}</b></span><span>Klikprijs <b>${esc(k.cpc || '–')}</b></span>`,
-    tekst: `<b>Concurrenten:</b> ${esc(k.concurrenten || '–')}<br><b>Past bij Koreman:</b> ${esc(k.past || '–')}`, pagina: k.pagina,
+  const kandK = kand.map((k) => ({ gekeken: nagekekenRegel(gekekenBev(k._id)), plek: eigenPlekRegel(plekken, k.zoekwoord), klaar: isVervallen(k._id) || klaarWoorden('kandidaat', k._id, keurLos(k.zoekwoord)), titel: esc(k.zoekwoord), cijfers: `<span>Volume <b>${esc(k.volume || '–')}</b></span><span>Klikprijs <b>${esc(k.cpc || '–')}</b></span>`,
+    tekst: `<b>Concurrenten in Google:</b> ${esc(k.concurrenten || '–')}${/schatting/i.test(k.concurrenten || '') ? '' : ` ${SCHAT}`}<br><b>Past bij Koreman:</b> ${esc(k.past || '–')}`, pagina: k.pagina,
     actie: metKlaar('kandidaat', k._id, doorKnopWoorden(acties, 'kandidaat', k._id, 'Toevoegen', 'plus', keurLos(k.zoekwoord))) + keuzeLink(keurLos(k.zoekwoord)) }));
-  const uitsK = uits.map((u) => ({ klaar: klaarUits(u), titel: esc(u.woord), sub: `Campagne: ${esc(u.campagne || '–')}`, cijfers: `<span><b>${esc(u.bedrag || '–')}</b> in 90 dagen</span>`,
+  const uitsK = uits.map((u) => ({ gekeken: nagekekenRegel(gekekenBev(u._id)), klaar: isVervallen(u._id) || klaarUits(u), titel: esc(u.woord), sub: `Campagne: ${esc(u.campagne || '–')}`, cijfers: `<span><b>${esc(u.bedrag || '–')}</b> in 90 dagen</span>`,
     tekst: `${esc(u.toelichting || '')}${u.bron ? ` <span class="muted small">Bron: ${esc(u.bron)}</span>` : ''}`, actie: metKlaar('uitsluiten', u._id, doorKnopUitsluiten(acties, u._id, keurUits(u))) }));
-  const advK = adv.map((a) => ({ klaar: klaarAdv(a), titel: esc(a.onderwerp), badge: bevBadge(a.oordeel), tekst: a.voorstel ? `<b>Aanbeveling:</b> ${esc(a.voorstel)}` : esc(a.bevinding || ''),
+  const advK = adv.map((a) => ({ gekeken: nagekekenRegel(gekekenBev(a._id)), klaar: isVervallen(a._id) || klaarAdv(a), titel: esc(a.onderwerp), badge: bevBadge(a.oordeel), tekst: a.voorstel ? `<b>Aanbeveling:</b> ${esc(a.voorstel)}` : esc(a.bevinding || ''),
     meer: `adv:${a._id}`, actie: a.voorstel ? `${advStand(a)}${ADV_STAND[a.stand?.status] ? '' : metKlaar('advertentie', a._id, doorKnop(acties, 'advertentie', a._id, 'Doorvoeren'))}` : '' }));
 
   const blokVerv = verv.length ? `${vakKop('Vervang dit door dat', KLIK, 'De belangrijkste vervangingen. Volumes en biedingen: Google Keyword Planner (Nederland), tenzij er Semrush (schatting) staat.')}
       ${gesplitst(vervK)}${bronRegel(bronVan('vervanging'), perVan('vervanging'))}` : '';
-  const blokKand = kand.length ? `${vakKop('Nieuwe zoekwoorden die concurrenten wél hebben', `${SCHAT}${KLIK}`, 'Posities van concurrenten zijn organisch (gratis resultaten), tenzij er "adverteert" staat. Alle Semrush-cijfers zijn schattingen; "KP" = Google Keyword Planner.')}
+  const blokKand = kand.length ? `${vakKop('Nieuwe zoekwoorden die concurrenten wél hebben', `${SCHAT}${KLIK}`, `Koreman: echt gemeten (${plekBron(plekken)}). Concurrenten: gratis resultaten, tenzij er "adverteert" staat. Alle Semrush-cijfers zijn schattingen; "KP" = Google Keyword Planner.`)}
       ${gesplitst(kandK)}${bronRegel(bronVan('nieuwe_kandidaat'), perVan('nieuwe_kandidaat'))}` : '';
   const blokUits = uits.length ? `${vakKop('Uitsluitingswoorden', KLIK, 'Woorden waarbij de advertentie juist níet getoond moet worden. Bedrag = wat zoektermen met dit woord in 90 dagen kostten.')}
       ${gesplitst(uitsK)}${bronRegel(bronVan('uitsluiting'), perVan('uitsluiting'))}` : '';
@@ -1349,7 +1378,7 @@ export async function renderOordeel(c, _p, query = {}) {
 
   // Tabbladen: één onderwerp tegelijk. Het getal is wat nog een besluit vraagt.
   const zwKaart = (z) => kaart({ kleur: oordeelInfo(z.oordeel)[2], titel: esc(z.zoekwoord), badge: oordeelBadge(z.oordeel),
-    sub: esc([z.match, z.campagne].filter(Boolean).join(' · ')), cijfers: zwCijfers(z), tekst: metSchat(z.onderbouwing), meer: `zw:${z.id}`, actie: zwActie(z) });
+    sub: esc([z.match, z.campagne].filter(Boolean).join(' · ')), cijfers: zwCijfers(z), plek: eigenPlekRegel(plekken, z.zoekwoord), gekeken: nagekekenRegel(nagekeken.get(`zoekwoord:${z.id}`)), tekst: metSchat(z.onderbouwing), meer: `zw:${z.id}`, actie: zwActie(z) });
   // Historie: alles wat klaar is. Er wordt niets gewist.
   const AF = [['Gestopte zoekwoorden', zwAf.map(zwKaart)], ['Vervangingen', afVan(vervK).map(kaart)], ['Nieuwe woorden', afVan(kandK).map(kaart)],
     ['Uitsluitingen', afVan(uitsK).map(kaart)], ['Advertenties', afVan(advK).map(kaart)]].filter(([, l]) => l.length);
@@ -1385,7 +1414,7 @@ export async function renderOordeel(c, _p, query = {}) {
     <div class="mk-meting-let"><i data-lucide="alert-triangle"></i><span><b>Er verandert pas iets in Google Ads nadat u op een knop klikt en het plan bevestigt.</b> ${AFSPRAKEN_UITLEG}
       <details class="mk-klap"><summary>Hoe leest u deze pagina?</summary>
         <p>Per zoekwoord waarop Koreman in Google Ads adverteert: wat het kostte, wat het opleverde en of het goed is, beter kan, vervangen of gestopt moet worden.
-          Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn ${SCHAT}. Kwaliteit gaat van 1 tot 10: 3 of lager is slecht.</p>
+          Kosten, klikken en kwaliteitsscore zijn <span class="mk-echt">echte Google Ads-cijfers</span>${periode ? ` (${esc(periode)})` : ''}; posities van concurrenten zijn een ${SCHAT}. De positie van Koreman is echt gemeten (${plekBron(plekken)}). Kwaliteit gaat van 1 tot 10: 3 of lager is slecht.</p>
         <p>Testafspraken werden op 23 november en 22 december 2026 goed geteld, en reinigingsaanvragen via advertenties tellen mee sinds 29 november. Niet elke aanvraag wordt gezien, dus de mailbox en de agenda blijven leidend.
           Wat Google "conversies" noemt is meestal een klik op "plan uw bezoek" (tot half oktober: "iemand bleef 3 minuten op de site"), nog geen afspraak. Daarom is beoordeeld op kosten, kwaliteitsscore, echte zoektermen, koopintentie, zoekvolume, concurrentie en of er een passende pagina is.</p>
         <p>Dit oordeel wordt elke dinsdagochtend automatisch bijgewerkt${laatstBij ? ` (laatst: ${esc(tijdNL(laatstBij))})` : ''}. ${log.some((w) => w.uitgevoerd_op) ? 'Een deel van de voorstellen is na uw goedkeuring uitgevoerd; elke wijziging staat onder Historie, met hoe u het terugdraait.' : 'Er is nog niets veranderd in Google Ads.'}${kern.account ? ` Account: ${esc(kern.account)}${kern.opgesteld ? `, opgesteld ${datum(kern.opgesteld)}` : ''}.` : ''}</p>

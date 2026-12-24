@@ -1,8 +1,9 @@
 // Marketingteam (#/marketing/team): hebben alle 14 agents gedraaid, wat adviseren ze en wat leverden eerdere acties op?
 // Hier is alleen een actie af te handelen; de rest is lezen. De agents schrijven zelf in de tabellen marketing_runs, _agent_runs, _bevindingen, _controles enz.
-import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20261224120426';
-import { besluitBadge, besluitKnoppen, besluitNemen, besluitTekst } from './marketingacties.js?v=20261224120426';
-import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20261224120426';
+import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20261224140417';
+import { besluitBadge, besluitKnoppen, besluitNemen, besluitTekst } from './marketingacties.js?v=20261224140417';
+import { laadNagekeken, nagekekenOpDag, nietMeerNodig } from './marketingnagekeken.js?v=20261224140417';
+import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20261224140417';
 
 const RUN = { bezig: ['Bezig', 'blue'], klaar: ['Alles gedraaid', 'green'], gedeeltelijk: ['Gedeeltelijk gedraaid', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Niet gedraaid', 'red'] };
 const AGENT = { wacht: ['Nog niet gestart', ''], bezig: ['Bezig', 'blue'], klaar: ['Gedraaid', 'green'], gedeeltelijk: ['Gedraaid, deels beperkt', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Uitgevallen', 'red'] };
@@ -45,6 +46,7 @@ export async function renderTeam(c, _p, query = {}) {
     veilig(sb.from('marketing_brondata').select('id, bron, rapport, status, reden, rijen, laatste_complete_datum, opgehaald_op').eq('run_id', run.id).order('id')),
     veilig(sb.from('marketing_agent_geheugen').select('*').order('sleutel')),
   ]);
+  const [nagekeken, dagBlok] = await Promise.all([laadNagekeken(), nagekekenOpDag(run.id)]);
   const deel = DELEN.includes(query.deel) ? query.deel : 'vandaag';
   const link = (d, r = run.id) => `#/marketing/team?deel=${d}${r === runs[0].id ? '' : `&run=${r}`}`;
   const naam = new Map(agents.map((a) => [a.id, a.naam]));
@@ -52,7 +54,7 @@ export async function renderTeam(c, _p, query = {}) {
   const uit = new Map(uitslagen.map((u) => [u.controle_id, u]));
   const gedraaid = agents.filter((a) => GEDRAAID.includes(nu.get(a.id)?.status)).length;
   const bruikbaar = controles.filter((k) => GOED.includes(uit.get(k.id)?.status)).length;
-  const openAanb = aanb.filter((a) => a.status === 'open');
+  const openAanb = aanb.filter((a) => a.status === 'open' && !nietMeerNodig(nagekeken.get(`aanbeveling:${a.id}`)));
   const openInc = incidenten.filter((i) => i.status === 'open');
   const geteld = effecten.filter((e) => e.telt_mee && !isLeeg(e.gerealiseerd_eur));
   const totaal = geteld.reduce((t, e) => t + Number(e.gerealiseerd_eur), 0);
@@ -75,6 +77,7 @@ export async function renderTeam(c, _p, query = {}) {
       const acties = bev.filter((b) => b.rang).sort((a, b) => a.rang - b.rang);
       const overig = bev.filter((b) => !b.rang && b.oordeel !== 'tegenhouden');
       return `${run.rapport_md ? `<article class="card mk-rapport">${markdown(run.rapport_md)}</article>` : leeg('Voor deze dag is er geen bericht geschreven.', 'file-x')}
+        ${dagBlok}
         <h2 class="mk-sectie">Acties <span class="badge">${num(acties.length)}</span></h2>
         ${acties.length ? `<div class="wr-kaarten">${acties.map(actieKaart).join('')}</div>` : '<p class="muted">Vandaag geen nieuwe acties. Niets veranderen is dan de beste keuze.</p>'}
         ${run.bijlage_md ? `<details class="card mk-klap mt-ruimte"><summary><b>Uitgebreide bijlage</b></summary><div class="mk-rapport">${markdown(run.bijlage_md)}</div></details>` : ''}

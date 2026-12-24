@@ -1,10 +1,11 @@
 // Indeling van Marketing: vijf onderdelen in het menu, elk met een paar tabbladen.
 // De tabbladen gebruiken de bestaande pagina's; alle oude adressen blijven werken.
-import { esc, sb } from '../ui.js?v=20261224120426';
-import * as marketing from './marketing.js?v=20261224120426';
-import { renderTeam } from './marketingteam.js?v=20261224120426';
-import { openActies, renderTeDoen } from './marketingacties.js?v=20261224120426';
-import { renderGegevens } from './marketinggegevens.js?v=20261224120426';
+import { esc, sb } from '../ui.js?v=20261224140417';
+import * as marketing from './marketing.js?v=20261224140417';
+import { renderTeam } from './marketingteam.js?v=20261224140417';
+import { openActies, renderTeDoen } from './marketingacties.js?v=20261224140417';
+import { laadNagekeken, nietMeerNodig } from './marketingnagekeken.js?v=20261224140417';
+import { renderGegevens } from './marketinggegevens.js?v=20261224140417';
 
 const team = (deel) => ({ pad: '/marketing/team', deel, render: (c, p, q) => renderTeam(c, p, { ...q, deel }) });
 const ONDERDELEN = [
@@ -61,9 +62,9 @@ export async function renderMarketing(c, path, params, query = {}) {
   if (marketing.laadFouten.size) inhoud.insertAdjacentHTML('beforebegin', `<div class="mk-meting-let mk-laadfout" role="alert"><i data-lucide="alert-triangle"></i><span><b>Een deel van de gegevens kon niet worden geladen.</b> Wat hieronder staat is dus niet compleet; er is niets gewist. <button type="button" class="btn small" onclick="location.reload()">Opnieuw laden</button></span></div>`);
 }
 
-// Teller in het menu: open aanbevelingen plus losse acties van het team
+// Teller in het menu: open aanbevelingen die volgens de dagelijkse controle nog nodig zijn, plus losse acties van het team
 export async function aantalTeDoen() {
-  const [{ count }, acties] = await Promise.all([
-    sb.from('marketing_aanbevelingen').select('id', { count: 'exact', head: true }).eq('status', 'open'), openActies()]);
-  return (count || 0) + acties.length;
+  const [{ data }, acties, nagekeken] = await Promise.all([
+    sb.from('marketing_aanbevelingen').select('id').eq('status', 'open'), openActies(), laadNagekeken()]);
+  return (data || []).filter((a) => !nietMeerNodig(nagekeken.get(`aanbeveling:${a.id}`))).length + acties.length;
 }

@@ -1,8 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261223161756';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261223161756';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261224110759';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261224110759';
 
 // Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
 const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
@@ -18,11 +18,11 @@ const TERMIJN = { quick_win: ['Quick win', 'Deze week'], '30_dagen': ['30 dagen'
 const REGIO = { nl: 'Nederland', be: 'België', de: 'Duitsland' };
 const bdg = (map, k) => { const [t, c] = map[k] || [k || '–', '']; return `<span class="badge ${c}">${esc(t)}</span>`; };
 const impactKleur = (v) => (/hoog|groot|high/i.test(v || '') ? 'green' : /laag|klein|low/i.test(v || '') ? '' : 'blue');
-const leeg = (tekst, icoon = 'inbox') => `<div class="card mk-leeg"><i data-lucide="${icoon}"></i><p>${tekst}</p></div>`;
-const kop = (titel, extra = '') => `<div class="page-head"><h1>${esc(titel)}</h1><span class="spacer"></span>${extra}</div>`;
+export const leeg = (tekst, icoon = 'inbox') => `<div class="card mk-leeg"><i data-lucide="${icoon}"></i><p>${tekst}</p></div>`;
+export const kop = (titel, extra = '') => `<div class="page-head"><h1>${esc(titel)}</h1><span class="spacer"></span>${extra}</div>`;
 
 // ---------- Data ophalen: lege of (nog) ontbrekende tabellen geven een lege lijst, nooit een foutmelding ----------
-async function veilig(q) {
+export async function veilig(q) {
   try {
     const { data, error } = await q;
     if (error) { console.warn('marketing:', error.message || error); return []; }
@@ -72,7 +72,7 @@ const linkUrl = (u) => {
 };
 
 // Pop-up met het hele verhaal van één kaart. klik(e, sluit) vangt knoppen in de pop-up op.
-function toonPop(inhoud, { kop: kopTekst = '', klik } = {}) {
+export function toonPop(inhoud, { kop: kopTekst = '', klik } = {}) {
   const root = document.getElementById('modal-root') || document.body;
   const bron = document.activeElement;
   const bg = document.createElement('div');
@@ -91,7 +91,7 @@ function toonPop(inhoud, { kop: kopTekst = '', klik } = {}) {
   window.lucide?.createIcons();
   bg.querySelector('.wr-pop').focus();
 }
-const popBlok = (titel, inhoud) => (inhoud ? `<section class="mk-pop-blok"><span class="mk-lbl">${titel}</span><div>${inhoud}</div></section>` : '');
+export const popBlok = (titel, inhoud) => (inhoud ? `<section class="mk-pop-blok"><span class="mk-lbl">${titel}</span><div>${inhoud}</div></section>` : '');
 
 // Eenvoudige lijngrafiek als inline SVG (geen externe bibliotheek)
 function lijnGrafiek(punten, { hoogte = 150, label = (v) => num(v) } = {}) {
@@ -209,6 +209,8 @@ export async function renderOverzicht(c) {
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
     </div>
+    <a class="card mk-link-kaart" href="#/marketing/team"><i data-lucide="users"></i><span><b>Marketingteam: 14 agents</b>
+      <span class="muted small">Het bericht van de dag, of elke agent heeft gedraaid, welke acties openstaan en wat eerdere acties opleverden.</span></span><i data-lucide="chevron-right"></i></a>
     <a class="card mk-link-kaart" href="#/marketing/oordeel"><i data-lucide="scale"></i><span><b>Oordeel zoekwoorden & advertenties Google Ads</b>
       <span class="muted small">Per zoekwoord: goed, verbeteren, vervangen of stoppen, met kosten (laatste 90 dagen). Plus vervangingen, nieuwe zoekwoorden, uitsluitingen en advertentiebevindingen. Alles als voorstel: eerst goedkeuren.</span></span><i data-lucide="chevron-right"></i></a>
     <a class="card mk-link-kaart" href="#/marketing/zoekresultaten"><i data-lucide="search"></i><span><b>Google-zoekresultaten (Search Console)</b>
@@ -844,7 +846,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261223161756');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261224110759');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

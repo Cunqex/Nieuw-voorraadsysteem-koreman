@@ -1631,3 +1631,22 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .mk-pop-kop .mk-badges { align-items: center; }
 .mk-pop-blok { padding: 12px 0; border-top: 1px solid var(--line); line-height: 1.6; }
 .mk-pop-lijst { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* Marketingteam: stand van de dag, rijen zonder nummer en grote bedragen */
+.mt-stand { display: grid; gap: 8px; border-left: 4px solid var(--navy-200); }
+.mt-stand.wr-i-goed { border-left-color: var(--green); } .mt-stand.wr-i-let { border-left-color: #F59E0B; } .mt-stand.wr-i-slecht { border-left-color: var(--red); }
+.mt-stand .mk-badges { align-items: center; }
+.mt-conclusie { font-size: 17px; line-height: 1.45; color: var(--navy-950); max-width: 80ch; }
+.mt-tekst { margin: 0; font-size: 13px; line-height: 1.5; color: var(--navy-600); }
+.mt-groot { margin: 0; font-size: 22px; font-weight: 600; color: var(--navy-950); } .mt-groot .small { font-size: 13px; font-weight: 400; }
+.mt-ruimte { margin-top: 16px; }
+.mk-log-tekst .mt-reden, .mk-log-tekst .mt-reden b { font-size: 13px; } .mt-reden { margin-top: 4px; padding-left: 10px; border-left: 2px solid var(--line); }
+.mk-log-rij.mt-rij { grid-template-columns: minmax(0, 1fr) 190px 18px; text-decoration: none; }
+.mk-log-rij.mt-vast { grid-template-columns: minmax(0, 1fr) 190px; cursor: default; } .mk-log-rij.mt-vast:hover { background: none; }
+.mk-pop .mk-log { margin: 0; }
+@media (max-width: 700px) {
+  .mk-log-rij.mt-rij { grid-template-columns: minmax(0, 1fr) 18px; }
+  .mk-log-rij.mt-vast { grid-template-columns: minmax(0, 1fr); }
+  .mt-rij .mk-log-stand { grid-column: 1; }
+  .mt-rij > svg.lucide { grid-column: 2; }
+}

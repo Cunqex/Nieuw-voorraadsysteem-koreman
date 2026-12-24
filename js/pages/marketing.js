@@ -1,8 +1,8 @@
 // Marketing: concurrenten, zoekwoorden, advertenties, aanbevelingen, activiteitenplan, historie en rapport.
 // De cijfers over concurrenten komen uit Semrush en zijn schattingen; Claude schrijft ze in de tabellen marketing_*.
 // De frontend leest alleen; schrijven gebeurt alleen bij het bevestigen van concurrenten en de status van aanbevelingen.
-import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261224110759';
-import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261224110759';
+import { sb, check, esc, num, money, datum, $, $$, toast, setTitle, confirmBox, modal } from '../ui.js?v=20261224120426';
+import { accountStand, keur, keurAlternatieven, keurUitsluitingen, losseWoorden, noemtWoord, staatVan } from '../zoekwoordkeuze.js?v=20261224120426';
 
 // Vastgesteld op 23 dec 2026 door Google Ads (op dag van conversie) naast de bedankpagina's in GA4 te leggen.
 const AFSPRAKEN_UITLEG = 'Staat er "0 afspraken"? Vanaf <b>23 november 2026</b> betekent dat: Google Ads telde geen afspraak via een advertentie. Van daarvoor is niet zeker of alles werd geteld, dus dan zegt 0 niets.';
@@ -19,15 +19,17 @@ const REGIO = { nl: 'Nederland', be: 'België', de: 'Duitsland' };
 const bdg = (map, k) => { const [t, c] = map[k] || [k || '–', '']; return `<span class="badge ${c}">${esc(t)}</span>`; };
 const impactKleur = (v) => (/hoog|groot|high/i.test(v || '') ? 'green' : /laag|klein|low/i.test(v || '') ? '' : 'blue');
 export const leeg = (tekst, icoon = 'inbox') => `<div class="card mk-leeg"><i data-lucide="${icoon}"></i><p>${tekst}</p></div>`;
-export const kop = (titel, extra = '') => `<div class="page-head"><h1>${esc(titel)}</h1><span class="spacer"></span>${extra}</div>`;
+// De naam van de pagina staat al in de tabbladen (marketingindeling.js); hier alleen nog de knoppen en een eigen naam, zoals van een concurrent
+export const kop = (titel, extra = '') => (titel.startsWith('Marketing · ') ? (extra ? `<div class="mk-paginaknoppen">${extra}</div>` : '') : `<div class="page-head"><h2>${esc(titel)}</h2><span class="spacer"></span>${extra}</div>`);
 
-// ---------- Data ophalen: lege of (nog) ontbrekende tabellen geven een lege lijst, nooit een foutmelding ----------
+// ---------- Data ophalen: een fout geeft een lege lijst en een melding boven de pagina ----------
+export const laadFouten = new Set();
 export async function veilig(q) {
   try {
     const { data, error } = await q;
-    if (error) { console.warn('marketing:', error.message || error); return []; }
+    if (error) { console.warn('marketing:', error.message || error); laadFouten.add(error.message || 'fout'); return []; }
     return data || [];
-  } catch (e) { console.warn('marketing:', e); return []; }
+  } catch (e) { console.warn('marketing:', e); laadFouten.add(String(e)); return []; }
 }
 async function allesVeilig(maak, max = 20000) {
   const out = [];
@@ -137,7 +139,7 @@ const METRIEK_NAMEN = {
 const metriekNaam = (m) => METRIEK_NAMEN[m] || String(m || '').replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase());
 
 // =====================================================================
-// Overzicht (#/marketing)
+// Overzicht (#/marketing/cijfers)
 // =====================================================================
 export async function renderOverzicht(c) {
   setTitle('Marketing - Overzicht');
@@ -187,14 +189,6 @@ export async function renderOverzicht(c) {
       <span class="mk-balk-cijfers"><b>${num(r.verkeer_nl)}</b> bezoekers${r.echt ? ` <span class="mk-echt">Google Analytics, alle landen, laatste 4 weken</span>${gaOrgAlle && gaOrg ? ` · waarvan ${num(gaOrg.som)} uit NL/BE/DE; een groot deel van de rest komt uit de VS en blijft gemiddeld ±1 seconde (mogelijk automatisch verkeer)` : ''} · Semrush schatte ${num(KOREMAN_BASIS.verkeer)}` : ''} · ${num(r.zoekwoorden_nl)} zoekwoorden · adverteert: ${esc(r.adverteert || '–')}</span>
     </${r.wij ? 'div' : 'a'}>`).join('') : '<p class="muted">Nog geen bevestigde top 10.</p>';
 
-  const metrieken = perMetriek(hist);
-  const trends = metrieken.size ? `<div class="mk-trends">${[...metrieken].map(([m, l]) => {
-    const pts = l.map((h) => ({ x: weekLabel(h.week), y: h.waarde }));
-    const v = l.length > 1 ? Number(l[l.length - 1].waarde) - Number(l[l.length - 2].waarde) : null;
-    const pijl = v === null || Number.isNaN(v) ? '' : `<span class="mk-delta ${v > 0 ? 'op' : v < 0 ? 'neer' : ''}">${v > 0 ? '+' : ''}${num(v)} t.o.v. vorige week</span>`;
-    return `<div class="card mk-trend"><div class="mk-trend-kop"><b>${esc(metriekNaam(m))}</b><span class="muted small">${esc(l[l.length - 1].bron || '')}</span></div>${pijl}${lijnGrafiek(pts, { hoogte: 110 })}</div>`;
-  }).join('')}</div>` : leeg('Hier verschijnen de trends vanaf de eerste wekelijkse update.', 'line-chart');
-
   c.innerHTML = `
     ${kop('Marketing · Overzicht')}
     <div class="help">Waar staat Koreman online ten opzichte van de 10 belangrijkste concurrenten, wat kost Google Ads en wat levert het echt op?
@@ -209,18 +203,10 @@ export async function renderOverzicht(c) {
       <a class="stat" href="#/marketing/advertenties"><div class="num">${periode.length && leadsBekend ? num(leads, 1) : '–'}</div><div class="lbl">Echte leads uit Google Ads${periode.length && leadsBekend && leads ? ` · ${money(kosten / leads).replace(',00', '')} per lead` : ''}</div></a>
       <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${open.length}</div><div class="lbl">Open aanbevelingen${openAds ? ` · ${openAds} met Google Ads-wijziging` : ''}</div></a>
     </div>
-    <a class="card mk-link-kaart" href="#/marketing/team"><i data-lucide="users"></i><span><b>Marketingteam: 14 agents</b>
-      <span class="muted small">Het bericht van de dag, of elke agent heeft gedraaid, welke acties openstaan en wat eerdere acties opleverden.</span></span><i data-lucide="chevron-right"></i></a>
-    <a class="card mk-link-kaart" href="#/marketing/oordeel"><i data-lucide="scale"></i><span><b>Oordeel zoekwoorden & advertenties Google Ads</b>
-      <span class="muted small">Per zoekwoord: goed, verbeteren, vervangen of stoppen, met kosten (laatste 90 dagen). Plus vervangingen, nieuwe zoekwoorden, uitsluitingen en advertentiebevindingen. Alles als voorstel: eerst goedkeuren.</span></span><i data-lucide="chevron-right"></i></a>
-    <a class="card mk-link-kaart" href="#/marketing/zoekresultaten"><i data-lucide="search"></i><span><b>Google-zoekresultaten (Search Console)</b>
-      <span class="muted small">Echte klikken, vertoningen en posities in Google per zoekwoord en pagina, uit uw eigen Search Console-export.</span></span><i data-lucide="chevron-right"></i></a>
     ${landenKaart}
     <div class="card"><h2>Koreman tegenover de top 10 <span class="spacer"></span>${SCHAT}</h2>
       <p class="muted small">Gratis bezoekers per maand via Google. Voor Koreman is dat het echte getal uit Google Analytics (kanaal "Organic Search", alle landen, laatste 4 weken). Van concurrenten bestaan alleen schattingen van Semrush voor Google in Nederland; die zitten vaak ernaast, net als bij Koreman, dus zie de vergelijking als richting, niet als exact. Klik op een concurrent voor het profiel.</p>
-      <div class="mk-balken">${vergelijk}</div></div>
-    <h2 class="mk-sectie">Trends per week</h2>
-    ${trends}`;
+      <div class="mk-balken">${vergelijk}</div></div>`;
 }
 
 // =====================================================================
@@ -487,12 +473,7 @@ export async function renderZoekwoorden(c) {
 const zonderWebshop = (t) => String(t || '').split(';').map((d) => d.trim()).filter((d) => d && !/aankoop|aankopen|webshopverkoop|webshopomzet/i.test(d)).join('; ');
 export async function renderAdvertenties(c) {
   setTitle('Marketing - Advertenties');
-  const [camps, adv, conc, betaald] = await Promise.all([
-    veilig(sb.from('marketing_ads_campagnes').select('*').order('periode_eind', { ascending: false }).order('kosten', { ascending: false, nullsFirst: false })),
-    veilig(sb.from('marketing_advertenties').select('*').order('domein').order('id')),
-    concurrenten(),
-    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein').eq('soort', 'betaald').order('id')),
-  ]);
+  const camps = await veilig(sb.from('marketing_ads_campagnes').select('*').order('periode_eind', { ascending: false }).order('kosten', { ascending: false, nullsFirst: false }));
   const laatste = camps[0]?.periode_eind;
   const periode = camps.filter((r) => r.periode_eind === laatste);
   const som = (k) => periode.reduce((s, r) => s + Number(r[k] || 0), 0);
@@ -519,6 +500,21 @@ export async function renderAdvertenties(c) {
       <p class="muted small">* "Conversies" volgens Google Ads zijn onbetrouwbaar (een bot-piek op 20 oktober en klikken op een knop telden mee). Kijk naar de echte leads.</p></div>`
     : leeg('De Google Ads-campagnes zijn nog niet ingelezen.', 'megaphone');
 
+  c.innerHTML = `
+    ${kop('Marketing · Campagnes')}
+    <div class="help">Onze eigen Google Ads-campagnes met wat ze <b>echt</b> opleverden in de laatste week. Eerdere weken staan bij <a href="#/marketing/gegevens?set=ads_campagnes">Alle gegevens</a>.</div>
+    <h2 class="mk-sectie">Onze campagnes${laatste ? ` <span class="muted small">${datum(periode[0].periode_start)} t/m ${datum(laatste)}</span>` : ''}</h2>
+    ${wij}`;
+}
+
+// Advertenties van concurrenten (#/marketing/concurrentadvertenties)
+export async function renderConcurrentAdvertenties(c) {
+  setTitle('Marketing - Advertenties van concurrenten');
+  const [adv, conc, betaald] = await Promise.all([
+    veilig(sb.from('marketing_advertenties').select('*').order('domein').order('id')),
+    concurrenten(),
+    allesVeilig(() => sb.from('marketing_zoekwoorden').select('domein').eq('soort', 'betaald').order('id')),
+  ]);
   const vind = domeinZoeker(conc);
   const groepen = new Map();
   adv.forEach((a) => {
@@ -537,12 +533,8 @@ export async function renderAdvertenties(c) {
     </details>`).join('') : leeg('Er zijn nog geen advertenties van concurrenten ingelezen.', 'megaphone');
 
   c.innerHTML = `
-    ${kop('Marketing · Advertenties')}
-    <div class="help">Bovenaan onze eigen Google Ads-campagnes met wat ze <b>echt</b> opleverden, daaronder wat de concurrenten adverteren.
-      De advertenties van concurrenten zijn ${SCHAT}: een steekproef van wat Semrush in Google zag, niet hun volledige account.</div>
-    <h2 class="mk-sectie">Onze campagnes${laatste ? ` <span class="muted small">${datum(periode[0].periode_start)} t/m ${datum(laatste)}</span>` : ''}</h2>
-    ${wij}
-    <h2 class="mk-sectie">Advertenties van concurrenten ${SCHAT}</h2>
+    ${kop('Marketing · Advertenties van concurrenten')}
+    <div class="help">Wat de concurrenten adverteren. Dit is ${SCHAT}: een steekproef van wat Semrush in Google zag, niet hun volledige account.</div>
     ${hun}
     ${groepen.size && zonder.length ? `<p class="muted small">Geen advertenties gevonden van: ${zonder.map((z) => esc(z.naam)).join(', ')}.</p>` : ''}`;
 }
@@ -550,7 +542,7 @@ export async function renderAdvertenties(c) {
 // =====================================================================
 // Aanbevelingen (#/marketing/aanbevelingen)
 // =====================================================================
-const aFilter = { termijn: '', status: 'open' };
+const aFilter = { termijn: '', status: 'open', id: null };
 const isAuto = (a) => a.uitvoering === 'automatisch' || a.uitvoering === 'deels';
 const UITVOER = {
   wacht: ['Wacht op Claude', 'orange', 'Claude pakt dit zo snel mogelijk op, uiterlijk binnen een uur.'],
@@ -627,7 +619,8 @@ function invoerBlok(a, eerder) {
 async function aanbevelingen() {
   return veilig(sb.from('marketing_aanbevelingen').select('*').order('prioriteit', { nullsFirst: false }).order('id'));
 }
-export async function renderAanbevelingen(c) {
+export async function renderAanbevelingen(c, _p, query = {}) {
+  aFilter.id = Number(query.id) || null;   // vanuit een andere pagina naar één kaart
   setTitle('Marketing - Aanbevelingen');
   let rows = await aanbevelingen();
   let invoer = await invoerLijst();
@@ -638,7 +631,7 @@ export async function renderAanbevelingen(c) {
     ${kop('Marketing · Aanbevelingen')}
     <div class="help">Voorstellen van Claude om online meer klanten te krijgen. Keur goed wat u wilt laten doen, markeer het als uitgevoerd zodra het klaar is, of wijs het af.
       <b>Wijzigingen in Google Ads gebeuren alleen na uw goedkeuring, per aanbeveling.</b> Bij een kaart met <span class="badge blue">Automatisch</span> of <span class="badge blue">Deels automatisch</span> voert Claude na een klik op "Goedkeuren en uitvoeren" precies uit wat in het bevestigingsscherm onder "Dit gebeurt na uw klik" staat, en zet op de kaart wat er gebeurd is. Kaarten met <span class="badge">Niet automatisch</span> voert iemand zelf uit.</div>
-    ${rows.length ? `<div class="toolbar">
+    ${rows.length ? `${aFilter.id ? '<p><a class="btn small" href="#/marketing/aanbevelingen"><i data-lucide="arrow-left"></i> Alle aanbevelingen</a></p>' : ''}<div class="toolbar"${aFilter.id ? ' hidden' : ''}>
       <div class="segmented" id="f-termijn"><button type="button" class="btn" data-v="">Alle termijnen</button>${Object.entries(TERMIJN).map(([k, [l]]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
       <div class="segmented" id="f-status">${[['open', 'Open'], ['goedgekeurd', 'Goedgekeurd'], ['uitgevoerd', 'Uitgevoerd'], ['afgewezen', 'Afgewezen'], ['', 'Alle']].map(([k, l]) => `<button type="button" class="btn" data-v="${k}">${l}</button>`).join('')}</div>
     </div><div id="lijst"></div>` : leeg('Er zijn nog geen aanbevelingen. Die verschijnen hier na de analyse.', 'lightbulb')}`;
@@ -672,7 +665,7 @@ export async function renderAanbevelingen(c) {
   const teken = () => {
     $$('#f-termijn .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.termijn));
     $$('#f-status .btn', c).forEach((b) => b.classList.toggle('primary', b.dataset.v === aFilter.status));
-    const lijst = rows.filter((a) => (!aFilter.termijn || a.termijn === aFilter.termijn) && (!aFilter.status || a.status === aFilter.status));
+    const lijst = aFilter.id ? rows.filter((a) => a.id === aFilter.id) : rows.filter((a) => (!aFilter.termijn || a.termijn === aFilter.termijn) && (!aFilter.status || a.status === aFilter.status));
     $('#lijst', c).innerHTML = lijst.length ? lijst.map(kaart).join('') : leeg('Geen aanbevelingen met deze filters.', 'filter-x');
     $$('#lijst [data-st]', c).forEach((b) => {
       b.onclick = async () => {
@@ -752,7 +745,7 @@ export async function renderZoekresultaten(c) {
   const st = { periode: perioden[0] || '' };
   const SOORT = [['zoekwoord', 'Zoekwoorden'], ['pagina', "Pagina's"], ['land', 'Landen'], ['apparaat', 'Apparaten']];
   c.innerHTML = `
-    ${kop('Marketing · Google-zoekresultaten', '<a class="btn" href="#/marketing/aanbevelingen"><i data-lucide="list-checks"></i> Aanbevelingen</a>')}
+    ${kop('Marketing · Google-zoekresultaten')}
     <div class="help">Echte cijfers uit Google Search Console: hoe vaak Koreman gratis in Google verscheen (vertoningen), hoe vaak erop geklikt werd en op welke gemiddelde positie. <span class="mk-echt">echt, Google Search Console</span>. Nieuwe cijfers voegt u toe door op de aanbeveling "Search Console-gegevens exporteren" een export te uploaden.</div>
     ${rijen.length ? `<div class="toolbar"><div class="segmented" id="f-per">${perioden.map((p) => `<button type="button" class="btn" data-v="${esc(p)}">${esc(p)}</button>`).join('')}</div></div><div id="sc"></div>` : leeg('Nog geen Search Console-cijfers. Upload een export op de aanbeveling "Search Console-gegevens exporteren"; Claude zet de cijfers dan hier.', 'search')}`;
   if (!rijen.length) return;
@@ -763,7 +756,8 @@ export async function renderZoekresultaten(c) {
     const blok = ([k, l]) => {
       const l2 = r.filter((x) => x.soort === k).slice(0, 50);
       if (!l2.length) return '';
-      return `<div class="card"><h2>${l}</h2><div class="table-wrap"><table class="list mk-stapel mk-cijfertabel"><thead><tr><th>${l.replace(/en$|'s$/, '')}</th><th class="num">Klikken</th><th class="num">Vertoningen</th><th class="num">CTR</th><th class="num">Positie</th></tr></thead><tbody>${l2.map((x) => `<tr><td>${k === 'pagina' ? linkUrl(x.sleutel) : esc(x.sleutel)}</td><td class="num" data-l="Klikken">${x.klikken == null ? '–' : num(x.klikken)}</td><td class="num" data-l="Vertoningen">${x.vertoningen == null ? '–' : num(x.vertoningen)}</td><td class="num" data-l="CTR">${x.ctr == null ? '–' : `${num(Number(x.ctr) * (Number(x.ctr) <= 1 ? 100 : 1), 1)}%`}</td><td class="num" data-l="Positie">${x.positie == null ? '–' : num(x.positie, 1)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      const meer = r.filter((x) => x.soort === k).length - l2.length;
+      return `<div class="card"><h2>${l}</h2>${meer > 0 ? `<p class="muted small">De 50 met de meeste klikken. De andere ${num(meer)} staan bij <a href="#/marketing/gegevens?set=search_console">Alle gegevens</a>.</p>` : ''}<div class="table-wrap"><table class="list mk-stapel mk-cijfertabel"><thead><tr><th>${l.replace(/en$|'s$/, '')}</th><th class="num">Klikken</th><th class="num">Vertoningen</th><th class="num">CTR</th><th class="num">Positie</th></tr></thead><tbody>${l2.map((x) => `<tr><td>${k === 'pagina' ? linkUrl(x.sleutel) : esc(x.sleutel)}</td><td class="num" data-l="Klikken">${x.klikken == null ? '–' : num(x.klikken)}</td><td class="num" data-l="Vertoningen">${x.vertoningen == null ? '–' : num(x.vertoningen)}</td><td class="num" data-l="CTR">${x.ctr == null ? '–' : `${num(Number(x.ctr) * (Number(x.ctr) <= 1 ? 100 : 1), 1)}%`}</td><td class="num" data-l="Positie">${x.positie == null ? '–' : num(x.positie, 1)}</td></tr>`).join('')}</tbody></table></div></div>`;
     };
     $('#sc', c).innerHTML = `${voorbeeld ? `<p class="muted small">Periode: ${datum(voorbeeld.periode_van)} t/m ${datum(voorbeeld.periode_tot)}</p>` : ''}${SOORT.map(blok).join('')}`;
   };
@@ -783,7 +777,7 @@ export async function renderPlan(c) {
     return `<section class="mk-fase">
       <div class="mk-fase-kop"><span class="mk-fase-stip"></span><div><b>${TERMIJN[k][0] === 'Quick win' ? 'Quick wins' : TERMIJN[k][0]}</b><span class="muted small">${TERMIJN[k][1]}${l.length ? ` · ${klaar} van ${l.length} uitgevoerd` : ''}</span></div></div>
       ${l.length ? `<div class="mk-fase-voortgang"><span style="width:${((klaar / l.length) * 100).toFixed(0)}%"></span></div>` : ''}
-      ${l.length ? l.map((a) => `<a class="mk-taak${a.status === 'uitgevoerd' ? ' mk-klaar' : ''}" href="#/marketing/aanbevelingen">
+      ${l.length ? l.map((a) => `<a class="mk-taak${a.status === 'uitgevoerd' ? ' mk-klaar' : ''}" href="#/marketing/aanbevelingen?id=${a.id}">
         <div class="mk-taak-kop">${bdg(A_STATUS, a.status)}${a.google_ads_wijziging ? '<span class="badge orange" title="Wordt pas uitgevoerd na uw goedkeuring">Google Ads</span>' : ''}${isAuto(a) ? '<span class="badge blue" title="Claude voert dit uit na Goedkeuren">Automatisch</span>' : ''}${a.uitvoer_status && UITVOER[a.uitvoer_status] ? `<span class="badge ${UITVOER[a.uitvoer_status][1]}">${UITVOER[a.uitvoer_status][0]}</span>` : ''}</div>
         <b>${esc(a.titel)}</b>
         <span class="muted small">${[a.wie, a.inspanning && `inspanning: ${a.inspanning}`].filter(Boolean).map(esc).join(' · ')}</span>
@@ -791,14 +785,18 @@ export async function renderPlan(c) {
     </section>`;
   };
   c.innerHTML = `
-    ${kop('Marketing · Activiteitenplan', '<a class="btn" href="#/marketing/aanbevelingen"><i data-lucide="list-checks"></i> Aanbevelingen</a>')}
-    <div class="help">Wat wanneer gebeurt, op basis van de aanbevelingen. Afgewezen aanbevelingen staan er niet in. Keur aanbevelingen goed of markeer ze als uitgevoerd op de pagina Aanbevelingen.</div>
+    ${kop('Marketing · Activiteitenplan')}
+    <div class="help">Wat wanneer gebeurt, op basis van de aanbevelingen. Afgewezen aanbevelingen staan er niet in. Keur aanbevelingen goed of markeer ze als uitgevoerd door erop te klikken.</div>
     ${rows.length ? `<div class="mk-plan">${Object.keys(TERMIJN).map(blok).join('')}</div>` : leeg('Het activiteitenplan wordt gevuld zodra er aanbevelingen zijn.', 'calendar-range')}`;
 }
 
 // =====================================================================
 // Historie (#/marketing/historie)
 // =====================================================================
+const verschil = (l) => {
+  const v = l.length > 1 ? Number(l[l.length - 1].waarde) - Number(l[l.length - 2].waarde) : NaN;
+  return Number.isNaN(v) ? '' : `<span class="mk-delta ${v > 0 ? 'op' : v < 0 ? 'neer' : ''}">${v > 0 ? '+' : ''}${num(v)} t.o.v. vorige week</span>`;
+};
 export async function renderHistorie(c) {
   setTitle('Marketing - Historie');
   const hist = await allesVeilig(() => sb.from('marketing_historie').select('*').order('week').order('id'));
@@ -810,7 +808,7 @@ export async function renderHistorie(c) {
     ${kop('Marketing · Historie')}
     <div class="help">Elke week worden de belangrijkste cijfers bewaard, zodat u ziet of het beter of slechter gaat. Cijfers uit Semrush zijn ${SCHAT}.</div>
     ${hist.length ? `
-    <div class="mk-trends">${[...g].map(([m, l]) => `<div class="card mk-trend"><div class="mk-trend-kop"><b>${esc(metriekNaam(m))}</b><span class="muted small">${esc(l[l.length - 1].bron || '')}</span></div>
+    <div class="mk-trends">${[...g].map(([m, l]) => `<div class="card mk-trend"><div class="mk-trend-kop"><b>${esc(metriekNaam(m))}</b><span class="muted small">${esc(l[l.length - 1].bron || '')}</span></div>${verschil(l)}
       ${lijnGrafiek(l.map((h) => ({ x: weekLabel(h.week), y: h.waarde })), { hoogte: 120 })}</div>`).join('')}</div>
     <div id="hist-tabel"></div>`
     : leeg('Nog geen historie. De cijfers worden hier vanaf de eerste wekelijkse update bijgehouden.', 'history')}`;
@@ -837,7 +835,7 @@ export async function renderHistorie(c) {
 // =====================================================================
 export async function renderRapport(c, _p, query = {}) {
   setTitle('Marketing - Rapport');
-  const lijst = await veilig(sb.from('marketing_rapporten').select('id, soort, titel, aangemaakt_op').order('aangemaakt_op', { ascending: false }).limit(50));
+  const lijst = await veilig(sb.from('marketing_rapporten').select('id, soort, titel, aangemaakt_op').order('aangemaakt_op', { ascending: false }).limit(1000));
   if (!lijst.length) {
     c.innerHTML = `${kop('Marketing · Rapport')}${leeg('Er is nog geen rapport. Het eerste rapport verschijnt hier na de analyse.', 'file-text')}`;
     return;
@@ -846,7 +844,7 @@ export async function renderRapport(c, _p, query = {}) {
   const [r] = await veilig(sb.from('marketing_rapporten').select('*').eq('id', kies.id));
   const keuze = lijst.length > 1 ? `<select id="rap-kies" aria-label="Kies rapport">${lijst.map((x) => `<option value="${x.id}"${x.id === kies.id ? ' selected' : ''}>${esc(x.titel)} (${datum(x.aangemaakt_op)})</option>`).join('')}</select>` : '';
   if (r?.soort === 'week') {
-    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261224110759');
+    const { renderWeekRapport, koppelWeekRapport } = await import('./weekrapport.js?v=20261224120426');
     const [hist, aanb, wijz] = await Promise.all([
       allesVeilig(() => sb.from('marketing_historie').select('week, metriek, waarde, detail').order('week')),
       veilig(sb.from('marketing_aanbevelingen').select('id, titel, status')),

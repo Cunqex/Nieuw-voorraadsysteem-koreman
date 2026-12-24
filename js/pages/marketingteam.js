@@ -1,7 +1,8 @@
 // Marketingteam (#/marketing/team): hebben alle 14 agents gedraaid, wat adviseren ze en wat leverden eerdere acties op?
-// Deze pagina leest alleen. De agents schrijven zelf in de tabellen marketing_runs, _agent_runs, _bevindingen, _controles enz.
-import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20261224110759';
-import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20261224110759';
+// Hier is alleen een actie af te handelen; de rest is lezen. De agents schrijven zelf in de tabellen marketing_runs, _agent_runs, _bevindingen, _controles enz.
+import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20261224120426';
+import { besluitBadge, besluitKnoppen, besluitNemen, besluitTekst } from './marketingacties.js?v=20261224120426';
+import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20261224120426';
 
 const RUN = { bezig: ['Bezig', 'blue'], klaar: ['Alles gedraaid', 'green'], gedeeltelijk: ['Gedeeltelijk gedraaid', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Niet gedraaid', 'red'] };
 const AGENT = { wacht: ['Nog niet gestart', ''], bezig: ['Bezig', 'blue'], klaar: ['Gedraaid', 'green'], gedeeltelijk: ['Gedraaid, deels beperkt', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Uitgevallen', 'red'] };
@@ -10,7 +11,7 @@ const EFFECT = { te_vroeg: ['Te vroeg om te zeggen', ''], voorlopig: ['Voorlopig
 const EFFECT_SOORT = { besparing: 'Besparing', verschuiving: 'Verschuiving van budget', investering: 'Test of investering', extra_bijdrage: 'Extra opbrengst', meting: 'Betere meting' };
 const OORDEEL = { akkoord: ['Controleur: akkoord', 'green'], aanpassen: ['Controleur: aangepast', 'orange'], tegenhouden: ['Controleur: tegengehouden', 'red'] };
 const ERNST = { kritiek: ['Kritiek', 'red'], hoog: ['Belangrijk', 'orange'], normaal: ['Normaal', 'blue'], laag: ['Klein', ''] };
-const DELEN = [['vandaag', 'Bericht en acties', 'newspaper'], ['agents', 'De 14 agents', 'users'], ['controles', 'Controles', 'list-checks'], ['opbrengst', 'Opbrengst', 'euro'], ['meldingen', 'Meldingen en bronnen', 'bell']];
+const DELEN = ['vandaag', 'agents', 'controles', 'opbrengst', 'meldingen'];   // tabbladen staan in marketingindeling.js
 const GOED = ['uitgevoerd', 'geen_afwijking', 'niet_van_toepassing'];
 const GEDRAAID = ['klaar', 'gedeeltelijk'];
 
@@ -25,9 +26,9 @@ export async function renderTeam(c, _p, query = {}) {
   setTitle('Marketing - Marketingteam');
   const [agents, runs, controles, incidenten, effecten, aanb] = await Promise.all([
     veilig(sb.from('marketing_agents').select('*').eq('actief', true).order('id')),
-    veilig(sb.from('marketing_runs').select('*').order('datum', { ascending: false }).order('id', { ascending: false }).limit(30)),
+    veilig(sb.from('marketing_runs').select('id, datum, soort').order('datum', { ascending: false }).order('id', { ascending: false }).limit(1000)),
     veilig(sb.from('marketing_controles').select('*').eq('actief', true).order('id')),
-    veilig(sb.from('marketing_incidenten').select('*').order('laatste_op', { ascending: false }).limit(60)),
+    veilig(sb.from('marketing_incidenten').select('*').order('laatste_op', { ascending: false })),
     veilig(sb.from('marketing_effecten').select('*').order('telt_mee', { ascending: false }).order('uitgevoerd_op', { ascending: false }).order('id')),
     veilig(sb.from('marketing_aanbevelingen').select('id, titel, status, impact, uitvoer_status, prioriteit').order('prioriteit')),
   ]);
@@ -35,7 +36,8 @@ export async function renderTeam(c, _p, query = {}) {
     c.innerHTML = `${kop('Marketing · Marketingteam')}${leeg('Het marketingteam heeft nog niet gedraaid. Na de eerste keer ziet u hier per agent wat er is gedaan.', 'users')}`;
     return;
   }
-  const run = runs.find((r) => String(r.id) === String(query.run)) || runs[0];
+  const gekozen = runs.find((r) => String(r.id) === String(query.run)) || runs[0];
+  const run = (await veilig(sb.from('marketing_runs').select('*').eq('id', gekozen.id)))[0] || gekozen;
   const [ar, bev, uitslagen, bronnen, geheugen] = await Promise.all([
     veilig(sb.from('marketing_agent_runs').select('id, run_id, agent_id, status, poging, gestart_op, klaar_op, samenvatting, tokens, fout').in('run_id', runs.slice(0, 14).map((r) => r.id).concat(run.id))),
     veilig(sb.from('marketing_bevindingen').select('*').eq('run_id', run.id).order('id')),
@@ -43,7 +45,7 @@ export async function renderTeam(c, _p, query = {}) {
     veilig(sb.from('marketing_brondata').select('id, bron, rapport, status, reden, rijen, laatste_complete_datum, opgehaald_op').eq('run_id', run.id).order('id')),
     veilig(sb.from('marketing_agent_geheugen').select('*').order('sleutel')),
   ]);
-  const deel = DELEN.some(([k]) => k === query.deel) ? query.deel : 'vandaag';
+  const deel = DELEN.includes(query.deel) ? query.deel : 'vandaag';
   const link = (d, r = run.id) => `#/marketing/team?deel=${d}${r === runs[0].id ? '' : `&run=${r}`}`;
   const naam = new Map(agents.map((a) => [a.id, a.naam]));
   const nu = new Map(ar.filter((x) => x.run_id === run.id).map((x) => [x.agent_id, x]));
@@ -61,7 +63,7 @@ export async function renderTeam(c, _p, query = {}) {
   const kleur = run.status === 'klaar' ? 'goed' : run.status === 'bezig' ? '' : run.status === 'gedeeltelijk' ? 'let' : 'slecht';
 
   const actieKaart = (b) => `<button type="button" class="wr-kaart ${b.ernst === 'kritiek' ? 'wr-i-slecht' : 'wr-i-let'}" data-meer="bev:${b.id}" aria-haspopup="dialog">
-      <div class="wr-kaart-kop"><span class="small muted">Actie ${num(b.rang)}</span><i data-lucide="maximize-2" class="wr-kaart-open"></i></div>
+      <div class="wr-kaart-kop"><span class="small muted">Actie ${num(b.rang)}</span>${besluitBadge(b)}<i data-lucide="maximize-2" class="wr-kaart-open"></i></div>
       <h4>${esc(b.actie || b.titel)}</h4>
       <div class="wr-kaart-voet">${b.eigenaar ? `<span class="wr-kaart-aantal"><i data-lucide="user"></i> ${esc(b.eigenaar)}</span>` : ''}${b.evaluatiedatum ? `<span class="small muted">beoordelen op ${datum(b.evaluatiedatum)}</span>` : ''}</div></button>`;
   const bevRij = (b) => `<button type="button" class="mk-log-rij mt-rij" data-meer="bev:${b.id}" aria-haspopup="dialog">
@@ -102,21 +104,21 @@ export async function renderTeam(c, _p, query = {}) {
       return `<div class="help">Een bedrag verschijnt pas na genoeg dagen. Het is het verschil tussen de gemiddelde kosten per dag vóór en na de wijziging. Minder kosten is alleen winst als er niet minder aanvragen komen; dat beoordeelt het team op de genoemde datum.</div>
         <h2 class="mk-sectie">Telt mee in het totaal</h2><div class="wr-kaarten">${hand.map(kaart).join('') || '<p class="muted">Nog niets.</p>'}</div>
         <h2 class="mk-sectie">Uitsplitsing en tests</h2><p class="muted small">Deze tellen niet op bij het totaal, anders zou hetzelfde geld dubbel tellen.</p><div class="wr-kaarten">${rest.map(kaart).join('')}</div>
-        <h2 class="mk-sectie">Openstaande aanbevelingen <span class="badge">${num(openAanb.length)}</span></h2>
-        <p class="muted small">In totaal ${num(tel('uitgevoerd'))} uitgevoerd, ${num(tel('goedgekeurd'))} goedgekeurd en ${num(tel('afgewezen'))} afgewezen. Goedkeuren doet u bij <a href="#/marketing/aanbevelingen">Aanbevelingen</a>.</p>
-        <div class="card"><div class="mk-log">${openAanb.map((a) => `<a class="mk-log-rij mt-rij" href="#/marketing/aanbevelingen"><span class="mk-log-tekst"><b>${esc(a.titel)}</b></span><span class="mk-log-stand"><span class="badge ${a.impact === 'hoog' ? 'green' : a.impact === 'middel' ? 'blue' : ''}">Effect ${esc(a.impact || '–')}</span></span><i data-lucide="chevron-right"></i></a>`).join('') || '<p class="muted">Niets open.</p>'}</div></div>`;
+        <p class="muted small">Van alle aanbevelingen zijn er ${num(tel('uitgevoerd'))} uitgevoerd, ${num(tel('goedgekeurd'))} goedgekeurd, ${num(tel('afgewezen'))} afgewezen en ${num(openAanb.length)} nog open. <a href="#/marketing/aanbevelingen">Naar de open aanbevelingen</a>.</p>`;
     },
     meldingen: () => {
       const inc = (i) => `<div class="mk-log-rij mt-rij mt-vast"><span class="mk-log-tekst"><b>${esc(i.titel)}</b><span>${esc(i.uitleg || '')}</span></span><span class="mk-log-stand">${i.status === 'open' ? badge(ERNST, i.ernst) : '<span class="badge green">Hersteld</span>'}<span class="muted small">sinds ${datum(i.eerste_op)}${i.hersteld_op ? `, hersteld ${datum(i.hersteld_op)}` : ''}</span></span></div>`;
       const BR = { groen: ['Goed', 'green'], beperkt: ['Beperkt', 'orange'], geblokkeerd: ['Geblokkeerd', 'red'], mislukt: ['Mislukt', 'red'] };
-      const her = incidenten.filter((i) => i.status !== 'open').slice(0, 10);
+      const her = incidenten.filter((i) => i.status !== 'open');
       return `<div class="card"><h2>Open meldingen <span class="badge">${num(openInc.length)}</span></h2>${openInc.length ? `<div class="mk-log">${openInc.map(inc).join('')}</div>` : '<p class="muted">Geen open meldingen.</p>'}</div>
-        ${her.length ? `<div class="card"><h2>Onlangs hersteld</h2><div class="mk-log">${her.map(inc).join('')}</div></div>` : ''}
+        ${her.length ? `<details class="card mk-klap"><summary><b>Hersteld</b> <span class="badge">${num(her.length)}</span></summary><div class="mk-log">${her.map(inc).join('')}</div></details>` : ''}
         <div class="card"><h2>Bronnen van deze dag</h2>${bronnen.length ? `<div class="mk-log">${bronnen.map((b) => `<div class="mk-log-rij mt-rij mt-vast"><span class="mk-log-tekst"><b>${esc(b.bron.replace(/_/g, ' '))}: ${esc(b.rapport.replace(/_/g, ' '))}</b><span>${esc(b.reden || `${num(b.rijen)} regels opgehaald`)}</span></span><span class="mk-log-stand">${badge(BR, b.status)}${b.laatste_complete_datum ? `<span class="muted small">t/m ${datum(b.laatste_complete_datum)}</span>` : ''}</span></div>`).join('')}</div>` : '<p class="muted">Geen gegevens opgehaald.</p>'}</div>`;
     },
   };
 
-  c.innerHTML = `
+  // Opbrengst hoort bij Te doen en gaat over alle dagen samen: daar geen dagkeuze en geen stand van de dag
+  if (deel === 'opbrengst') c.innerHTML = `<div class="stats mk-stats"><div class="stat"><div class="num">${geteld.length ? euro(totaal) : 'Te vroeg'}</div><div class="lbl">opbrengst van eerdere acties, tot nu</div></div></div>${inhoud.opbrengst()}`;
+  else c.innerHTML = `
     ${kop('Marketing · Marketingteam', `<select id="mt-run" aria-label="Kies een dag">${runs.map((r) => `<option value="${r.id}"${r.id === run.id ? ' selected' : ''}>${datum(r.datum)}${r.soort === 'proef' ? ' (proef)' : ''}</option>`).join('')}</select>`)}
     ${teLaat ? '<div class="card mt-stand wr-i-slecht"><b>Vandaag heeft het marketingteam nog niet gedraaid.</b><span class="muted">Hieronder staat het laatste bericht. De cijfers zijn dus niet van vandaag.</span></div>' : ''}
     <div class="card mt-stand ${kleur ? `wr-i-${kleur}` : ''}">
@@ -126,13 +128,13 @@ export async function renderTeam(c, _p, query = {}) {
     <div class="stats mk-stats">
       <a class="stat" href="${link('agents')}"><div class="num">${num(gedraaid)} van ${num(agents.length)}</div><div class="lbl">agents hebben gedraaid</div></a>
       <a class="stat" href="${link('controles')}"><div class="num">${num(bruikbaar)} van ${num(controles.length)}</div><div class="lbl">controles bruikbaar</div></a>
-      <a class="stat" href="${link('opbrengst')}"><div class="num">${num(openAanb.length)}</div><div class="lbl">aanbevelingen staan open</div></a>
+      <a class="stat" href="#/marketing/aanbevelingen"><div class="num">${num(openAanb.length)}</div><div class="lbl">aanbevelingen staan open</div></a>
       <a class="stat" href="${link('opbrengst')}"><div class="num">${geteld.length ? euro(totaal) : 'Te vroeg'}</div><div class="lbl">opbrengst van eerdere acties, tot nu</div></a>
     </div>
-    <nav class="mk-tabs" aria-label="Onderdelen">${DELEN.map(([k, t, i]) => `<a class="mk-tab${k === deel ? ' actief' : ''}" href="${link(k)}"${k === deel ? ' aria-current="page"' : ''}><i data-lucide="${i}"></i> ${t}${k === 'meldingen' && openInc.length ? ` <span class="mk-tab-tel">${num(openInc.length)}</span>` : ''}</a>`).join('')}</nav>
     ${inhoud[deel]()}`;
 
-  $('#mt-run', c).onchange = (e) => { location.hash = `#/marketing/team?deel=${deel}&run=${e.target.value}`; };
+  const kies = $('#mt-run', c);
+  if (kies) kies.onchange = (e) => { location.hash = `#/marketing/team?deel=${deel}&run=${e.target.value}`; };
 
   const pops = {
     bev: (id) => { const b = bev.find((x) => String(x.id) === id); return b && [`Agent ${b.agent_id} · ${naam.get(b.agent_id) || ''}`, bevPop(b)]; },
@@ -142,7 +144,12 @@ export async function renderTeam(c, _p, query = {}) {
   $$('[data-meer]', c).forEach((b) => { b.onclick = () => open(b.dataset.meer); });
   function open(sleutel) {
     const [soort, id] = sleutel.split(':'); const p = pops[soort]?.(id);
-    if (p) toonPop(p[1], { kop: p[0], klik: (e) => { const m = e.target.closest('[data-meer]'); if (m) open(m.dataset.meer); } });
+    if (p) toonPop(p[1], { kop: p[0], klik: async (e, sluit) => {
+      const m = e.target.closest('[data-meer]'); if (m) { open(m.dataset.meer); return; }
+      const k = e.target.closest('[data-besluit]'); if (!k) return;
+      sluit();
+      if (await besluitNemen(bev.find((b) => b.id === Number(k.dataset.bev)), k.dataset.besluit)) renderTeam(c, _p, query);
+    } });
   }
 
   function bevPop(b) {
@@ -156,7 +163,8 @@ export async function renderTeam(c, _p, query = {}) {
       ${popBlok('Verklaring', esc(b.verklaring || ''))}${popBlok('Andere verklaring', esc(b.alternatieve_verklaring || ''))}${popBlok('Hoe zeker', esc(b.onzekerheid || ''))}${popBlok('Risico', esc(b.risico || ''))}
       ${popBlok('Oordeel van de controleur', esc(b.oordeel_reden || ''))}
       ${popBlok('Berekening', esc(b.berekening || ''))}${popBlok('Bron', `${bron ? `<ul class="mk-pop-lijst">${bron}</ul>` : ''}<div class="muted small">${[b.periode, b.vergelijking, b.campagne_of_url].filter(Boolean).map(esc).join(' · ')}</div>`)}
-      ${b.aanbeveling_id ? popBlok('Kaart', `<a href="#/marketing/aanbevelingen">Aanbeveling ${b.aanbeveling_id}: ${esc(aanb.find((a) => a.id === b.aanbeveling_id)?.titel || '')}</a>`) : ''}`;
+      ${b.aanbeveling_id ? popBlok('Kaart', `<a href="#/marketing/aanbevelingen?id=${b.aanbeveling_id}">Aanbeveling ${b.aanbeveling_id}: ${esc(aanb.find((a) => a.id === b.aanbeveling_id)?.titel || '')}</a>`) : ''}
+      ${b.rang && !b.aanbeveling_id ? popBlok('Afhandelen', `${besluitTekst(b)}<div class="mk-knoppen">${besluitKnoppen(b)}</div>`) : ''}`;
   }
   function effPop(e) {
     const ref = [...(e.wijziging_nrs || []).map((n) => `wijziging ${n}`), ...(e.aanbeveling_ids || []).map((n) => `aanbeveling ${n}`)].join(', ');

@@ -944,7 +944,6 @@ tr.kb-tot td { font-weight: 700; border-top: 2px solid var(--navy-200); }
 .mk-knoppen { display: flex; flex-wrap: wrap; gap: 6px; }
 .po-keuze { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
 .po-keuze input { margin-top: 3px; } .po-keuze > span { display: flex; flex-direction: column; gap: 2px; }
-.mk-nav-sub { padding-left: 24px !important; font-size: 13.5px !important; }
 .mk-schat { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); background: #fbfaf7; color: #8a7a5c; font-size: 11px; font-weight: 500; font-style: italic; letter-spacing: .01em; white-space: nowrap; vertical-align: middle; }
 .stat .lbl .mk-schat { margin-left: 2px; }
 .mk-echt { display: inline-block; padding: 1px 8px; border-radius: 999px; border: 1px solid #cfe3d4; background: #f3f8f4; color: #3d6b4a; font-size: 11px; font-weight: 500; white-space: nowrap; vertical-align: middle; }
@@ -1649,4 +1648,23 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
   .mk-log-rij.mt-vast { grid-template-columns: minmax(0, 1fr); }
   .mt-rij .mk-log-stand { grid-column: 1; }
   .mt-rij > svg.lucide { grid-column: 2; }
+}
+
+/* Marketing: vijf onderdelen, elk met tabbladen onder de titel */
+.mk-deelkop { margin-bottom: 12px; }
+.mk-deeltabs { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 0 0 22px; border-bottom: 1px solid var(--line); }
+.mk-deeltabs a { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; margin-bottom: -1px; border-bottom: 2px solid transparent; color: var(--navy-700); font-weight: 500; }
+.mk-deeltabs a:hover { border-color: var(--navy-300); }
+.mk-deeltabs a.actief { border-color: #b08d57; color: var(--navy-950); font-weight: 600; }
+.mk-deeltabs svg.lucide { width: 16px; height: 16px; }
+.mk-paginaknoppen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0 0 14px; }
+.mk-paginaknoppen select { width: auto; max-width: 100%; }
+.mk-laadfout { margin-top: 0; }
+.mk-gegevens tbody tr { cursor: pointer; }
+.mk-gegevens tbody tr:hover td { background: var(--navy-50, #f6f7f9); }
+@media (max-width: 640px) {
+  .mk-deeltabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; border: 0; }
+  .mk-deeltabs a { margin: 0; padding: 6px 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 14px; }
+  .mk-deeltabs a.actief { background: var(--navy-950); border-color: var(--navy-950); color: #fff; }
+  .mk-paginaknoppen { justify-content: flex-start; }
 }

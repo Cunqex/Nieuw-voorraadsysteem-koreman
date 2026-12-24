@@ -296,10 +296,11 @@ begin
 
   for c in select * from public.marketing_controles where agent_id = p_agent and actief loop
     select x into u from jsonb_array_elements(coalesce(p->'controles','[]')) x where x->>'id' = c.id limit 1;
-    if u is null and c.frequentie <> 'dagelijks' and not r.uitgebreid and c.volgende_poging > r.datum and c.laatst_geslaagd is not null then
+    if u is null and c.frequentie <> 'dagelijks' and not r.uitgebreid and c.volgende_poging > r.datum and c.laatste_status is not null then
       insert into public.marketing_controle_uitslagen (run_id, controle_id, status, bewijs, hergebruikt_van)
-      values (p_run, c.id, coalesce(c.laatste_status,'uitgevoerd'), 'Niet opnieuw gedaan; uitslag hergebruikt, geldig tot ' || c.volgende_poging, c.laatst_geslaagd)
+      values (p_run, c.id, coalesce(c.laatste_status,'uitgevoerd'), 'Niet opnieuw gedaan; uitslag hergebruikt, geldig tot ' || c.volgende_poging, c.volgende_poging - case when c.frequentie = 'wekelijks' then 7 else 28 end)
       on conflict (run_id, controle_id) do nothing;
+      if c.laatste_status = 'beperkt' then n_open := n_open + 1; end if;
       continue;
     end if;
     st := coalesce(u->>'status', 'mislukt');

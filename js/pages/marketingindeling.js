@@ -1,11 +1,11 @@
 // Indeling van Marketing: vijf onderdelen in het menu, elk met een paar tabbladen.
 // De tabbladen gebruiken de bestaande pagina's; alle oude adressen blijven werken.
-import { esc, sb } from '../ui.js?v=20261224140417';
-import * as marketing from './marketing.js?v=20261224140417';
-import { renderTeam } from './marketingteam.js?v=20261224140417';
-import { openActies, renderTeDoen } from './marketingacties.js?v=20261224140417';
-import { laadNagekeken, nietMeerNodig } from './marketingnagekeken.js?v=20261224140417';
-import { renderGegevens } from './marketinggegevens.js?v=20261224140417';
+import { esc, sb } from '../ui.js?v=20261229112042';
+import * as marketing from './marketing.js?v=20261229112042';
+import { renderTeam } from './marketingteam.js?v=20261229112042';
+import { openActies, renderTeDoen } from './marketingacties.js?v=20261229112042';
+import { laadNagekeken, nietMeerNodig } from './marketingnagekeken.js?v=20261229112042';
+import { renderGegevens } from './marketinggegevens.js?v=20261229112042';
 
 const team = (deel) => ({ pad: '/marketing/team', deel, render: (c, p, q) => renderTeam(c, p, { ...q, deel }) });
 const ONDERDELEN = [

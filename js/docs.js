@@ -1,5 +1,5 @@
-import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261224140417';
-import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261224140417';
+import { sb, check, esc, $, toast, mediaUrl, BTW, soRegelTotaal, artFoto, modal, formFields } from './ui.js?v=20261229112042';
+import { sjabloon, vul, avBijlage } from './mailsjablonen.js?v=20261229112042';
 
 const T = {
   nl: {
@@ -156,7 +156,10 @@ export async function render(el, type, id, soort, query) {
     bestandsnaam = `Purchase order ${po.ordernummer}.pdf`;
     { const lv = po.leveranciers || {}; // naar de leverancier: Engels, zonder de naam van de klant
       mail = { document: `Purchase order ${po.ordernummer}`, inkooporder_id: po.id, aan: lv.email || '', wie: lv.naam || 'de leverancier', po, soort: 'po', taal: 'en',
-        v: { aanhef: lv.contactpersoon || 'Sir / Madam', nummer: po.ordernummer, referentie: po.referentie || '' } }; }
+        v: { aanhef: lv.contactpersoon || 'Sir / Madam', nummer: po.ordernummer, referentie: po.referentie || '' } };
+      // ?mail=status: de leverancier vragen hoe het met de bestelling staat (zelfde pdf met foto's als bijlage)
+      if (query.mail === 'status') { mail.soort = 'po_status'; mail.document = `Statusvraag purchase order ${po.ordernummer}`;
+        mail.v.datum = po.productie_verwacht_op ? new Date(po.productie_verwacht_op + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : ''; } }
     document.title = `Purchase order ${po.ordernummer}`;
     // LET OP: klantnaam staat bewust NIET op de inkooporder, alleen de referentie.
     const metFoto = regels.some((r) => r.foto);
@@ -450,7 +453,7 @@ export async function render(el, type, id, soort, query) {
     const { data: st } = await sb.functions.invoke('mail-versturen', { body: { actie: 'status' } }).catch(() => ({ data: null }));
     if (!st) { toast('De mailfunctie is niet bereikbaar', 'error'); return; }
     if (!st.klaar) { toast('Mailen is nog niet ingesteld. Kijk bij Instellingen onder E-mail versturen wat er nog moet gebeuren.', 'error'); return; }
-    const concept = mail.po?.status === 'concept';
+    const concept = mail.po?.status === 'concept' && mail.soort !== 'po_status';
     if (mail.soort) { // tekst uit het sjabloon (eigen tekst uit Instellingen gaat voor)
       const sj = await sjabloon(mail.soort, mail.taal); const v = { ...mail.v, iban: inst.iban || '', bedrijf: inst.bedrijfsnaam || 'Koreman' };
       mail.onderwerp = vul(sj.onderwerp, v); mail.tekst = vul(sj.tekst, v);
@@ -477,6 +480,7 @@ export async function render(el, type, id, soort, query) {
         if (error || !r?.ok) { toast(r?.fout || 'Het verzenden is mislukt', 'error'); return terug(); }
         await sb.from('mail_log').insert({ document: mail.document, verkooporder_id: mail.verkooporder_id || null, inkooporder_id: mail.inkooporder_id || null, reiniging_id: mail.reiniging_id || null,
           aan: v.aan, cc: v.cc || null, onderwerp: v.onderwerp, door: r.door || null });
+        if (mail.soort === 'po_status') await sb.from('inkooporder_updates').insert({ inkooporder_id: mail.inkooporder_id, datum: new Date().toISOString().slice(0, 10), tekst: `Status opgevraagd bij de leverancier per mail (${v.aan})`, soort: 'notitie' }).then(() => {}, () => {});
         if (concept && v.opverstuurd) await sb.from('inkooporders').update({ status: 'verstuurd' }).eq('id', mail.inkooporder_id);
         return { aan: v.aan };
       },

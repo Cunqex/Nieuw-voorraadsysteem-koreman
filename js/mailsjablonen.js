@@ -1,14 +1,15 @@
 // E-mailsjablonen: standaardteksten per soort document en taal. Een eigen tekst (Instellingen > E-mailsjablonen) gaat voor.
 // In onderwerp en tekst kun je deze velden gebruiken; ze worden bij het mailen ingevuld:
-import { sb } from './ui.js?v=20261224140417';
+import { sb } from './ui.js?v=20261229112042';
 
 export const VELDEN = [
   ['{aanhef}', 'naam van de contactpersoon of klant'], ['{nummer}', 'nummer van het document'], ['{ordernummer}', 'nummer van de order'],
   ['{referentie}', 'referentie van de klant (of onze referentie bij een inkooporder)'], ['{bedrag}', 'bedrag dat nog open staat'],
-  ['{iban}', 'ons rekeningnummer'], ['{bedrijf}', 'onze bedrijfsnaam'], ['{reviewlink}', 'link naar Google-reviews (alleen in het reviewverzoek)'],
+  ['{iban}', 'ons rekeningnummer'], ['{bedrijf}', 'onze bedrijfsnaam'], ['{reviewlink}', 'link naar Google-reviews (alleen in het reviewverzoek)'], ['{datum}', 'datum waarop de bestelling klaar hoort te zijn (alleen in de statusvraag)'],
 ];
 export const SOORTEN = {
   po: ['Inkooporder aan leverancier', ['en']],
+  po_status: ['Statusvraag aan leverancier (hoe staat het met de bestelling)', ['en']],
   offerte: ['Offerte', ['nl', 'en']],
   orderbevestiging: ['Orderbevestiging', ['nl', 'en']],
   factuur_deel: ['Factuur aanbetaling (deelfactuur)', ['nl', 'en']],
@@ -19,6 +20,7 @@ export const SOORTEN = {
 const groetNl = '\n\nMet vriendelijke groet,\n{bedrijf}'; const groetEn = '\n\nKind regards,\n{bedrijf}';
 export const STANDAARD = {
   po: { en: ['Purchase order {nummer} - {bedrijf}', `Dear {aanhef},\n\nPlease find attached our purchase order {nummer} (our reference: {referentie}).\n\nCould you please confirm the order and let us know the expected production time?${groetEn}`] },
+  po_status: { en: ['Status update purchase order {nummer} - {bedrijf}', `Dear {aanhef},\n\nCould you please give us an update on our purchase order {nummer} (our reference: {referentie})?\n\nAccording to our planning the order should be ready around {datum}. Please let us know the current status and when you expect to ship.\n\nThe purchase order with photos is attached for your reference.${groetEn}`] },
   offerte: {
     nl: ['Offerte {nummer} - {bedrijf}', `Geachte {aanhef},\n\nHartelijk dank voor uw interesse. In de bijlage vindt u onze offerte {nummer}, samen met onze algemene voorwaarden.\n\nHeeft u vragen of wilt u iets aanpassen? Dan horen wij het graag.${groetNl}`],
     en: ['Quotation {nummer} - {bedrijf}', `Dear {aanhef},\n\nThank you for your interest. Please find attached our quotation {nummer}, together with our general terms and conditions.\n\nIf you have any questions or would like to change anything, please let us know.${groetEn}`] },
@@ -53,6 +55,7 @@ export async function sjabloon(soort, taal) {
 // velden invullen; een lege {referentie} of {ordernummer} haalt ook de haakjes of het tussenstukje eromheen weg
 export function vul(tekst, v) {
   let s = tekst;
+  if (!v.datum) s = s.replace(/[^.\n]*\{datum\}[^.\n]*\.\s?/g, '');   // geen verwachte datum bekend: die zin weglaten
   if (!v.referentie) s = s.replace(/ ?\((?:uw|your|our|onze) (?:referentie|reference): \{referentie\}\)/gi, '');
   if (!v.ordernummer) s = s.replace(/ (?:bij|voor|for|op) order \{ordernummer\}/gi, '').replace(/ ?\((?:aanbetaling |down payment )?order \{ordernummer\}\)/gi, '');
   return s.replace(/\{(\w+)\}/g, (m, k) => (k in v ? String(v[k] ?? '') : m));

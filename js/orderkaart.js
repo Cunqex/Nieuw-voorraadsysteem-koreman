@@ -1,6 +1,6 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { otStatus } from './ondertapijt.js?v=20261224140417';
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261224140417';
+import { otStatus } from './ondertapijt.js?v=20261229112042';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261229112042';
 
 // ---- Productie: wanneer hoort een inkooporder klaar te zijn ----
 const vandaagIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
@@ -34,8 +34,9 @@ export async function prodMeldingen() {
 export function prodMeldingenHtml(lijst) {
   if (!lijst.length) return '';
   return `<div class="prod-meld"><div class="prod-meld-kop"><i data-lucide="bell"></i> <b>${lijst.length === 1 ? '1 bestelling is bijna klaar uit de productie' : `${lijst.length} bestellingen zijn bijna klaar uit de productie`}</b></div>
-    ${lijst.map((p) => `<a href="#/inkoop/${p.id}" class="${p._m.laat ? 'laat' : ''}"><span><b>PO ${p.ordernummer}</b> ${esc(p.leveranciers?.naam || '')}${p.referentie ? ' · ' + esc(p.referentie) : ''}</span>
-      <span>Tapijt ${esc(p._m.tekst)} <span class="muted">(${datum(p.productie_verwacht_op)})</span></span></a>`).join('')}</div>`;
+    ${lijst.map((p) => `<div class="prod-meld-rij"><a href="#/inkoop/${p.id}" class="${p._m.laat ? 'laat' : ''}"><span><b>PO ${p.ordernummer}</b> ${esc(p.leveranciers?.naam || '')}${p.referentie ? ' · ' + esc(p.referentie) : ''}</span>
+      <span>Tapijt ${esc(p._m.tekst)} <span class="muted">(${datum(p.productie_verwacht_op)})</span></span></a>
+      <a class="btn small prod-meld-mail" href="#/doc/po/${p.id}?mail=status" target="_blank" title="Zet een mail aan de leverancier klaar"><i data-lucide="mail"></i> Status opvragen</a></div>`).join('')}</div>`;
 }
 
 // Haalt per order de regels op (artikelnaam + foto), voor de foto's en de inhoud op het kaartje.

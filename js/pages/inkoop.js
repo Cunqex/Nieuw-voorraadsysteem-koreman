@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261224140417';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261224140417';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261224140417';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261224140417';
-import { openArtikelPopup } from './artikelen.js?v=20261224140417';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261229112042';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261229112042';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261229112042';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261229112042';
+import { openArtikelPopup } from './artikelen.js?v=20261229112042';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -160,7 +160,7 @@ export async function renderDetail(c, [id]) {
   const betaaldEur = betalingen.reduce((s, b) => s + Number(b.bedrag_eur), 0);
 
   // ---- tijdlijn: wat is wanneer gebeurd ----
-  const mails = (await sb.from('mail_log').select('document, aan, verstuurd_op').eq('inkooporder_id', po.id).order('verstuurd_op')).data || [];
+  const mails = (await sb.from('mail_log').select('document, aan, onderwerp, door, verstuurd_op').eq('inkooporder_id', po.id).order('verstuurd_op')).data || [];
   const tijdlijn = [];
   const gebeurd = (d, tekst, icoon = 'circle') => { if (d) tijdlijn.push({ d: String(d).slice(0, 10), tekst, icoon }); };
   gebeurd(po.aangemaakt_op, po.bron === 'ione' ? 'Overgenomen uit IOne' : 'Inkooporder aangemaakt', 'plus');
@@ -309,6 +309,7 @@ export async function renderDetail(c, [id]) {
           <span>of kies zelf de datum waarop het klaar hoort te zijn</span>
           <input type="date" id="prod-verwacht" value="${esc(prodVerwacht)}" aria-label="Verwacht klaar op">
           <span class="spacer"></span>
+          <button type="button" class="btn" id="prod-status" title="Zet een mail klaar met de inkooporder en foto's als bijlage"><i data-lucide="mail"></i> Status opvragen bij leverancier</button>
           <button type="button" class="btn" id="prod-klaar"><i data-lucide="check"></i> Het is klaar</button>
         </div>
         <p class="small muted" style="margin:0">Een week voordat het klaar hoort te zijn, krijg je een melding op het dashboard en bij de inkooporders.</p>`}
@@ -322,6 +323,9 @@ export async function renderDetail(c, [id]) {
       </form>
       ${updates.length ? `<table class="list" style="margin-top:12px"><tbody>${updates.map((u) => `<tr><td class="muted" style="white-space:nowrap;width:1%">${datum(u.datum)}</td><td>${esc(u.tekst)}</td>
         <td style="width:1%"><button class="btn small danger" data-delupd="${u.id}" aria-label="Update verwijderen" title="Verwijderen"><i data-lucide="trash-2"></i></button></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin-top:12px">Nog geen updates.</p>'}
+      <h3 class="upd-h3">Mails aan de leverancier</h3>
+      ${mails.length ? `<table class="list" style="margin-top:6px"><tbody>${[...mails].reverse().map((m) => `<tr><td class="muted" style="white-space:nowrap;width:1%">${datum(m.verstuurd_op)}</td><td><b>${esc(m.onderwerp || m.document)}</b><div class="small muted">aan ${esc(m.aan)}${m.door ? ` · verstuurd door ${esc(m.door)}` : ''}</div></td></tr>`).join('')}</tbody></table>` : '<p class="small muted" style="margin-top:6px">Nog geen mails verstuurd vanuit het systeem.</p>'}
+      <p class="small muted" style="margin-top:8px">Antwoorden van de leverancier komen binnen in Outlook. Zet het belangrijkste hierboven bij Updates, dan staat het bij de bestelling.</p>
     </div>
 
     <div class="card"><h2>Tijdlijn</h2>
@@ -390,6 +394,7 @@ export async function renderDetail(c, [id]) {
     await zetVerwacht(d.toISOString().slice(0, 10), `${n} ${n === 1 ? 'dag' : 'dagen'} vanaf ${datum(v.vanaf)}`);
   });
   $('#prod-verwacht', c)?.addEventListener('change', (e) => zetVerwacht(e.target.value, ''));
+  $('#prod-status', c)?.addEventListener('click', () => { window.open(`#/doc/po/${po.id}?mail=status`, '_blank'); });
   $('#prod-klaar', c)?.addEventListener('click', async () => {
     await zetPo({ productie_klaar_op: vandaag(), ...(['verstuurd', 'bevestigd'].includes(po.status) ? { status: 'in_productie' } : {}) }, 'Klaar uit productie vastgelegd'); reload();
   });

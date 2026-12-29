@@ -1,7 +1,7 @@
 // Alle gegevens (#/marketing/gegevens): elke marketingtabel op één plek, met zoeken, bladeren en downloaden.
 // Leest alleen. Zo is ook te vinden wat op de andere pagina's is samengevat of ingekort.
-import { sb, esc, num, datum, $, $$, toast, setTitle } from '../ui.js?v=20261229112042';
-import { kop, laadFouten, leeg, popBlok, toonPop } from './marketing.js?v=20261229112042';
+import { sb, esc, num, datum, $, $$, toast, setTitle } from '../ui.js?v=20261229112636';
+import { kop, laadFouten, leeg, popBlok, toonPop } from './marketing.js?v=20261229112636';
 
 // [tabel, naam, uitleg, kolommen in de lijst, zoeken in, sorteren op, aflopend]
 const SETS = [

@@ -3,10 +3,10 @@
 //   met omschrijving, maat, prijs, artikelnummer en een Code 128-streepjescode.
 // - Wandkaart: de kaart die aan de muur bij het tapijt hangt (standaard A5 liggend),
 //   met collectielogo, titel, afmeting, poolmateriaal, knoopdichtheid, herkomst, prijs en het K-logo.
-import { esc, $, modal, toast } from './ui.js?v=20261229134309';
-import { WEG, leegWaarde, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, materiaalKeuze, activeerKeuzes, KNOOP_NL, MATERIALEN_NL } from './keuzes.js?v=20261229134309';
-import { staalPaneHtml, staalPaneInit, SK_CSS, inkoopInfo, inkoopcode, inkoopStuk, levAfkorting, levNaam } from './staalkaart.js?v=20261229134309';
-import { tekstPaneHtml, tekstPaneInit, ST_CSS } from './staalkaart-tekst.js?v=20261229134309';
+import { esc, $, modal, toast } from './ui.js?v=20261229160426';
+import { WEG, leegWaarde, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, materiaalKeuze, activeerKeuzes, KNOOP_NL, MATERIALEN_NL } from './keuzes.js?v=20261229160426';
+import { staalPaneHtml, staalPaneInit, SK_CSS, inkoopInfo, inkoopcode, inkoopStuk, levAfkorting, levNaam, codeVeldHtml, codeVeldInit, levNummer, kaartCode } from './staalkaart.js?v=20261229160426';
+import { tekstPaneHtml, tekstPaneInit, ST_CSS } from './staalkaart-tekst.js?v=20261229160426';
 
 // ---------- Collecties zoals op koremanmaastricht.nl ----------
 export const COLLECTIES = {
@@ -92,7 +92,8 @@ const WK_CSS = `
 .wk .rijen{position:absolute;left:calc(var(--u)*24);top:calc(var(--u)*53);right:calc(var(--u)*24)}
 .wk .r{display:grid;grid-template-columns:calc(var(--u)*72) 1fr;height:calc(var(--u)*16);align-items:center;font-size:calc(var(--u)*6.4);white-space:nowrap}
 .wk .kruis{position:absolute;left:calc(var(--u)*43);top:calc(var(--u)*47);width:calc(var(--u)*120);height:calc(var(--u)*60)}
-.wk .logo{position:absolute;right:calc(var(--u)*8);bottom:calc(var(--u)*7);width:calc(var(--u)*30);height:auto}`;
+.wk .logo{position:absolute;right:calc(var(--u)*8);bottom:calc(var(--u)*7);width:calc(var(--u)*30);height:auto}
+.wk .wkcode{position:absolute;left:calc(var(--u)*8);bottom:calc(var(--u)*6);font-size:calc(var(--u)*3);letter-spacing:.04em;color:#6b6b6b;white-space:nowrap}`;
 function collectieLogo(col) {
   if (!col) return '';
   const fs = col.length > 10 ? 11.5 : 13.5;
@@ -106,7 +107,7 @@ const KRUISJES = `<svg class="kruis" viewBox="0 0 676 230" preserveAspectRatio="
   <polyline points="0,2 338,228 676,2"/><polyline points="0,152 226,2 563,228"/><polyline points="113,228 450,2 676,152"/></g></svg>`;
 function wandkaart(k, logoUrl) {
   const rij = (l, v) => (!v || v === WEG ? '' : `<div class="r"><span>${l}</span><span>${esc(v)}</span></div>`);
-  return `<div class="wk">${KRUISJES}${collectieLogo(k.collectie)}<div class="titel">${esc(k.titel)}</div><div class="rijen">${rij('Afmeting:', k.maat)}${rij('Poolmateriaal:', k.pool)}${rij('Knoopdichtheid:', k.knoop)}${rij('Herkomst:', k.herkomst)}${rij('Prijs:', k.prijs)}</div><img class="logo" src="${logoUrl}" alt="Koreman Maastricht"></div>`;
+  return `<div class="wk">${KRUISJES}${collectieLogo(k.collectie)}<div class="titel">${esc(k.titel)}</div><div class="rijen">${rij('Afmeting:', k.maat)}${rij('Poolmateriaal:', k.pool)}${rij('Knoopdichtheid:', k.knoop)}${rij('Herkomst:', k.herkomst)}${rij('Prijs:', k.prijs)}</div><img class="logo" src="${logoUrl}" alt="Koreman Maastricht">${k.code && k.code !== WEG ? `<div class="wkcode">${esc(k.code)}</div>` : ''}</div>`;
 }
 
 // ---------- Printen in een verborgen frame (eigen papierformaat per soort kaart) ----------
@@ -176,6 +177,7 @@ export async function kaartenModal(a) {
         ${veld('wk-titel', 'Titel', wk.titel)}${veld('wk-maat', 'Afmeting', wk.maat, 'placeholder="241 x 175"')}
         ${veld('wk-pool', 'Poolmateriaal', wk.pool)}<label>Knoopdichtheid / techniek${keuzeSelect('wk-knoop', KNOOP_NL, wk.knoop)}</label>
         ${veld('wk-herkomst', 'Herkomst', wk.herkomst)}${veld('wk-prijs', 'Prijs', wk.prijs)}
+        ${codeVeldHtml('wk')}
         <div class="kt-row"><label style="flex:1">Formaat<select id="wk-formaat">${Object.keys(FORMATEN).map((f) => `<option value="${f}" ${wk.formaat === f ? 'selected' : ''}>${f} liggend (${FORMATEN[f][0]} × ${FORMATEN[f][1]} mm)</option>`).join('')}</select></label>
           <label style="width:70px">Aantal<input id="wk-n" type="number" min="1" value="1"></label></div>
         <label>Kaarten per vel<select id="wk-pervel"><option value="1">1 kaart per vel (eigen formaat)</option><option value="2">2 kaarten per vel (onder elkaar)</option></select></label>
@@ -206,7 +208,7 @@ export async function kaartenModal(a) {
       materiaalKeuze($('#wk-pool', form), { opties: MATERIALEN_NL, scheiding: ' & ' });
       activeerKeuzes(form);
       volgGebruiker(form);
-      naVinkjes(form, ['wk-maat', 'wk-pool', 'wk-knoop', 'wk-herkomst', 'wk-prijs'], `wk-${a.artikelnummer ?? a.id}`);
+      naVinkjes(form, ['wk-maat', 'wk-pool', 'wk-knoop', 'wk-herkomst', 'wk-prijs', 'wk-code'], `wk-${a.artikelnummer ?? a.id}`);
       naVinkjes(form, ['pk-inkoop', 'pk-lev'], `pk-${a.artikelnummer ?? a.id}`);
       // inkoopcode: op basis van de prijs per m² of de stukprijs van het hele tapijt (keuze wordt onthouden)
       const pkInk = { m2: null, stuk: null };
@@ -231,7 +233,7 @@ export async function kaartenModal(a) {
       })().catch(() => {});
       const v = (id) => kaartWaarde($('#' + id, form));
       const schaal = (el, breedtePx) => { el.style.transform = 'none'; const kaart = el.firstElementChild; const k = breedtePx / kaart.offsetWidth; el.style.transform = `scale(${k})`; el.parentElement.style.height = `${kaart.offsetHeight * k + 24}px`; };
-      const leesWk = () => ({ collectie: v('wk-collectie'), titel: v('wk-titel'), maat: v('wk-maat'), pool: v('wk-pool'), knoop: v('wk-knoop'), herkomst: v('wk-herkomst'), prijs: v('wk-prijs'), formaat: v('wk-formaat'), n: Math.max(1, parseInt(v('wk-n'), 10) || 1) });
+      const leesWk = () => ({ collectie: v('wk-collectie'), titel: v('wk-titel'), maat: v('wk-maat'), pool: v('wk-pool'), knoop: v('wk-knoop'), herkomst: v('wk-herkomst'), prijs: v('wk-prijs'), code: wkCode.lees(), formaat: v('wk-formaat'), n: Math.max(1, parseInt(v('wk-n'), 10) || 1) });
       const leesPk = () => ({ oms: v('pk-oms'), maat: v('pk-maat'), prijs: v('pk-prijs'), inkoop: v('pk-inkoop'), lev: v('pk-lev'), nr: pk.nr, n: Math.max(1, parseInt(v('pk-n'), 10) || 1) });
       const zetPerVel = () => {
         const twee = v('wk-pervel') === '2'; const wacht = wkWacht.lees(); const f = v('wk-formaat');
@@ -244,6 +246,8 @@ export async function kaartenModal(a) {
         $('#wk-wacht', form).querySelectorAll('[data-weg]').forEach((x) => { x.onclick = (e) => { e.preventDefault(); const l = wkWacht.lees(); l.splice(Number(x.dataset.weg), 1); wkWacht.zet(l); zetPerVel(); }; });
         window.lucide?.createIcons();
       };
+      const wkCode = codeVeldInit(form, a, 'wk', () => { if (!$('[data-pane=wk]', form).hidden) toonWk(); });
+      wkCode.ververs().catch(() => {});
       const toonWk = () => { const el = $('#wk-prev', form); el.innerHTML = wandkaart(leesWk(), logoUrl); schaal(el, $('.kt-prev', form).clientWidth - 24); };
       const toonPk = () => { const el = $('#pk-prev', form); el.innerHTML = prijskaartje(leesPk()); schaal(el, Math.min(420, $('[data-pane=pk] .kt-prev', form).clientWidth - 24)); };
       $('#wk-collectie', form).value = wk.collectie;
@@ -292,7 +296,7 @@ export async function kaartenModal(a) {
 // en in één keer printen (zelfde lijst als "Bewaar voor het vel" in het artikel).
 // =====================================================================
 export async function wandVelModal(ids = []) {
-  const { sb, check, artikelPicker } = await import('./ui.js?v=20261229134309');
+  const { sb, check, artikelPicker } = await import('./ui.js?v=20261229160426');
   const SEL = '*, designs(naam), leveranciers(land)';
   await modal({
     title: 'Wandkaarten printen',
@@ -333,7 +337,10 @@ export async function wandVelModal(ids = []) {
         const arts = [];
         for (let i = 0; i < lijstIds.length; i += 200) arts.push(...check(await sb.from('artikelen').select(SEL).in('id', lijstIds.slice(i, i + 200))));
         const l = wkWacht.lees();
-        arts.forEach((a) => { const k = wandkaartVoorArtikel(a); if (!al.has(k.nr)) { l.push(k); al.add(k.nr); } });
+        for (const a of arts) { const k = wandkaartVoorArtikel(a); if (al.has(k.nr)) continue;
+          // zelfde verstopte code als op de andere kaarten: zelf ingevuld bij het artikel, anders leverancier + inkoopprijs per m²
+          try { k.code = localStorage.getItem(`kaart-code-${k.nr}`) || kaartCode(await levNummer(a), (await inkoopInfo(a)).m2); } catch { k.code = ''; }
+          l.push(k); al.add(k.nr); }
         wkWacht.zet(l); toon();
       };
       artikelPicker($('#wv-zoek', form), (r) => voegToe([r.id]));

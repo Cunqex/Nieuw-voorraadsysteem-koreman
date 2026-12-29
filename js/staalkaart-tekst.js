@@ -1,9 +1,9 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
 // maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261229134309';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261229134309';
-import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld } from './staalkaart.js?v=20261229134309';
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261229160426';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261229160426';
+import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld, codeVeldHtml, codeVeldInit } from './staalkaart.js?v=20261229160426';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
@@ -72,7 +72,7 @@ export function tekstPaneHtml() {
       <div class="kt-form">
         ${veld('st-collectie', 'Collection')}${veld('st-kleur', 'Color', 'placeholder="bv. EN-02"')}${veld('st-design', 'Design', 'placeholder="bv. 35-Premium/ Plain"')}
         ${veld('st-prijs', 'Price /M2', 'placeholder="bv. € 249,-"')}${veld('st-maatwerk', 'Custom sizes', 'placeholder="bv. € 299,-"')}
-        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${veld('st-code', 'Code (leverancier - inkoopcode)')}<div id="st-inkoop" class="small" style="margin:-2px 0 10px" hidden></div>
+        ${veld('st-materiaal', 'Specification')}<label>Quality${keuzeSelect('st-kwaliteit', METHODES_EN)}</label>${codeVeldHtml('st')}<div id="st-inkoop" class="small" style="margin:-2px 0 10px" hidden></div>
         <label>Aantal<input id="st-n" type="number" min="1" max="99" value="1"></label>
         <button type="button" class="btn primary" id="st-print" style="width:100%"><i data-lucide="printer"></i> Print alleen deze kaart</button>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
@@ -122,10 +122,11 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
   el('op-vel').onclick = () => { const l = velLees(); l.push(lees()); velZet(l); toonVel(); toast(`Op het vel gezet (${velTotaal(l)})`, 'ok'); };
   el('print').onclick = () => printVel([lees()], logoUrl, printHtml);
   el('print-vel').onclick = () => { const l = velLees(); if (!l.length) { toast('Zet eerst kaarten op het vel', 'error'); return; } printVel(l, logoUrl, printHtml); };
-  const haalInkoop = () => tekstVoorArtikel(a).then((k) => {
-    zetWaarde(el('code'), k.code);
-    el('inkoop').hidden = !!k.code;
-    el('inkoop').innerHTML = k.code ? '' : `<b>Geen code op de kaart:</b> de inkoopprijs is niet bekend. Vul hem hier in.${inkoopVeld(nr)}`;
+  const stCode = codeVeldInit(form, a, 'st', () => toon());
+  const haalInkoop = () => Promise.all([tekstVoorArtikel(a), stCode.ververs()]).then(([k]) => {
+    const heeftCode = stCode.bekend() || !!stCode.lees();
+    el('inkoop').hidden = heeftCode;
+    el('inkoop').innerHTML = heeftCode ? '' : `<b>Geen code op de kaart:</b> de inkoopprijs is niet bekend. Vul hem hier in.${inkoopVeld(nr)}`;
     toon(); return k;
   });
   haalInkoop().then((k) => {
@@ -145,8 +146,8 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261229134309');
-  const { printHtml } = await import('./kaarten.js?v=20261229134309');
+  const { modal, artikelPicker } = await import('./ui.js?v=20261229160426');
+  const { printHtml } = await import('./kaarten.js?v=20261229160426');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({

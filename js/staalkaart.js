@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229134309';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229134309';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229160426';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229160426';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -193,10 +193,46 @@ export function staalkaart(k, logoUrl, qr) {
     ${k.nr || k.inkoop ? `<div class="code">${k.nr ? `${esc(k.nr)}${barcodeSvg(k.nr)}` : ''}${k.inkoop ? `<div class="inkoop${k.inkoop.length > 10 ? ' lang' : ''}">${esc(k.inkoop)}</div>` : ''}</div>` : ''}</div>`;
 }
 
+// ---------- Code op de kaart: leverancier en inkoopprijs verstopt (bv. 1-60424) ----------
+// Wordt automatisch gevuld en is zelf aan te passen. Wat je zelf invult wordt per artikel onthouden en geldt voor alle kaarten van dat artikel.
+export const codeVeldHtml = (p) => `<label>Code op de kaart<input id="${p}-code" placeholder="wordt opgehaald…" autocomplete="off"></label>
+  <label>Inkoopprijs in de code<select id="${p}-basis"><option value="m2">Prijs per m²</option><option value="stuk">Stukprijs (hele tapijt)</option></select></label>
+  <p id="${p}-codeinfo" class="small muted" style="margin:-4px 0 10px"></p>`;
+export function codeVeldInit(form, a, p, opWijzig) {
+  const inp = $(`#${p}-code`, form); const basis = $(`#${p}-basis`, form); const info = $(`#${p}-codeinfo`, form);
+  const sleutel = `kaart-code-${a.artikelnummer ?? a.id}`;
+  const bewaard = () => { try { return localStorage.getItem(sleutel) || ''; } catch { return ''; } };
+  let eigen = bewaard();
+  try { if (localStorage.getItem('pk-basis') === 'stuk') basis.value = 'stuk'; } catch { /* geen opslag */ }
+  const bron = { m2: null, stuk: null, lev: '' };
+  const auto = (b = basis.value) => { const x = bron[b]; const prijs = b === 'stuk' ? x?.stuk : x?.m2; return { code: kaartCode(bron.lev, prijs), prijs, x }; };
+  const uitleg = () => {
+    const au = auto();
+    info.innerHTML = eigen ? `Zelf ingevuld. <a href="#" data-code-auto="${p}">Automatische code terugzetten</a>${au.code ? ` (${esc(au.code)})` : ''}`
+      : au.code ? `Automatisch: ${bron.lev ? `leverancier ${esc(bron.lev)}, ` : ''}inkoop € ${Math.round(au.prijs)} ${basis.value === 'stuk' ? 'per stuk' : 'per m²'} (${esc(au.x.bron)}). Je kunt de code zelf aanpassen.`
+        : 'De inkoopprijs is niet bekend. Vul zelf een code in, of vul de inkoopprijs in bij het artikel.';
+  };
+  const zet = () => { const au = auto(); inp.value = eigen || au.code; inp.placeholder = au.code ? '' : 'geen inkoopprijs bekend'; uitleg(); opWijzig?.(); };
+  const meld = () => form.dispatchEvent(new CustomEvent('kaartcode', { detail: p }));
+  const onthoudEigen = (w) => { eigen = w; try { if (w) localStorage.setItem(sleutel, w); else localStorage.removeItem(sleutel); } catch { /* geen opslag */ } };
+  inp.addEventListener('input', (e) => { if (!e.isTrusted) return; onthoudEigen(inp.value.trim()); uitleg(); opWijzig?.(); meld(); });
+  inp.addEventListener('blur', () => { if (!inp.value.trim()) zet(); });           // leeggemaakt: de automatische code komt terug
+  info.addEventListener('click', (e) => { if (!e.target.closest('[data-code-auto]')) return; e.preventDefault(); onthoudEigen(''); zet(); meld(); });
+  basis.addEventListener('change', () => { try { localStorage.setItem('pk-basis', basis.value); } catch { /* geen opslag */ } onthoudEigen(''); zet(); meld(); });
+  // hetzelfde veld op een ander tabblad is aangepast: hier meenemen
+  form.addEventListener('kaartcode', (e) => { if (e.detail === p) return; eigen = bewaard(); try { basis.value = localStorage.getItem('pk-basis') === 'stuk' ? 'stuk' : 'm2'; } catch { /* geen opslag */ } zet(); });
+  const ververs = () => Promise.all([inkoopInfo(a), inkoopStuk(a), levNummer(a)]).then(([m2, stuk, lev]) => { bron.m2 = m2; bron.stuk = stuk; bron.lev = lev; zet(); return bron; });
+  return { ververs, lev: () => bron.lev,
+    lees: () => { const w = kaartWaarde(inp); return w === WEG ? '' : String(w || '').trim(); },
+    // wijkt de code af van de standaard (leverancier + m²-prijs)? Dan mag het vel hem niet automatisch overschrijven
+    afwijkend() { return this.lees() !== auto('m2').code; },
+    bekend: () => !!auto().code };
+}
+
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261229134309');
+  const { mediaUrl } = await import('./ui.js?v=20261229160426');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -215,6 +251,7 @@ export function staalPaneHtml() {
         <datalist id="sk-lijst"></datalist>
         ${veld('sk-titel', 'Titel')}${veld('sk-collectie', 'Collection')}${veld('sk-kleur', 'Color', 'placeholder="bv. 4M17"')}${veld('sk-materiaal', 'Material')}<label>Method${keuzeSelect('sk-methode', METHODES_EN)}</label>
         <label>Knot density${keuzeSelect('sk-knoop', KNOOP_EN)}</label>${veld('sk-prijs', 'Price')}${veld('sk-maatwerk', 'Custom sizes')}
+        ${codeVeldHtml('sk')}
         <div class="kt-row"><label style="flex:1">Breedte (mm)<input id="sk-w" type="number" min="50" max="300" step="0.5"></label><label style="flex:1">Hoogte (mm)<input id="sk-h" type="number" min="50" max="300" step="0.5"></label><label style="width:70px">Aantal<input id="sk-n" type="number" min="1" value="1"></label></div>
         <button type="button" class="btn primary" id="sk-print" style="width:100%"><i data-lucide="printer"></i> Print alleen deze kaart</button>
         <div style="border-top:1px solid var(--line);margin-top:12px;padding-top:10px">
@@ -232,14 +269,14 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
   const v = (id) => kaartWaarde($('#' + id, form));
   const zet = (id, val) => zetWaarde($('#' + id, form), val);
   materiaalKeuze($('#sk-materiaal', form), { opties: MATERIALEN_EN, scheiding: ' / ' });
-  naVinkjes(form, ['sk-collectie', 'sk-kleur', 'sk-materiaal', 'sk-methode', 'sk-knoop', 'sk-prijs', 'sk-maatwerk'], `sk-${a.artikelnummer ?? a.id}`);
+  naVinkjes(form, ['sk-collectie', 'sk-kleur', 'sk-materiaal', 'sk-methode', 'sk-knoop', 'sk-prijs', 'sk-maatwerk', 'sk-code'], `sk-${a.artikelnummer ?? a.id}`);
   let handle = a.website_handle || a.designs?.website_handle || '';
   const fotoPad = artFoto(a) || ''; let fotoWeb = ''; let fotoNu = '';
-  let qr = null; let lijst = []; let inkoopM2 = null; let lev = '';
-  const haalInkoop = () => Promise.all([inkoopInfo(a), levNummer(a)]).then(([x, l]) => {
-    inkoopM2 = x.m2; lev = l; toon();
+  let qr = null; let lijst = [];
+  const skCode = codeVeldInit(form, a, 'sk', () => { if (!$('[data-pane=sk]', form).hidden) toon(); });
+  const haalInkoop = () => skCode.ververs().then(() => {
     const el = $('#sk-inkoopinfo', form);
-    if (el) el.innerHTML = inkoopcode(x.m2) ? `Code <b>${esc(kaartCode(lev, x.m2))}</b> = ${lev ? `leverancier ${esc(lev)}, ` : ''}inkoop € ${Math.round(x.m2)} (${esc(x.bron)}). Klopt dit niet? Vul bij het artikel de inkoopprijs per m² in.` : `<b>Geen inkoopcode op de kaart:</b> de inkoopprijs is niet bekend. Vul hem hier in.${inkoopVeld(a.artikelnummer)}`;
+    if (el) el.innerHTML = skCode.bekend() || skCode.lees() ? '' : `<b>Geen inkoopcode op de kaart:</b> de inkoopprijs is niet bekend. Vul hem hier in.${inkoopVeld(a.artikelnummer)}`;
   }).catch(() => {});
   haalInkoop(); form.addEventListener('inkoop-bekend', haalInkoop);
   zet('sk-w', onthoud.get('sk3-w', '105')); zet('sk-h', onthoud.get('sk3-h', '148.5'));
@@ -251,7 +288,7 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
   if (a.verkoopprijs_m2) zet('sk-prijs', eigenM2(a.verkoopprijs_m2));
   if (staal && a.custom_prijs_m2) zet('sk-maatwerk', eigenM2(a.custom_prijs_m2));
   const status = (t) => { $('#sk-status', form).innerHTML = t; };
-  const lees = () => ({ handle, fotoPad, fotoWeb, foto: fotoNu || fotoWeb, nr: String(a.artikelnummer ?? ''), lev, inkoop: kaartCode(lev, inkoopM2), titel: v('sk-titel'), collectie: v('sk-collectie'), kleur: v('sk-kleur'), materiaal: v('sk-materiaal'), methode: v('sk-methode'), knoop: v('sk-knoop'), prijs: v('sk-prijs'), maatwerk: v('sk-maatwerk'), w: Number(v('sk-w')) || 105, h: Number(v('sk-h')) || 148.5, n: Math.max(1, parseInt(v('sk-n'), 10) || 1) });
+  const lees = () => ({ handle, fotoPad, fotoWeb, foto: fotoNu || fotoWeb, nr: String(a.artikelnummer ?? ''), lev: skCode.lev(), inkoop: skCode.lees(), codeZelf: skCode.afwijkend(), titel: v('sk-titel'), collectie: v('sk-collectie'), kleur: v('sk-kleur'), materiaal: v('sk-materiaal'), methode: v('sk-methode'), knoop: v('sk-knoop'), prijs: v('sk-prijs'), maatwerk: v('sk-maatwerk'), w: Number(v('sk-w')) || 105, h: Number(v('sk-h')) || 148.5, n: Math.max(1, parseInt(v('sk-n'), 10) || 1) });
   const kaartHtml = (k) => staalkaart(k, logoUrl, qr).replace('class="sk"', `class="sk" style="--w:${k.w}mm;--h:${k.h}mm"`);
   const toon = () => {
     const el = $('#sk-prev', form); el.style.transform = 'none'; el.innerHTML = kaartHtml(lees());
@@ -385,14 +422,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229134309');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229160426');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229134309');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229160426');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229134309');
-  const { printHtml } = await import('./kaarten.js?v=20261229134309');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229160426');
+  const { printHtml } = await import('./kaarten.js?v=20261229160426');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({
@@ -448,7 +485,7 @@ async function fotoVelModal(ids = []) {
         const { data } = await sb.from('artikelen').select('id, artikelnummer, foto_pad, lengte_cm, breedte_cm, inkoopprijs, inkoopprijs_m2, leverancier_id, leveranciers(nummer, kaartnummer), designs(hoofdfoto_pad)').in('artikelnummer', nrs);
         const per = new Map();
         for (const a of data || []) { const lev = await levNummer(a); per.set(String(a.artikelnummer), { fotoPad: artFoto(a) || '', lev, inkoop: kaartCode(lev, await inkoopPerM2(a)) }); }
-        const l = velLeesG().map((k) => (per.has(k.nr) ? { ...k, ...per.get(k.nr) } : k)); velZetG(l);
+        const l = velLeesG().map((k) => { if (!per.has(k.nr)) return k; const n = per.get(k.nr); return k.codeZelf ? { ...k, fotoPad: n.fotoPad } : { ...k, ...n }; }); velZetG(l);   // een zelf aangepaste code blijft staan
         await zorgFotos(); toon();
       })().catch(() => {});
       form.addEventListener('change', (e) => { const i = e.target.dataset?.n; if (i === undefined) return; const l = velLeesG(); if (!l[i]) return; l[i].n = Math.max(1, parseInt(e.target.value, 10) || 1); velZetG(l); toon(); });

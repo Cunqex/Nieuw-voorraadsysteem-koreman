@@ -2226,3 +2226,5 @@ create policy ingelogd_alles on public.inkooporder_mails for all to authenticate
 -- en welk kwartaal het laatst is klaargezet (voor de herinnering op het dashboard).
 alter table public.instellingen add column if not exists grootboek_koppeling jsonb not null default '{}'::jsonb;
 alter table public.instellingen add column if not exists grootboek_laatste text;
+-- Uitsnede van de foto op de staalkaart (zoom en positie), zodat alleen het staal te zien is en niet de achtergrond.
+alter table public.artikelen add column if not exists foto_uitsnede jsonb;

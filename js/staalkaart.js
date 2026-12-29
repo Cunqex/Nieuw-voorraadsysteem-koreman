@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229161411';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229161411';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229162800';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229162800';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -168,7 +168,8 @@ function barcodeSvg(tekst) {
 export const SK_CSS = `
 .sk{--w:105mm;--h:148.5mm;--u:calc(var(--w) / 100);position:relative;width:var(--w);height:var(--h);background:#f8f6f1;overflow:hidden;color:#1d1d1b;font-family:Georgia,"Times New Roman",serif;font-feature-settings:normal}
 .sk .gat{position:absolute;width:calc(var(--u)*2.6);height:calc(var(--u)*2.6);border-radius:50%;border:calc(var(--u)*.35) solid #9a9a9a;background:#fff;transform:translate(-50%,-50%)}
-.sk .foto{position:absolute;left:calc(var(--u)*9.5);right:calc(var(--u)*9.5);top:calc(var(--u)*3);bottom:calc(var(--u)*62.5);background:#ece8df center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#a39d91;font-family:Arial,sans-serif;font-size:calc(var(--u)*3)}
+.sk .foto{position:absolute;left:calc(var(--u)*9.5);right:calc(var(--u)*9.5);top:calc(var(--u)*3);bottom:calc(var(--u)*62.5);background:#ece8df center/cover no-repeat;display:flex;align-items:center;justify-content:center;color:#a39d91;font-family:Arial,sans-serif;font-size:calc(var(--u)*3);overflow:hidden}
+.sk .foto .in{position:absolute;inset:0;background:center/cover no-repeat}
 .sk .titel{position:absolute;left:calc(var(--u)*6);right:calc(var(--u)*6);bottom:calc(var(--u)*53);text-align:center;font-size:calc(var(--u)*6.4);line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sk .rijen{position:absolute;left:calc(var(--u)*7.5);right:calc(var(--u)*7.5);bottom:calc(var(--u)*20);border-top:calc(var(--u)*.25) solid #a08a68}
 .sk .r{display:grid;grid-template-columns:calc(var(--u)*40) 1fr;align-items:center;height:calc(var(--u)*4.35);padding-left:calc(var(--u)*2.5);border-bottom:calc(var(--u)*.25) solid #a08a68;font-size:calc(var(--u)*3.2);white-space:nowrap;overflow:hidden}
@@ -181,10 +182,17 @@ export const SK_CSS = `
 .sk .code{position:absolute;right:calc(var(--u)*8.5);bottom:calc(var(--u)*5);width:calc(var(--u)*17.5);text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:calc(var(--u)*2.7);line-height:1.15}
 .sk .code .bc{display:block;width:100%;height:calc(var(--u)*4.2);margin:calc(var(--u)*.6) 0}
 .sk .inkoop{font-size:calc(var(--u)*3.3);font-weight:700;color:#000;white-space:nowrap}.sk .inkoop.lang{font-size:calc(var(--u)*2.7)}`;
+// Geldige uitsnede {z: zoom 1-6, x en y: positie in procenten}; zonder zoom of verschuiving is er geen uitsnede
+export const uitsnedeOk = (u) => { if (!u) return null; const z = Math.min(6, Math.max(1, Number(u.z) || 1)); const x = Math.min(100, Math.max(0, Number(u.x ?? 50))); const y = Math.min(100, Math.max(0, Number(u.y ?? 50)));
+  return z === 1 && x === 50 && y === 50 ? null : { z: Math.round(z * 100) / 100, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }; };
 export function staalkaart(k, logoUrl, qr) {
   const rij = (l, v) => (!v || v === WEG ? '' : `<div class="r"><b>${l}</b><span>${esc(v)}</span></div>`);
   const gat = (x, y) => `<span class="gat" style="left:calc(var(--u)*${x});top:${y}"></span>`;
-  const foto = k.foto ? `<div class="foto" style="background-image:url('${String(k.foto).replace(/'/g, '%27')}')"></div>` : '<div class="foto">Geen foto</div>';
+  // uitsnede: ingezoomd op het staal zelf, zodat de achtergrond (vloer) buiten beeld valt
+  const u = uitsnedeOk(k.uitsnede); const url = String(k.foto || '').replace(/'/g, '%27');
+  const foto = !k.foto ? '<div class="foto">Geen foto</div>'
+    : u ? `<div class="foto"><div class="in" style="background-image:url('${url}');background-position:${u.x}% ${u.y}%;transform-origin:${u.x}% ${u.y}%;transform:scale(${u.z})"></div></div>`
+      : `<div class="foto" style="background-image:url('${url}')"></div>`;
   return `<div class="sk">${foto}${gat(4.2, 'calc(var(--u)*4.2)')}${gat(95.8, 'calc(var(--u)*4.2)')}${gat(4.2, 'calc(100% - var(--u)*4.2)')}${gat(95.8, 'calc(100% - var(--u)*4.2)')}
     <div class="titel">${esc(k.titel)}</div>
     <div class="rijen">${rij('Collection:', k.collectie)}${rij('Color:', k.kleur)}${rij('Material:', k.materiaal)}${rij('Method:', k.methode)}${rij('Knot density:', k.knoop)}${rij('Price:', k.prijs)}${rij('Custom sizes:', k.maatwerk)}</div>
@@ -236,7 +244,7 @@ export function codeVeldInit(form, a, p, opWijzig) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261229161411');
+  const { mediaUrl } = await import('./ui.js?v=20261229162800');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -249,7 +257,9 @@ export async function fotosOphalen(kaarten) {
 export function staalPaneHtml() {
   const veld = (id, label, extra = '') => `<label>${label}<input id="${id}" ${extra}></label>`;
   return `<div class="kt-pane" data-pane="sk" hidden>
-      <div class="kt-prev"><div class="schaal" id="sk-prev"></div><p class="small muted" id="sk-status" style="margin:8px 0 0"></p><p class="small" id="sk-inkoopinfo" style="margin:6px 0 0"></p></div>
+      <div class="kt-prev"><div class="schaal" id="sk-prev"></div><div id="sk-snij" class="sk-snij" hidden><b>Foto bijsnijden</b><span class="muted">Sleep de foto om te verschuiven</span>
+          <label>Inzoomen<input type="range" id="sk-zoom" min="1" max="5" step="0.02" value="1"></label><button type="button" class="btn small" id="sk-snij-terug">Hele foto</button></div>
+        <p class="small muted" id="sk-status" style="margin:8px 0 0"></p><p class="small" id="sk-inkoopinfo" style="margin:6px 0 0"></p></div>
       <div class="kt-form">
         <label>Product op de website (B2B)<input id="sk-zoek" list="sk-lijst" placeholder="Typ een naam, bv. Umber" autocomplete="off"></label>
         <datalist id="sk-lijst"></datalist>
@@ -292,10 +302,39 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
   if (a.verkoopprijs_m2) zet('sk-prijs', eigenM2(a.verkoopprijs_m2));
   if (staal && a.custom_prijs_m2) zet('sk-maatwerk', eigenM2(a.custom_prijs_m2));
   const status = (t) => { $('#sk-status', form).innerHTML = t; };
-  const lees = () => ({ handle, fotoPad, fotoWeb, foto: fotoNu || fotoWeb, nr: String(a.artikelnummer ?? ''), lev: skCode.lev(), inkoop: skCode.lees(), codeZelf: skCode.afwijkend(), titel: v('sk-titel'), collectie: v('sk-collectie'), kleur: v('sk-kleur'), materiaal: v('sk-materiaal'), methode: v('sk-methode'), knoop: v('sk-knoop'), prijs: v('sk-prijs'), maatwerk: v('sk-maatwerk'), w: Number(v('sk-w')) || 105, h: Number(v('sk-h')) || 148.5, n: Math.max(1, parseInt(v('sk-n'), 10) || 1) });
+  const lees = () => ({ handle, fotoPad, fotoWeb, foto: fotoNu || fotoWeb, nr: String(a.artikelnummer ?? ''), uitsnede: uitsnedeOk(snede), lev: skCode.lev(), inkoop: skCode.lees(), codeZelf: skCode.afwijkend(), titel: v('sk-titel'), collectie: v('sk-collectie'), kleur: v('sk-kleur'), materiaal: v('sk-materiaal'), methode: v('sk-methode'), knoop: v('sk-knoop'), prijs: v('sk-prijs'), maatwerk: v('sk-maatwerk'), w: Number(v('sk-w')) || 105, h: Number(v('sk-h')) || 148.5, n: Math.max(1, parseInt(v('sk-n'), 10) || 1) });
+  // ---- foto bijsnijden: inzoomen met de schuif, verschuiven door te slepen; wordt bij het artikel bewaard ----
+  let snede = { z: 1, x: 50, y: 50, ...(uitsnedeOk(a.foto_uitsnede) || {}) }; let natuur = null; let snijTimer = null;
+  const snijEl = $('#sk-snij', form); const zoomEl = $('#sk-zoom', form); zoomEl.value = snede.z;
+  const bewaarSnede = () => { clearTimeout(snijTimer); snijTimer = setTimeout(async () => { const u = uitsnedeOk(snede); a.foto_uitsnede = u;
+    if (a.id) { const { error } = await sb.from('artikelen').update({ foto_uitsnede: u }).eq('id', a.id); if (error) toast('De uitsnede kon niet worden bewaard', 'error'); } }, 500); };
+  const zetSnede = (opnieuw = true) => { const el = $('#sk-prev .foto .in', form);
+    if (!el || opnieuw) { toon(); return; }
+    el.style.backgroundPosition = `${snede.x}% ${snede.y}%`; el.style.transformOrigin = `${snede.x}% ${snede.y}%`; el.style.transform = `scale(${snede.z})`; };
+  zoomEl.addEventListener('input', () => { snede.z = Number(zoomEl.value) || 1; zetSnede(!$('#sk-prev .foto .in', form)); bewaarSnede(); });
+  $('#sk-snij-terug', form).onclick = () => { snede = { z: 1, x: 50, y: 50 }; zoomEl.value = 1; toon(); bewaarSnede(); };
+  const prev = $('#sk-prev', form);
+  prev.addEventListener('pointerdown', (e) => {
+    const vak = e.target.closest('.foto'); if (!vak || !natuur || e.button) return;
+    e.preventDefault(); prev.setPointerCapture(e.pointerId);
+    const f = vak.getBoundingClientRect().width / vak.offsetWidth || 1;   // schaal van het voorbeeld op het scherm
+    const bw = vak.offsetWidth; const bh = vak.offsetHeight; const dek = Math.max(bw / natuur.w, bh / natuur.h); const iw = natuur.w * dek; const ih = natuur.h * dek;
+    const start = { x: e.clientX, y: e.clientY, px: snede.x, py: snede.y };
+    const ruimteX = bw - snede.z * iw; const ruimteY = bh - snede.z * ih;   // negatief: zoveel kan de foto schuiven
+    const beweeg = (ev) => {
+      if (ruimteX < -0.5) snede.x = Math.min(100, Math.max(0, start.px + ((ev.clientX - start.x) / f) * 100 / ruimteX));
+      if (ruimteY < -0.5) snede.y = Math.min(100, Math.max(0, start.py + ((ev.clientY - start.y) / f) * 100 / ruimteY));
+      if (!$('#sk-prev .foto .in', form)) toon(); else zetSnede(false);
+    };
+    const klaar = () => { prev.removeEventListener('pointermove', beweeg); prev.removeEventListener('pointerup', klaar); prev.removeEventListener('pointercancel', klaar); bewaarSnede(); };
+    prev.addEventListener('pointermove', beweeg); prev.addEventListener('pointerup', klaar); prev.addEventListener('pointercancel', klaar);
+  });
+  const meetFoto = (url) => { natuur = null; snijEl.hidden = !url; if (!url) return; const im = new Image(); im.onload = () => { natuur = { w: im.naturalWidth, h: im.naturalHeight }; }; im.src = url; };
   const kaartHtml = (k) => staalkaart(k, logoUrl, qr).replace('class="sk"', `class="sk" style="--w:${k.w}mm;--h:${k.h}mm"`);
+  let gemeten = null;
   const toon = () => {
-    const el = $('#sk-prev', form); el.style.transform = 'none'; el.innerHTML = kaartHtml(lees());
+    const k0 = lees(); if (k0.foto !== gemeten) { gemeten = k0.foto; meetFoto(k0.foto); }
+    const el = $('#sk-prev', form); el.style.transform = 'none'; el.innerHTML = kaartHtml(k0);
     const kaart = el.firstElementChild; const k = Math.min(280, $('[data-pane=sk] .kt-prev', form).clientWidth - 24) / kaart.offsetWidth;
     el.style.transform = `scale(${k})`; el.style.height = `${kaart.offsetHeight * k}px`;
   };
@@ -426,14 +465,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229161411');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229162800');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229161411');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229162800');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229161411');
-  const { printHtml } = await import('./kaarten.js?v=20261229161411');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229162800');
+  const { printHtml } = await import('./kaarten.js?v=20261229162800');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({
@@ -486,10 +525,10 @@ async function fotoVelModal(ids = []) {
       // Kaarten die al op het vel stonden bijwerken: foto uit het voorraadsysteem en inkoopcode uit de inkooporder
       (async () => {
         const nrs = [...new Set(velLeesG().map((k) => k.nr).filter(Boolean))]; if (!nrs.length) return;
-        const { data } = await sb.from('artikelen').select('id, artikelnummer, foto_pad, lengte_cm, breedte_cm, inkoopprijs, inkoopprijs_m2, leverancier_id, leveranciers(nummer, kaartnummer), designs(hoofdfoto_pad)').in('artikelnummer', nrs);
+        const { data } = await sb.from('artikelen').select('id, artikelnummer, foto_pad, foto_uitsnede, lengte_cm, breedte_cm, inkoopprijs, inkoopprijs_m2, leverancier_id, leveranciers(nummer, kaartnummer), designs(hoofdfoto_pad)').in('artikelnummer', nrs);
         const per = new Map();
-        for (const a of data || []) { const lev = await levNummer(a); per.set(String(a.artikelnummer), { fotoPad: artFoto(a) || '', lev, inkoop: kaartCode(lev, await inkoopPerM2(a)) }); }
-        const l = velLeesG().map((k) => { if (!per.has(k.nr)) return k; const n = per.get(k.nr); return k.codeZelf ? { ...k, fotoPad: n.fotoPad } : { ...k, ...n }; }); velZetG(l);   // een zelf aangepaste code blijft staan
+        for (const a of data || []) { const lev = await levNummer(a); per.set(String(a.artikelnummer), { fotoPad: artFoto(a) || '', uitsnede: uitsnedeOk(a.foto_uitsnede), lev, inkoop: kaartCode(lev, await inkoopPerM2(a)) }); }
+        const l = velLeesG().map((k) => { if (!per.has(k.nr)) return k; const n = per.get(k.nr); return k.codeZelf ? { ...k, fotoPad: n.fotoPad, uitsnede: n.uitsnede } : { ...k, ...n }; }); velZetG(l);   // een zelf aangepaste code blijft staan
         await zorgFotos(); toon();
       })().catch(() => {});
       form.addEventListener('change', (e) => { const i = e.target.dataset?.n; if (i === undefined) return; const l = velLeesG(); if (!l[i]) return; l[i].n = Math.max(1, parseInt(e.target.value, 10) || 1); velZetG(l); toon(); });

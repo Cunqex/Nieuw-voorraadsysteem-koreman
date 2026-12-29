@@ -2222,3 +2222,7 @@ create index if not exists inkooporder_mails_po on public.inkooporder_mails (ink
 alter table public.inkooporder_mails enable row level security;
 drop policy if exists ingelogd_alles on public.inkooporder_mails;
 create policy ingelogd_alles on public.inkooporder_mails for all to authenticated using (true) with check (true);
+-- Kwartaaloverzicht voor de accountant: welke soort boeking op welke grootboekrekening komt (aanpasbaar),
+-- en welk kwartaal het laatst is klaargezet (voor de herinnering op het dashboard).
+alter table public.instellingen add column if not exists grootboek_koppeling jsonb not null default '{}'::jsonb;
+alter table public.instellingen add column if not exists grootboek_laatste text;

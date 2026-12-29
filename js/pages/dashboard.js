@@ -1,7 +1,8 @@
 // Overzicht: de lopende verkoop- en inkooporders.
-import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261229114136';
-import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261229114136';
-import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261229114136';
+import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261229131116';
+import { grootboekMelding } from '../grootboek.js?v=20261229131116';
+import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261229131116';
+import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261229131116';
 
 // Aantal kaartjes altijd een veelvoud van het aantal kolommen, zodat rijen vol zijn
 const kolommen = () => {
@@ -34,7 +35,7 @@ export async function render(c) {
     <section class="card db-sectie" id="db-vk"></section>
     <section class="card db-sectie" id="db-ik"></section>`;
 
-  Promise.all([otMeldingen(), prodMeldingen()]).then(([ot, l]) => { const el = $('#db-meld'); if (el) { el.innerHTML = otMeldingenHtml(ot) + prodMeldingenHtml(l); window.lucide?.createIcons(); } });
+  Promise.all([otMeldingen(), prodMeldingen(), grootboekMelding().catch(() => '')]).then(([ot, l, gb]) => { const el = $('#db-meld'); if (el) { el.innerHTML = otMeldingenHtml(ot) + prodMeldingenHtml(l) + gb; window.lucide?.createIcons(); } });
 
   // ---------- Verkoop ----------
   const vk = { f: 'alle', n: 0 };

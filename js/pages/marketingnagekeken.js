@@ -1,7 +1,7 @@
 // Klopt het nog? De agents kijken elke dag alle aanbevelingen, zoekwoorden en punten uit het oordeel na (tabel marketing_herkeuringen).
 // Hier staat ook de enige plek waar de positie van Koreman in Google vandaan komt: Search Console, nieuwste periode.
-import { sb, esc, num, datum } from '../ui.js?v=20261229114136';
-import { allesVeilig, veilig } from './marketing.js?v=20261229114136';
+import { sb, esc, num, datum } from '../ui.js?v=20261229131116';
+import { allesVeilig, veilig } from './marketing.js?v=20261229131116';
 
 const STAND = { klopt: ['Klopt nog', 'green'], bijgewerkt: ['Bijgewerkt', 'blue'], aanpassen: ['Wordt aangepast', 'orange'], wachten: ['Nog even wachten', 'orange'], vervallen: ['Niet meer nodig', 'red'], onbekend: ['Zelf nakijken', 'orange'] };
 export const standVan = (h) => (h.uitslag === 'aanpassen' && h.toegepast_op ? 'bijgewerkt' : h.uitslag);

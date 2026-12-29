@@ -1,6 +1,6 @@
 // Kaartjes voor verkoop- en inkooporders (zelfde stijl als de artikelkaarten).
-import { otStatus } from './ondertapijt.js?v=20261229114136';
-import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261229114136';
+import { otStatus } from './ondertapijt.js?v=20261229131116';
+import { sb, check, esc, money, datum, badge, PO_STATUS, SO_STATUS, artFoto } from './ui.js?v=20261229131116';
 
 // ---- Productie: wanneer hoort een inkooporder klaar te zijn ----
 const vandaagIso = () => { const d = new Date(); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };

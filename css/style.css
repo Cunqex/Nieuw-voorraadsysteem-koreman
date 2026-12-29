@@ -1701,3 +1701,11 @@ body.zoek-lokaal #global-search input { border-color: var(--navy-300); backgroun
 .prod-reken .prod-rij input { margin: 0; }
 .prod-hint { margin-left: auto; }
 @media (max-width: 720px) { .prod-hint { margin-left: 0; flex-basis: 100%; } }
+
+/* Grootboek voor de accountant */
+.gb-balk { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; }
+.gb-balk label { margin: 0; min-width: 260px; }
+.gb-balk .spacer { flex: 1; }
+.gb-koppels { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px 16px; margin-top: 10px; }
+.gb-koppels label { margin: 0; font-size: 13px; }
+.gb-koppels label span { display: block; margin-bottom: 4px; }

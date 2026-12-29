@@ -1,9 +1,10 @@
 // Kasboek > Totaaloverzicht: alles bij elkaar voor de boekhouder.
 // Verkoop en inkoop per rubriek (Nederland, binnen de EU, buiten de EU), per betaalwijze (bank, pin, creditcard, contant),
 // de voorraad tegen inkoopwaarde en een overzichtelijke Excel met een tabblad per onderdeel.
-import { sb, esc, money, $, setTitle, alles, vandaag, datum, SOORT_ARTIKEL } from '../ui.js?v=20261229114136';
-import { tabs, periodes, periodeBalk, koppelPeriode, inPeriode, CATEGORIEEN } from './boekhouding.js?v=20261229114136';
-import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261229114136';
+import { sb, esc, money, $, setTitle, alles, vandaag, datum, SOORT_ARTIKEL } from '../ui.js?v=20261229131116';
+import { tabs, periodes, periodeBalk, koppelPeriode, inPeriode, CATEGORIEEN } from './boekhouding.js?v=20261229131116';
+import { openGrootboek } from '../grootboek.js?v=20261229131116';
+import { laadVoorraadStand, voorraadTotaal } from '../voorraadstand.js?v=20261229131116';
 
 const MAAND = ['januari', 'februari', 'maart', 'april', 'mei', 'juni', 'juli', 'augustus', 'september', 'oktober', 'november', 'december'];
 const r2 = (x) => Math.round(Number(x) * 100) / 100;
@@ -110,7 +111,7 @@ export async function render(c) {
   setTitle('Kasboek');
   const P = periodes();
   c.innerHTML = `
-    <div class="page-head"><h1>Kasboek</h1><span class="spacer"></span><button class="btn primary" id="excel"><i data-lucide="file-spreadsheet"></i> Excel voor de boekhouder</button></div>
+    <div class="page-head"><h1>Kasboek</h1><span class="spacer"></span><button class="btn" id="grootboek"><i data-lucide="book-open"></i> Grootboek per kwartaal</button><button class="btn primary" id="excel"><i data-lucide="file-spreadsheet"></i> Excel voor de boekhouder</button></div>
     ${tabs('/totaal')}
     <p class="muted" style="margin:0 0 16px">Alles bij elkaar: verkoop en inkoop per rubriek, per betaalwijze, alle losse kosten en de voorraad tegen inkoopwaarde.</p>
     ${periodeBalk(P)}
@@ -203,7 +204,9 @@ export async function render(c) {
     try { await maakExcel({ per, cijfers, voorraad, einde, uitPer, van: $('#van', c).value, tot: $('#tot', c).value }); }
     finally { knop.disabled = false; knop.innerHTML = oud; window.lucide?.createIcons(); }
   };
+  $('#grootboek', c).onclick = () => openGrootboek({ regels, laadExcelJS, categorieen: CATEGORIEEN });
   koppelPeriode(c, P, 'jaar', teken);
+  if (/[?&]grootboek=1/.test(location.hash)) $('#grootboek', c).click();   // vanaf de herinnering op het dashboard
 }
 
 // ---------- Excel ----------

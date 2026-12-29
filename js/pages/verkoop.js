@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261229131116';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261229131116';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261229131116';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261229131116';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261229131116';
-import { openArtikelPopup } from './artikelen.js?v=20261229131116';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261229134309';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261229134309';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261229134309';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261229134309';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261229134309';
+import { openArtikelPopup } from './artikelen.js?v=20261229134309';
 
 // Openstaand = wat er GEFACTUREERD is en nog niet betaald. Een offerte of orderbevestiging telt pas mee zodra er een factuur is.
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];
@@ -58,6 +58,11 @@ export async function renderList(c, _p, query) {
   const klantFilter = query.klant_id ? Number(query.klant_id) : null;
   // bij de orders van één klant staat het filter standaard op Alles, maar je kunt het gewoon gebruiken
   if (klantFilter && !(query.status && SO_STATUS[query.status])) $('#status', c).value = '';
+  // terug vanaf een order: zelfde lijst als waar je vandaan kwam (zelfde klant, filter en weergave)
+  try { const t = JSON.parse(sessionStorage.getItem('vk-terug') || 'null');
+    if (sessionStorage.getItem('vk-herstel') && t && t.hash === location.hash) { modus = t.modus === 'klanten' ? 'klanten' : 'orders'; if ([...$('#status', c).options].some((o) => o.value === t.status)) $('#status', c).value = t.status; }
+    sessionStorage.removeItem('vk-herstel'); } catch { /* geen opslag */ }
+  const onthoud = () => { try { sessionStorage.setItem('vk-terug', JSON.stringify({ hash: location.hash, modus, status: $('#status', c).value })); } catch { /* geen opslag */ } };
   const zetModus = () => {
     c.querySelectorAll('[data-modus]').forEach((b) => b.classList.toggle('primary', b.dataset.modus === modus));
     $('#status', c).hidden = modus === 'klanten';
@@ -84,6 +89,7 @@ export async function renderList(c, _p, query) {
       : '<div class="card"><p class="empty">Er staat bij geen enkele klant nog iets open.</p></div>';
   };
   const load = async () => {
+    onthoud();
     if (modus === 'klanten') return loadKlanten();
     const st = $('#status', c).value;
     let rows = await alles(() => {
@@ -174,6 +180,9 @@ export async function renderDetail(c, [id]) {
   const reload = refresh;
   const so = check(await sb.from('verkooporders').select('*, klanten(*)').eq('id', id).single());
   setTitle(nrLabel(so));
+  // de terugknop gaat naar de lijst waar je vandaan kwam (bv. de orders van één klant), niet altijd naar het begin
+  const terug = (() => { try { const t = JSON.parse(sessionStorage.getItem('vk-terug') || 'null');
+    if (t && /^#\/verkoop(\?|$)/.test(t.hash || '')) return { hash: t.hash, klant: /[?&]klant_id=/.test(t.hash) }; } catch { /* geen opslag */ } return { hash: '#/verkoop', klant: false }; })();
   const [klanten, regels, betalingen, pos, alleFacturen, pakbonnen] = await Promise.all([
     sb.from('klanten').select('id, naam, nummer, postcode_plaats').order('naam'),
     sb.from('verkooporder_regels').select('*, artikelen(id, artikelnummer, naam, soort, leverancier_id, foto_pad, lengte_cm, breedte_cm, kleurcode, leveranciers(naam), designs(hoofdfoto_pad, design_code_lev)), inkooporder_regels(id, inkooporders(id, ordernummer, status))').eq('verkooporder_id', id).order('volgorde').order('id'),
@@ -296,7 +305,7 @@ export async function renderDetail(c, [id]) {
   const k = so.klanten || {};
 
   c.innerHTML = `
-    <div class="page-head"><a class="btn small" href="#/verkoop"><i data-lucide="arrow-left"></i> Verkooporders</a>
+    <div class="page-head"><a class="btn small" id="vk-terug" href="${esc(terug.hash)}"><i data-lucide="arrow-left"></i> ${terug.klant ? 'Terug naar de klant' : 'Verkooporders'}</a>
       <h1>${esc(nrLabel(so))}</h1>${badge(SO_STATUS, st)}${docNrs(so) ? `<span class="small muted kop-docnrs">${esc(docNrs(so))}</span>` : ''}<span class="spacer"></span>
       ${!geannuleerd ? (pos.length
         ? pos.map((p) => `<a class="btn small" href="#/inkoop/${p.id}"><i data-lucide="shopping-cart"></i> Inkooporder ${p.ordernummer}</a>`).join('') + (kanBestellen.length ? '<button class="btn small" id="po-knop"><i data-lucide="plus"></i> Bijbestellen</button>' : '')
@@ -666,6 +675,7 @@ export async function renderDetail(c, [id]) {
     e.preventDefault();
     openArtikelPopup(b.dataset.artpop, { naSluiten: reload });
   });
+  $('#vk-terug', c)?.addEventListener('click', () => { try { sessionStorage.setItem('vk-herstel', '1'); } catch { /* geen opslag */ } });
   $('#betaald', c)?.addEventListener('click', async () => {
     if (betaald < totaal && !await confirmBox(`Er is ${money(betaald)} van ${money(totaal)} ontvangen. Toch als betaald markeren?`, 'Markeren')) return;
     check(await sb.from('verkooporders').update({ status: 'betaald' }).eq('id', so.id)); reload();

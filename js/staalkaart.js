@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229160426';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229160426';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261229161220';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261229161220';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -221,7 +221,11 @@ export function codeVeldInit(form, a, p, opWijzig) {
   basis.addEventListener('change', () => { try { localStorage.setItem('pk-basis', basis.value); } catch { /* geen opslag */ } onthoudEigen(''); zet(); meld(); });
   // hetzelfde veld op een ander tabblad is aangepast: hier meenemen
   form.addEventListener('kaartcode', (e) => { if (e.detail === p) return; eigen = bewaard(); try { basis.value = localStorage.getItem('pk-basis') === 'stuk' ? 'stuk' : 'm2'; } catch { /* geen opslag */ } zet(); });
-  const ververs = () => Promise.all([inkoopInfo(a), inkoopStuk(a), levNummer(a)]).then(([m2, stuk, lev]) => { bron.m2 = m2; bron.stuk = stuk; bron.lev = lev; zet(); return bron; });
+  // altijd de prijzen zoals ze nu bij het artikel staan (ook als je ze net hebt ingevuld terwijl dit venster al open stond)
+  const vers = async () => { if (!a.id) return; const { data } = await sb.from('artikelen').select('inkoopprijs, inkoopprijs_m2, lengte_cm, breedte_cm, leverancier_id').eq('id', a.id).maybeSingle();
+    if (data) { if (data.leverancier_id !== a.leverancier_id) delete a.leveranciers; Object.assign(a, data); } };
+  const ververs = () => vers().catch(() => {}).then(() => Promise.all([inkoopInfo(a), inkoopStuk(a), levNummer(a)])).then(([m2, stuk, lev]) => { bron.m2 = m2; bron.stuk = stuk; bron.lev = lev; zet(); return bron; });
+  form.addEventListener('inkoop-bekend', () => { ververs().catch(() => {}); });   // prijs zojuist ingevuld in dit venster: alle kaarten bijwerken
   return { ververs, lev: () => bron.lev,
     lees: () => { const w = kaartWaarde(inp); return w === WEG ? '' : String(w || '').trim(); },
     // wijkt de code af van de standaard (leverancier + m²-prijs)? Dan mag het vel hem niet automatisch overschrijven
@@ -232,7 +236,7 @@ export function codeVeldInit(form, a, p, opWijzig) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261229160426');
+  const { mediaUrl } = await import('./ui.js?v=20261229161220');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -422,14 +426,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229160426');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229161220');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229160426');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261229161220');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229160426');
-  const { printHtml } = await import('./kaarten.js?v=20261229160426');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261229161220');
+  const { printHtml } = await import('./kaarten.js?v=20261229161220');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({

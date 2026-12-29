@@ -70,7 +70,9 @@ export function keuzeSelect(id, opties, waarde = '', leeg = '–') {
 // Zet een waarde in een veld (select, gewoon invoerveld of materiaalkiezer)
 export function zetWaarde(el, val) {
   if (!el) return;
-  const v = val ?? '';
+  let v = val ?? '';
+  // zelfde woord met andere hoofdletters (HandLoom, handloom): de keuze uit de lijst gebruiken, geen dubbele regel
+  if (el.tagName === 'SELECT' && v) { const zelfde = [...el.options].find((o) => o.value.toLowerCase() === String(v).trim().toLowerCase()); if (zelfde) v = zelfde.value; }
   if (el.tagName === 'SELECT' && v && ![...el.options].some((o) => o.value === v)) {
     const o = document.createElement('option'); o.textContent = v; el.insertBefore(o, el.options[1] || null);
   }

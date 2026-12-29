@@ -1,10 +1,10 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
-  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261229112636';
-import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261229112636';
-import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261229112636';
-import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261229112636';
-import { openArtikelPopup } from './artikelen.js?v=20261229112636';
+  PO_STATUS, badge, artikelPicker, artikelKiezer, loadImages, setTitle, withTotals, vandaag, isImage, refresh, klantOpt, levOpt, comboHtml, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde , bewaakFormulier, kleurenTekst, artFoto, BETAALWIJZEN, betaalwijzeKeuze , zoekterm } from '../ui.js?v=20261229114136';
+import { metRegels, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261229114136';
+import { otMeldingen, otTekst, zetOtKlaar } from '../ondertapijt.js?v=20261229114136';
+import { orderIdsViaRegels, leesMaat } from '../zoeken.js?v=20261229114136';
+import { openArtikelPopup } from './artikelen.js?v=20261229114136';
 
 // =============================== LIJST ===============================
 export async function renderList(c, _p, query) {
@@ -297,23 +297,27 @@ export async function renderDetail(c, [id]) {
       </div>
 
       <div class="prod-blok">
-        <div class="prod-kop"><b><i data-lucide="factory"></i> Productie</b><span class="${prodKleur}">${esc(prodTekst)}</span></div>
-        ${prodKlaar ? `<button type="button" class="btn small" id="prod-nietklaar">Toch nog niet klaar</button>` : `
-        <form id="prod-tijd" class="prod-rij">
-          <span>De leverancier zegt: klaar over</span>
-          <input type="number" name="dagen" min="0" step="1" required aria-label="Aantal dagen" placeholder="30" style="width:84px">
-          <span>dagen, gerekend vanaf</span>
-          <input type="date" name="vanaf" value="${vandaag()}" required aria-label="Gerekend vanaf">
-          <button class="btn primary">${prodVerwacht ? 'Aanpassen' : 'Vastleggen'}</button>
-        </form>
-        <div class="prod-rij">
-          <span>of kies zelf de datum waarop het klaar hoort te zijn</span>
-          <input type="date" id="prod-verwacht" value="${esc(prodVerwacht)}" aria-label="Verwacht klaar op">
+        <div class="prod-kop">
+          <div class="prod-titel"><span class="kb-l"><i data-lucide="factory"></i> Productie</span><b class="${prodKleur}">${esc(prodTekst)}</b></div>
           <span class="spacer"></span>
-          <button type="button" class="btn" id="prod-status" title="Zet een mail klaar met de inkooporder en foto's als bijlage"><i data-lucide="mail"></i> Status opvragen bij leverancier</button>
-          <button type="button" class="btn" id="prod-klaar"><i data-lucide="check"></i> Het is klaar</button>
+          ${prodKlaar ? '<button type="button" class="btn small" id="prod-nietklaar">Toch nog niet klaar</button>' : `
+          <button type="button" class="btn" id="prod-status" title="Zet een mail klaar met de inkooporder en foto's als bijlage"><i data-lucide="mail"></i> Status opvragen</button>
+          <button type="button" class="btn primary" id="prod-klaar"><i data-lucide="check"></i> Het is klaar</button>`}
         </div>
-        <p class="small muted" style="margin:0">Een week voordat het klaar hoort te zijn, krijg je een melding op het dashboard en bij de inkooporders.</p>`}
+        ${prodKlaar ? '' : `
+        <div class="prod-rij">
+          <label class="prod-datum"><span>Verwacht klaar op</span><input type="date" id="prod-verwacht" value="${esc(prodVerwacht)}" aria-label="Verwacht klaar op"></label>
+          <details class="prod-reken"><summary>Uitrekenen met een aantal dagen</summary>
+            <form id="prod-tijd" class="prod-rij">
+              <span>Klaar over</span>
+              <input type="number" name="dagen" min="0" step="1" required aria-label="Aantal dagen" placeholder="30" style="width:76px">
+              <span>dagen vanaf</span>
+              <input type="date" name="vanaf" value="${vandaag()}" required aria-label="Gerekend vanaf">
+              <button class="btn small">Overnemen</button>
+            </form>
+          </details>
+          <span class="small muted prod-hint">Je krijgt een week van tevoren een melding.</span>
+        </div>`}
       </div>
 
       <h3 class="upd-h3">Updates</h3>

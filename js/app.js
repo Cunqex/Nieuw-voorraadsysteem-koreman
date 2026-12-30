@@ -1,25 +1,25 @@
-import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261229162800';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261229162800';
-import * as dashboard from './pages/dashboard.js?v=20261229162800';
-import * as artikelen from './pages/artikelen.js?v=20261229162800';
-import * as designs from './pages/designs.js?v=20261229162800';
-import * as relaties from './pages/relaties.js?v=20261229162800';
-import * as inkoop from './pages/inkoop.js?v=20261229162800';
-import * as verkoop from './pages/verkoop.js?v=20261229162800';
-import * as stalen from './pages/stalen.js?v=20261229162800';
-import * as instellingen from './pages/instellingen.js?v=20261229162800';
-import * as importeren from './pages/importeren.js?v=20261229162800';
-import * as rapportage from './pages/rapportage.js?v=20261229162800';
-import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261229162800';
-import * as reiniging from './pages/reiniging.js?v=20261229162800';
-import * as reviews from './pages/reviews.js?v=20261229162800';
-import * as telling from './pages/telling.js?v=20261229162800';
-import * as kasboek from './pages/kasboek.js?v=20261229162800';
-import * as boekhouding from './pages/boekhouding.js?v=20261229162800';
-import * as marketing from './pages/marketingindeling.js?v=20261229162800';
-import * as docs from './docs.js?v=20261229162800';
-import { prodMeldingen } from './orderkaart.js?v=20261229162800';
-import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261229162800';
+import { sb, $, $$, toast, esc, comboSet, onopgeslagen, zetBewaker, confirmBox } from './ui.js?v=20261230125018';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261230125018';
+import * as dashboard from './pages/dashboard.js?v=20261230125018';
+import * as artikelen from './pages/artikelen.js?v=20261230125018';
+import * as designs from './pages/designs.js?v=20261230125018';
+import * as relaties from './pages/relaties.js?v=20261230125018';
+import * as inkoop from './pages/inkoop.js?v=20261230125018';
+import * as verkoop from './pages/verkoop.js?v=20261230125018';
+import * as stalen from './pages/stalen.js?v=20261230125018';
+import * as instellingen from './pages/instellingen.js?v=20261230125018';
+import * as importeren from './pages/importeren.js?v=20261230125018';
+import * as rapportage from './pages/rapportage.js?v=20261230125018';
+import * as voorraadwaarde from './pages/voorraadwaarde.js?v=20261230125018';
+import * as reiniging from './pages/reiniging.js?v=20261230125018';
+import * as reviews from './pages/reviews.js?v=20261230125018';
+import * as telling from './pages/telling.js?v=20261230125018';
+import * as kasboek from './pages/kasboek.js?v=20261230125018';
+import * as boekhouding from './pages/boekhouding.js?v=20261230125018';
+import * as marketing from './pages/marketingindeling.js?v=20261230125018';
+import * as docs from './docs.js?v=20261230125018';
+import { prodMeldingen } from './orderkaart.js?v=20261230125018';
+import { initZoeken, zoekContext, wisZoeken } from './zoeken.js?v=20261230125018';
 
 // route-patroon → handler(container, params)
 const routes = [
@@ -56,6 +56,10 @@ const routes = [
 ];
 
 let laatstePad = null;
+// Zoekwoord per lijst onthouden: het blijft staan (ook na het openen van een artikel of order en weer terug) tot je het zelf weghaalt
+const zoekGeheugen = () => { try { return JSON.parse(sessionStorage.getItem('zoek-per-lijst') || '{}'); } catch { return {}; } };
+const onthoudZoek = (pad, w) => { const g = zoekGeheugen(); if (w) g[pad] = w; else delete g[pad]; try { sessionStorage.setItem('zoek-per-lijst', JSON.stringify(g)); } catch { /* geen opslag */ } };
+const BALK_LIJST = /^\/(verkoop|inkoop)$/;   // lijsten die met de zoekbalk bovenin gefilterd worden
 let routeToken = 0;
 // Bolletje in het menu bij Inkooporders: hoeveel bestellingen horen binnen een week klaar te zijn (hooguit eens per minuut opnieuw geteld)
 let meldTijd = 0;
@@ -94,8 +98,12 @@ async function route(opts = {}) {
     return;
   }
   document.body.classList.remove('doc-mode');
-  if (path !== laatstePad) wisZoeken();   // andere pagina: zoekbalk leeg
-  if (query.q && /^\/(verkoop|inkoop)$/.test(path) && path !== laatstePad) $('#global-q').value = query.q;  // 'alle orders met …' vanuit de zoekbalk
+  if (path !== laatstePad) {
+    if (BALK_LIJST.test(laatstePad || '')) onthoudZoek(laatstePad, $('#global-q').value.trim());   // zoekwoord van de orderlijst bewaren
+    wisZoeken();   // andere pagina: zoekbalk leeg
+    if (BALK_LIJST.test(path)) { const w = query.q || zoekGeheugen()[path]; if (w) $('#global-q').value = w; }   // terug op de lijst: zelfde zoekwoord
+  }
+  if (!query.q && !BALK_LIJST.test(path) && zoekGeheugen()[path]) query.q = zoekGeheugen()[path];
   laatstePad = path;
   $('#doc').classList.add('hidden');
   $('#doc').innerHTML = '';
@@ -141,6 +149,14 @@ async function route(opts = {}) {
   main.replaceChildren(view);
   main.classList.remove('loading');
   zoekContext(view);
+  // lijst met een eigen zoekveld: zoekwoord terugzetten en bijhouden
+  const zq = view.querySelector('input#q:not([type=hidden])');
+  if (zq) {
+    const w = zoekGeheugen()[path];
+    if (w && !zq.value) { zq.value = w; zq.dispatchEvent(new Event('input', { bubbles: true })); }
+    zq.addEventListener('input', () => onthoudZoek(path, zq.value.trim()));
+    zq.addEventListener('search', () => onthoudZoek(path, zq.value.trim()));   // kruisje in het zoekveld
+  }
   if (keep) { restoreState(view, keep); window.scrollTo(0, y); } else window.scrollTo(0, 0);
 }
 

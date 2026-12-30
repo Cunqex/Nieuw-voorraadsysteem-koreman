@@ -1,12 +1,12 @@
 import {
   sb, check, esc, money, num, datum, $, on, toast, modal, confirmBox, formFields, readForm,
   SO_STATUS, PO_STATUS, BTW, SOORT_ARTIKEL, badge, artikelPicker, artikelKiezer, setTitle, withTotals, vandaag, refresh, klantOpt, loadImages, alles, klantKiezerHtml, klantKiezerInit, klantKiezerWaarde, soRegelTotaal,
- bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261230125018';
-import { metRegels, vkKaart } from '../orderkaart.js?v=20261230125018';
-import { bankInlezen, bankMelding } from './boekhouding.js?v=20261230125018';
-import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261230125018';
-import { orderIdsViaRegels } from '../zoeken.js?v=20261230125018';
-import { openArtikelPopup } from './artikelen.js?v=20261230125018';
+ bewaakFormulier, artFoto, zoekterm, BETAALWIJZEN, betaalwijzeKeuze, herkomstOpties } from '../ui.js?v=20261230130342';
+import { metRegels, vkKaart } from '../orderkaart.js?v=20261230130342';
+import { bankInlezen, bankMelding } from './boekhouding.js?v=20261230130342';
+import { otStatus, otBlokHtml, vraagOndertapijt, zetOtKlaar, isOndertapijt } from '../ondertapijt.js?v=20261230130342';
+import { orderIdsViaRegels } from '../zoeken.js?v=20261230130342';
+import { openArtikelPopup } from './artikelen.js?v=20261230130342';
 
 // Openstaand = wat er GEFACTUREERD is en nog niet betaald. Een offerte of orderbevestiging telt pas mee zodra er een factuur is.
 const OPEN_STATUS = ['bevestigd', 'geleverd', 'gefactureerd'];

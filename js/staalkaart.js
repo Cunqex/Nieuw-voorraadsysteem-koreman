@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261230125018';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261230125018';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261230130342';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261230130342';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -182,16 +182,17 @@ export const SK_CSS = `
 .sk .code{position:absolute;right:calc(var(--u)*8.5);bottom:calc(var(--u)*5);width:calc(var(--u)*17.5);text-align:center;font-family:Arial,Helvetica,sans-serif;font-size:calc(var(--u)*2.7);line-height:1.15}
 .sk .code .bc{display:block;width:100%;height:calc(var(--u)*4.2);margin:calc(var(--u)*.6) 0}
 .sk .inkoop{font-size:calc(var(--u)*3.3);font-weight:700;color:#000;white-space:nowrap}.sk .inkoop.lang{font-size:calc(var(--u)*2.7)}`;
-// Geldige uitsnede {z: zoom 1-6, x en y: positie in procenten}; zonder zoom of verschuiving is er geen uitsnede
+// Geldige uitsnede {z: zoom 1-6, x en y: positie in procenten, r: draaiing in graden}; zonder zoom, verschuiving of draaiing is er geen uitsnede
 export const uitsnedeOk = (u) => { if (!u) return null; const z = Math.min(6, Math.max(1, Number(u.z) || 1)); const x = Math.min(100, Math.max(0, Number(u.x ?? 50))); const y = Math.min(100, Math.max(0, Number(u.y ?? 50)));
-  return z === 1 && x === 50 && y === 50 ? null : { z: Math.round(z * 100) / 100, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 }; };
+  let r = Number(u.r) || 0; r = ((((r + 180) % 360) + 360) % 360) - 180;   // draaiing in graden, -180 tot 180
+  return z === 1 && x === 50 && y === 50 && r === 0 ? null : { z: Math.round(z * 100) / 100, x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10, r: Math.round(r * 10) / 10 }; };
 export function staalkaart(k, logoUrl, qr) {
   const rij = (l, v) => (!v || v === WEG ? '' : `<div class="r"><b>${l}</b><span>${esc(v)}</span></div>`);
   const gat = (x, y) => `<span class="gat" style="left:calc(var(--u)*${x});top:${y}"></span>`;
   // uitsnede: ingezoomd op het staal zelf, zodat de achtergrond (vloer) buiten beeld valt
   const u = uitsnedeOk(k.uitsnede); const url = String(k.foto || '').replace(/'/g, '%27');
   const foto = !k.foto ? '<div class="foto">Geen foto</div>'
-    : u ? `<div class="foto"><div class="in" style="background-image:url('${url}');background-position:${u.x}% ${u.y}%;transform-origin:${u.x}% ${u.y}%;transform:scale(${u.z})"></div></div>`
+    : u ? `<div class="foto"><div class="in" style="background-image:url('${url}');background-position:${u.x}% ${u.y}%;transform-origin:${u.x}% ${u.y}%;transform:rotate(${u.r}deg) scale(${u.z})"></div></div>`
       : `<div class="foto" style="background-image:url('${url}')"></div>`;
   return `<div class="sk">${foto}${gat(4.2, 'calc(var(--u)*4.2)')}${gat(95.8, 'calc(var(--u)*4.2)')}${gat(4.2, 'calc(100% - var(--u)*4.2)')}${gat(95.8, 'calc(100% - var(--u)*4.2)')}
     <div class="titel">${esc(k.titel)}</div>
@@ -244,7 +245,7 @@ export function codeVeldInit(form, a, p, opWijzig) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261230125018');
+  const { mediaUrl } = await import('./ui.js?v=20261230130342');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -258,7 +259,9 @@ export function staalPaneHtml() {
   const veld = (id, label, extra = '') => `<label>${label}<input id="${id}" ${extra}></label>`;
   return `<div class="kt-pane" data-pane="sk" hidden>
       <div class="kt-prev"><div class="schaal" id="sk-prev"></div><div id="sk-snij" class="sk-snij" hidden><b>Foto bijsnijden</b><span class="muted">Sleep de foto om te verschuiven</span>
-          <label>Inzoomen<input type="range" id="sk-zoom" min="1" max="5" step="0.02" value="1"></label><button type="button" class="btn small" id="sk-snij-terug">Hele foto</button></div>
+          <label>Inzoomen<input type="range" id="sk-zoom" min="1" max="5" step="0.02" value="1"></label><button type="button" class="btn small" id="sk-snij-terug">Hele foto</button>
+          <label>Draaien<input type="range" id="sk-draai" min="-45" max="45" step="0.5" value="0"></label>
+          <span class="sk-kwart"><button type="button" class="btn small" id="sk-links" title="Kwartslag naar links"><i data-lucide="rotate-ccw"></i></button><button type="button" class="btn small" id="sk-rechts" title="Kwartslag naar rechts"><i data-lucide="rotate-cw"></i></button></span></div>
         <p class="small muted" id="sk-status" style="margin:8px 0 0"></p><p class="small" id="sk-inkoopinfo" style="margin:6px 0 0"></p></div>
       <div class="kt-form">
         <label>Product op de website (B2B)<input id="sk-zoek" list="sk-lijst" placeholder="Typ een naam, bv. Umber" autocomplete="off"></label>
@@ -304,15 +307,21 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
   const status = (t) => { $('#sk-status', form).innerHTML = t; };
   const lees = () => ({ handle, fotoPad, fotoWeb, foto: fotoNu || fotoWeb, nr: String(a.artikelnummer ?? ''), uitsnede: uitsnedeOk(snede), lev: skCode.lev(), inkoop: skCode.lees(), codeZelf: skCode.afwijkend(), titel: v('sk-titel'), collectie: v('sk-collectie'), kleur: v('sk-kleur'), materiaal: v('sk-materiaal'), methode: v('sk-methode'), knoop: v('sk-knoop'), prijs: v('sk-prijs'), maatwerk: v('sk-maatwerk'), w: Number(v('sk-w')) || 105, h: Number(v('sk-h')) || 148.5, n: Math.max(1, parseInt(v('sk-n'), 10) || 1) });
   // ---- foto bijsnijden: inzoomen met de schuif, verschuiven door te slepen; wordt bij het artikel bewaard ----
-  let snede = { z: 1, x: 50, y: 50, ...(uitsnedeOk(a.foto_uitsnede) || {}) }; let natuur = null; let snijTimer = null;
+  let snede = { z: 1, x: 50, y: 50, r: 0, ...(uitsnedeOk(a.foto_uitsnede) || {}) }; let natuur = null; let snijTimer = null;
   const snijEl = $('#sk-snij', form); const zoomEl = $('#sk-zoom', form); zoomEl.value = snede.z;
   const bewaarSnede = () => { clearTimeout(snijTimer); snijTimer = setTimeout(async () => { const u = uitsnedeOk(snede); a.foto_uitsnede = u;
     if (a.id) { const { error } = await sb.from('artikelen').update({ foto_uitsnede: u }).eq('id', a.id); if (error) toast('De uitsnede kon niet worden bewaard', 'error'); } }, 500); };
   const zetSnede = (opnieuw = true) => { const el = $('#sk-prev .foto .in', form);
     if (!el || opnieuw) { toon(); return; }
-    el.style.backgroundPosition = `${snede.x}% ${snede.y}%`; el.style.transformOrigin = `${snede.x}% ${snede.y}%`; el.style.transform = `scale(${snede.z})`; };
+    el.style.backgroundPosition = `${snede.x}% ${snede.y}%`; el.style.transformOrigin = `${snede.x}% ${snede.y}%`; el.style.transform = `rotate(${snede.r || 0}deg) scale(${snede.z})`; };
   zoomEl.addEventListener('input', () => { snede.z = Number(zoomEl.value) || 1; zetSnede(!$('#sk-prev .foto .in', form)); bewaarSnede(); });
-  $('#sk-snij-terug', form).onclick = () => { snede = { z: 1, x: 50, y: 50 }; zoomEl.value = 1; toon(); bewaarSnede(); };
+  // draaien: de schuif voor de fijne stand (recht leggen), de knoppen voor een kwartslag
+  const draaiEl = $('#sk-draai', form); const kwart = () => Math.round((snede.r || 0) / 90) * 90;
+  draaiEl.value = (snede.r || 0) - kwart();
+  draaiEl.addEventListener('input', () => { snede.r = kwart() + (Number(draaiEl.value) || 0); zetSnede(!$('#sk-prev .foto .in', form)); bewaarSnede(); });
+  const kwartslag = (d) => { let r = (snede.r || 0) + d; r = ((((r + 180) % 360) + 360) % 360) - 180; snede.r = r; toon(); bewaarSnede(); };
+  $('#sk-links', form).onclick = () => kwartslag(-90); $('#sk-rechts', form).onclick = () => kwartslag(90);
+  $('#sk-snij-terug', form).onclick = () => { snede = { z: 1, x: 50, y: 50, r: 0 }; zoomEl.value = 1; draaiEl.value = 0; toon(); bewaarSnede(); };
   const prev = $('#sk-prev', form);
   prev.addEventListener('pointerdown', (e) => {
     const vak = e.target.closest('.foto'); if (!vak || !natuur || e.button) return;
@@ -321,9 +330,16 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
     const bw = vak.offsetWidth; const bh = vak.offsetHeight; const dek = Math.max(bw / natuur.w, bh / natuur.h); const iw = natuur.w * dek; const ih = natuur.h * dek;
     const start = { x: e.clientX, y: e.clientY, px: snede.x, py: snede.y };
     const ruimteX = bw - snede.z * iw; const ruimteY = bh - snede.z * ih;   // negatief: zoveel kan de foto schuiven
+    // gedraaide foto: verschuiven in x en y hangen samen, dus samen oplossen (2x2)
+    const hoek = ((snede.r || 0) * Math.PI) / 180; const co = Math.cos(hoek); const si = Math.sin(hoek);
+    const A = [bw / 100 - (snede.z * iw / 100) * co, (snede.z * ih / 100) * si, -(snede.z * iw / 100) * si, bh / 100 - (snede.z * ih / 100) * co]; const det = A[0] * A[3] - A[1] * A[2];
     const beweeg = (ev) => {
-      if (ruimteX < -0.5) snede.x = Math.min(100, Math.max(0, start.px + ((ev.clientX - start.x) / f) * 100 / ruimteX));
-      if (ruimteY < -0.5) snede.y = Math.min(100, Math.max(0, start.py + ((ev.clientY - start.y) / f) * 100 / ruimteY));
+      const dx = (ev.clientX - start.x) / f; const dy = (ev.clientY - start.y) / f;
+      if (Math.abs(snede.r || 0) > 0.01) { if (Math.abs(det) < 1e-6) return;
+        snede.x = Math.min(100, Math.max(0, start.px + (A[3] * dx - A[1] * dy) / det)); snede.y = Math.min(100, Math.max(0, start.py + (-A[2] * dx + A[0] * dy) / det));
+      } else {
+        if (ruimteX < -0.5) snede.x = Math.min(100, Math.max(0, start.px + dx * 100 / ruimteX));
+        if (ruimteY < -0.5) snede.y = Math.min(100, Math.max(0, start.py + dy * 100 / ruimteY)); }
       if (!$('#sk-prev .foto .in', form)) toon(); else zetSnede(false);
     };
     const klaar = () => { prev.removeEventListener('pointermove', beweeg); prev.removeEventListener('pointerup', klaar); prev.removeEventListener('pointercancel', klaar); bewaarSnede(); };
@@ -465,14 +481,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230125018');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230130342');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230125018');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230130342');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261230125018');
-  const { printHtml } = await import('./kaarten.js?v=20261230125018');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261230130342');
+  const { printHtml } = await import('./kaarten.js?v=20261230130342');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({

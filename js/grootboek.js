@@ -1,6 +1,6 @@
 // Kwartaaloverzicht voor de accountant, in de indeling van zijn grootboekrekeningen (lijst van Harrie Houben, december 2026).
 // Elke geldbeweging uit het kasboek komt op één grootboekrekening; welke, staat in KOPPELING en is in het scherm aan te passen.
-import { sb, check, $, esc, money, modal, toast, vandaag } from './ui.js?v=20261230125018';
+import { sb, check, $, esc, money, modal, toast, vandaag } from './ui.js?v=20261230130342';
 
 // [nummer, korte naam, naam] precies zoals in het bestand van de accountant
 export const REKENINGEN = [

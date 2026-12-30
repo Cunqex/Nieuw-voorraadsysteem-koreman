@@ -1,8 +1,8 @@
 // Overzicht: de lopende verkoop- en inkooporders.
-import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261230130342';
-import { grootboekMelding } from '../grootboek.js?v=20261230130342';
-import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261230130342';
-import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261230130342';
+import { sb, check, esc, money, setTitle, withTotals, alles, loadImages } from '../ui.js?v=20261230150429';
+import { grootboekMelding } from '../grootboek.js?v=20261230150429';
+import { otMeldingen, otMeldingenHtml } from '../ondertapijt.js?v=20261230150429';
+import { metRegels, vkKaart, ikKaart, prodMeldingen, prodMeldingenHtml } from '../orderkaart.js?v=20261230150429';
 
 // Aantal kaartjes altijd een veelvoud van het aantal kolommen, zodat rijen vol zijn
 const kolommen = () => {

@@ -1,5 +1,5 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261230130342';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261230150429';
 
 export const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
@@ -554,6 +554,12 @@ export function bewaakFormulier(form, root, { negeer = [], extra = () => '' } = 
     form.onsubmit = async (e) => {
       const voor = snap();
       await orig.call(form, e);
+      // Opgeslagen: de velden gelden als schoon. Anders zet een verversing van de pagina wat je typte terug over de
+      // opgeslagen waarde heen, en blijft 'Niet opgeslagen' staan als het systeem een veld bij het opslaan heeft aangepast.
+      for (const el of form.elements) {
+        if (el.tagName === 'SELECT') [...el.options].forEach((o) => { o.defaultSelected = o.selected; });
+        else if (el.type !== 'file' && 'defaultValue' in el) el.defaultValue = el.value;
+      }
       basis = voor; toon();
     };
   }

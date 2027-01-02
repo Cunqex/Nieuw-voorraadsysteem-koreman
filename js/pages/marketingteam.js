@@ -1,9 +1,9 @@
 // Marketingteam (#/marketing/team): hebben alle 14 agents gedraaid, wat adviseren ze en wat leverden eerdere acties op?
 // Hier is alleen een actie af te handelen; de rest is lezen. De agents schrijven zelf in de tabellen marketing_runs, _agent_runs, _bevindingen, _controles enz.
-import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20261230150429';
-import { besluitBadge, besluitKnoppen, besluitNemen, besluitTekst } from './marketingacties.js?v=20261230150429';
-import { laadNagekeken, nagekekenOpDag, nietMeerNodig } from './marketingnagekeken.js?v=20261230150429';
-import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20261230150429';
+import { sb, esc, num, datum, $, $$, setTitle } from '../ui.js?v=20270102150645';
+import { besluitBadge, besluitKnoppen, besluitNemen, besluitTekst } from './marketingacties.js?v=20270102150645';
+import { laadNagekeken, nagekekenOpDag, nietMeerNodig } from './marketingnagekeken.js?v=20270102150645';
+import { kop, leeg, markdown, popBlok, toonPop, veilig } from './marketing.js?v=20270102150645';
 
 const RUN = { bezig: ['Bezig', 'blue'], klaar: ['Alles gedraaid', 'green'], gedeeltelijk: ['Gedeeltelijk gedraaid', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Niet gedraaid', 'red'] };
 const AGENT = { wacht: ['Nog niet gestart', ''], bezig: ['Bezig', 'blue'], klaar: ['Gedraaid', 'green'], gedeeltelijk: ['Gedraaid, deels beperkt', 'orange'], mislukt: ['Mislukt', 'red'], uitgevallen: ['Uitgevallen', 'red'] };

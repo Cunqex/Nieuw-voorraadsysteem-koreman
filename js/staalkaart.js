@@ -2,8 +2,8 @@
 // Gegevens komen van de B2B-productpagina op koremanmaastricht.nl (collectie, compositie,
 // maakwijze, knoopdichtheid, prijs per m², maatwerk per m²). De QR-code linkt naar die pagina,
 // de streepjescode is het artikelnummer (Code 128) zodat de voorraad te scannen is.
-import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20261230150429';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20261230150429';
+import { sb, check, esc, $, toast, kleurenTekst, artFoto } from './ui.js?v=20270102150645';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, KNOOP_EN, MATERIALEN_EN } from './keuzes.js?v=20270102150645';
 
 const SITE = 'https://www.koremanmaastricht.nl';
 export const productUrl = (handle) => `${SITE}/products/${handle}`;
@@ -44,13 +44,17 @@ export async function levNaam(a) {
 }
 export const levAfkorting = (naam) => String(naam || '').normalize('NFD').replace(/[^a-zA-Z]/g, '').slice(0, 4).toLowerCase();
 export const inkoopcode = (p) => (!(Number(p) > 0) ? '' : `60${Math.round(Number(p))}4`);
-// Nummer van de leverancier vóór de code: het kaartnummer bij de leverancier, anders het gewone leveranciersnummer
+// Leverancier vóór de code: drie letters + het leveranciersnummer uit het systeem, bv. RAJ1016.
+// De letters stel je in bij de leverancier ("Afkorting op de kaarten"); zonder eigen afkorting zijn het de eerste drie letters van de naam.
+export const levPrefix = (lev) => { if (!lev) return '';
+  const afk = String(lev.kaart_afkorting || '').replace(/[^a-zA-Z0-9]/g, '') || String(lev.naam || '').normalize('NFD').replace(/[^a-zA-Z]/g, '').slice(0, 3);
+  return `${afk.toUpperCase()}${lev.nummer ?? ''}`; };
 export async function levNummer(a) {
   let lev = a.leveranciers;
-  if (a.leverancier_id && lev?.kaartnummer === undefined) lev = check(await sb.from('leveranciers').select('nummer, kaartnummer').eq('id', a.leverancier_id).single());
-  return lev ? String(lev.kaartnummer || lev.nummer || '') : '';
+  if (a.leverancier_id && (lev?.kaart_afkorting === undefined || lev?.naam === undefined || lev?.nummer === undefined)) lev = check(await sb.from('leveranciers').select('nummer, naam, kaart_afkorting').eq('id', a.leverancier_id).single());
+  return levPrefix(lev);
 }
-// Volledige code op de staalkaarten, bv. 1-60404
+// Volledige code op de kaarten, bv. RAJ1016-60404
 export const kaartCode = (lev, p) => { const c = inkoopcode(p); return c ? [lev, c].filter(Boolean).join('-') : ''; };
 // Geen inkoopprijs bekend = geen code op de kaart. Met dit veldje vul je hem direct bij de kaart in; hij wordt op het artikel bewaard.
 export const inkoopVeld = (nr) => `<span style="display:flex;gap:6px;align-items:center;margin-top:4px;width:100%"><input type="text" inputmode="decimal" data-ink="${esc(nr)}" placeholder="Inkoopprijs per m²" aria-label="Inkoopprijs per m² van ${esc(nr)}" style="flex:1;min-width:0;padding:2px 8px;margin:0"><button type="button" class="btn small" data-ink-ok="${esc(nr)}">Opslaan</button></span>`;
@@ -245,7 +249,7 @@ export function codeVeldInit(form, a, p, opWijzig) {
 // Foto voor de kaart: dezelfde foto als in het voorraadsysteem (artikel, anders design); alleen zonder eigen foto die van de website.
 // De link naar de app-foto verloopt na een uur, dus die wordt vlak voor het tonen/printen opgehaald.
 export async function fotosOphalen(kaarten) {
-  const { mediaUrl } = await import('./ui.js?v=20261230150429');
+  const { mediaUrl } = await import('./ui.js?v=20270102150645');
   await Promise.all(kaarten.map(async (k) => {
     k.foto = '';
     if (k.fotoPad) { try { k.foto = (await mediaUrl(k.fotoPad)) || ''; } catch { k.foto = ''; } }
@@ -426,7 +430,7 @@ export function staalPaneInit(form, a, logoUrl, onthoud, printHtml) {
     await fotosOphalen(l);
     const oud = [...new Set(l.filter((k) => k.inkoop && k.lev === undefined).map((k) => k.nr))];
     if (oud.length) {
-      const { data } = await sb.from('artikelen').select('artikelnummer, leverancier_id, leveranciers(nummer, kaartnummer)').in('artikelnummer', oud);
+      const { data } = await sb.from('artikelen').select('artikelnummer, leverancier_id, leveranciers(nummer, naam, kaart_afkorting)').in('artikelnummer', oud);
       for (const r of data || []) { const n = await levNummer(r); l.forEach((k) => { if (k.nr === String(r.artikelnummer) && k.lev === undefined) { k.lev = n; k.inkoop = [n, k.inkoop].filter(Boolean).join('-'); } }); }
     }
     const vellen = []; for (let i = 0; i < l.length; i += n) vellen.push(l.slice(i, i + n));
@@ -481,14 +485,14 @@ async function kaartVoorArtikel(a) {
 
 // Twee soorten: met foto (4 per A4, hieronder) en zonder foto (6 per A4, staalkaart-tekst.js). De laatst gebruikte gaat open.
 export async function stalenVelModal(ids = []) {
-  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230150429');
+  const { soortKaart, tekstVelModal } = await import('./staalkaart-tekst.js?v=20270102150645');
   return soortKaart() === 'tekst' ? tekstVelModal(ids, fotoVelModal) : fotoVelModal(ids);
 }
 async function fotoVelModal(ids = []) {
-  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20261230150429');
+  const { soortKnoppen, onthoudSoort, tekstVelModal } = await import('./staalkaart-tekst.js?v=20270102150645');
   const nieuw = new Set(); let gestopt = false;
-  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20261230150429');
-  const { printHtml } = await import('./kaarten.js?v=20261230150429');
+  const { modal: mdl, artikelPicker } = await import('./ui.js?v=20270102150645');
+  const { printHtml } = await import('./kaarten.js?v=20270102150645');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   let qr = null; qrLib().then((q) => { qr = q; }).catch(() => {});
   await mdl({
@@ -533,7 +537,7 @@ async function fotoVelModal(ids = []) {
       };
       artikelPicker($('#sv-zoek', form), async (r) => {
         $('#sv-info', form).textContent = `Gegevens van ${r.artikelnummer} ophalen…`;
-        const a = check(await sb.from('artikelen').select('*, designs(naam, website_handle, hoofdfoto_pad), leveranciers(nummer, kaartnummer)').eq('id', r.id).single());
+        const a = check(await sb.from('artikelen').select('*, designs(naam, website_handle, hoofdfoto_pad), leveranciers(nummer, naam, kaart_afkorting)').eq('id', r.id).single());
         const k = await kaartVoorArtikel(a); k.n = 1;
         const l = velLeesG(); l.push(k); velZetG(l); await zorgFotos(); toon();
       });
@@ -541,7 +545,7 @@ async function fotoVelModal(ids = []) {
       // Kaarten die al op het vel stonden bijwerken: foto uit het voorraadsysteem en inkoopcode uit de inkooporder
       (async () => {
         const nrs = [...new Set(velLeesG().map((k) => k.nr).filter(Boolean))]; if (!nrs.length) return;
-        const { data } = await sb.from('artikelen').select('id, artikelnummer, foto_pad, foto_uitsnede, lengte_cm, breedte_cm, inkoopprijs, inkoopprijs_m2, leverancier_id, leveranciers(nummer, kaartnummer), designs(hoofdfoto_pad)').in('artikelnummer', nrs);
+        const { data } = await sb.from('artikelen').select('id, artikelnummer, foto_pad, foto_uitsnede, lengte_cm, breedte_cm, inkoopprijs, inkoopprijs_m2, leverancier_id, leveranciers(nummer, naam, kaart_afkorting), designs(hoofdfoto_pad)').in('artikelnummer', nrs);
         const per = new Map();
         for (const a of data || []) { const lev = await levNummer(a); per.set(String(a.artikelnummer), { fotoPad: artFoto(a) || '', uitsnede: uitsnedeOk(a.foto_uitsnede), lev, inkoop: kaartCode(lev, await inkoopPerM2(a)) }); }
         const l = velLeesG().map((k) => { if (!per.has(k.nr)) return k; const n = per.get(k.nr); return k.codeZelf ? { ...k, fotoPad: n.fotoPad, uitsnede: n.uitsnede } : { ...k, ...n }; }); velZetG(l);   // een zelf aangepaste code blijft staan
@@ -573,7 +577,7 @@ async function fotoVelModal(ids = []) {
       // geselecteerde artikelen uit de lijst op het vel zetten
       if (ids.length) (async () => {
         const l0 = velLeesG(); const al = new Set(l0.map((k) => k.nr));
-        const arts = check(await sb.from('artikelen').select('*, designs(naam, website_handle, hoofdfoto_pad), leveranciers(nummer, kaartnummer)').in('id', ids));
+        const arts = check(await sb.from('artikelen').select('*, designs(naam, website_handle, hoofdfoto_pad), leveranciers(nummer, naam, kaart_afkorting)').in('id', ids));
         let i = 0;
         for (const a of arts) {
           if (gestopt) return;

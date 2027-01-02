@@ -1,9 +1,9 @@
 // Staalkaart zonder foto: het witte kaartje met alleen tekst, 6 op een A4 (2 naast elkaar, 3 onder elkaar).
 // Zelfde indeling als het Word-vel dat Koreman al gebruikte: logo, collectie, kleur, design, prijs per m²,
 // maatwerkprijs per m², materiaal, kwaliteit en rechtsonder het nummer van de leverancier en de inkoopcode (1-60..4).
-import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20261230150429';
-import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20261230150429';
-import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld, codeVeldHtml, codeVeldInit } from './staalkaart.js?v=20261230150429';
+import { sb, check, esc, $, toast, kleurenTekst } from './ui.js?v=20270102150645';
+import { WEG, volgGebruiker, kaartWaarde, naVinkjes, keuzeSelect, zetWaarde, materiaalKeuze, METHODES_EN, MATERIALEN_EN } from './keuzes.js?v=20270102150645';
+import { naarEngels, inkoopInfo, levNummer, kaartCode, inkoopVeld, volgInkoopVeld, codeVeldHtml, codeVeldInit } from './staalkaart.js?v=20270102150645';
 
 const W = 95; const H = 88; // mm per kaart
 const PER_VEL = 6;
@@ -39,7 +39,7 @@ const designNaam = (naam) => String(naam || '').replace(/\s*\(kopie\)/gi, '').re
 
 // Collectie en design staan niet op het artikel; wat je zelf invult wordt per artikel onthouden in deze browser
 const EIGEN = ['collectie', 'design'];
-const ARTIKEL = '*, leveranciers(nummer, kaartnummer)';
+const ARTIKEL = '*, leveranciers(nummer, naam, kaart_afkorting)';
 const eigenLees = (nr) => { try { const e = JSON.parse(localStorage.getItem(`kaart-st-${nr}`) || '{}'); return Object.fromEntries(EIGEN.filter((v) => e[v]).map((v) => [v, e[v]])); } catch { return {}; } };
 const eigenZet = (nr, veld, waarde) => { if (!nr || !EIGEN.includes(veld)) return; try { const e = eigenLees(nr); if (waarde) e[veld] = waarde; else delete e[veld]; localStorage.setItem(`kaart-st-${nr}`, JSON.stringify(e)); } catch { /* geen opslag */ } };
 
@@ -146,8 +146,8 @@ export function tekstPaneInit(form, a, logoUrl, printHtml) {
 
 // ---------- Meerdere stalen vanuit de artikellijst ----------
 export async function tekstVelModal(ids = [], naarFoto = null) {
-  const { modal, artikelPicker } = await import('./ui.js?v=20261230150429');
-  const { printHtml } = await import('./kaarten.js?v=20261230150429');
+  const { modal, artikelPicker } = await import('./ui.js?v=20270102150645');
+  const { printHtml } = await import('./kaarten.js?v=20270102150645');
   const logoUrl = new URL('img/logo-koreman-transparant.png', document.baseURI).href;
   const nieuw = new Set(); let gestopt = false;
   await modal({

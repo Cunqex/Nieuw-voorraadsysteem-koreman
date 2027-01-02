@@ -2228,3 +2228,5 @@ alter table public.instellingen add column if not exists grootboek_koppeling jso
 alter table public.instellingen add column if not exists grootboek_laatste text;
 -- Uitsnede van de foto op de staalkaart (zoom en positie), zodat alleen het staal te zien is en niet de achtergrond.
 alter table public.artikelen add column if not exists foto_uitsnede jsonb;
+-- Afkorting van de leverancier (3 letters) die op de kaarten voor het leveranciersnummer komt, bv. RAJ1016-60424.
+alter table public.leveranciers add column if not exists kaart_afkorting text;
